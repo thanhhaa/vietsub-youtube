@@ -1,0 +1,112 @@
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from tests.conftest import FAKE_KEY, SettingsFactory
+from vietsub.config import SERVER_DIR, Settings
+
+ENV_EXAMPLE = SERVER_DIR / ".env.example"
+
+
+def _example_vars() -> dict[str, str]:
+    result: dict[str, str] = {}
+    for line in ENV_EXAMPLE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, _, value = line.partition("=")
+        result[name.strip()] = value.strip()
+    return result
+
+
+def _env_name(field: str) -> str:
+    alias = Settings.model_fields[field].validation_alias
+    return alias if isinstance(alias, str) else f"VIETSUB_{field.upper()}"
+
+
+def test_defaults(settings: Settings) -> None:
+    assert settings.translate_model == "gpt-5.4-mini"
+    assert settings.reasoning_effort == "low"
+    assert settings.sub_lang_priority == ["en", "en-US", "en-GB"]
+    assert settings.chunk_size == 40
+    assert settings.port == 8765
+    assert settings.host == "127.0.0.1"
+
+
+def test_load_from_environment(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VIETSUB_TRANSLATE_MODEL", "gpt-5.4-nano")
+    monkeypatch.setenv("VIETSUB_CHUNK_SIZE", "25")
+    monkeypatch.setenv("VIETSUB_SUB_LANG_PRIORITY", "en-GB, en")
+    monkeypatch.setenv("VIETSUB_ALLOW_AUTO_CAPTIONS", "true")
+    monkeypatch.setenv("VIETSUB_MIN_LENGTH_RATIO", "0.5")
+    s = settings_factory()
+    assert s.translate_model == "gpt-5.4-nano"
+    assert s.chunk_size == 25
+    assert s.sub_lang_priority == ["en-GB", "en"]
+    assert s.allow_auto_captions is True
+    assert s.min_length_ratio == 0.5
+
+
+def test_env_example_matches_settings_fields() -> None:
+    example = _example_vars()
+    expected = {_env_name(f) for f in Settings.model_fields}
+    assert set(example) == expected
+
+
+def test_env_example_values_are_defaults(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    defaults = settings_factory(cache_dir=Path("~/.vietsub/cache"),
+                                overrides_path=Path("~/.vietsub/glossary_overrides.yaml"))
+    for name, value in _example_vars().items():
+        if name == "OPENAI_API_KEY":
+            assert value == ""
+            continue
+        monkeypatch.setenv(name, value)
+    from_example = settings_factory(cache_dir=defaults.cache_dir,
+                                    overrides_path=defaults.overrides_path)
+    # cache_dir/overrides_path: so sánh trực tiếp với giá trị đã expand từ file mẫu
+    assert from_example.model_dump(exclude={"openai_api_key"}) == defaults.model_dump(
+        exclude={"openai_api_key"}
+    )
+    assert Settings.model_fields["cache_dir"].default == Path(
+        _example_vars()["VIETSUB_CACHE_DIR"]
+    )
+    assert Settings.model_fields["overrides_path"].default == Path(
+        _example_vars()["VIETSUB_OVERRIDES_PATH"]
+    )
+
+
+def test_real_key_in_env_and_dotenv_is_isolated(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    simulated_real = "sk-proj-SIMULATEDREALKEY0123456789"
+    (tmp_path / ".env").write_text(f"OPENAI_API_KEY={simulated_real}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", simulated_real)
+
+    # Đối chứng: không cách ly thì file .env trong tmp_path sẽ được đọc.
+    monkeypatch.delenv("OPENAI_API_KEY")
+    leaked = Settings(_env_file=tmp_path / ".env")
+    assert leaked.require_api_key() == simulated_real
+
+    monkeypatch.setenv("OPENAI_API_KEY", simulated_real)
+    s = settings_factory()
+    assert s.require_api_key() == FAKE_KEY
+
+
+def test_repr_and_str_do_not_leak_key(settings: Settings) -> None:
+    for text in (repr(settings), str(settings), str(settings.model_dump())):
+        assert FAKE_KEY not in text
+    assert re.search(r"\*{5,}", repr(settings))
+
+
+def test_missing_key_error_has_no_value(settings_factory: SettingsFactory) -> None:
+    s = settings_factory(openai_api_key=None)
+    with pytest.raises(RuntimeError, match="OPENAI_API_KEY"):
+        s.require_api_key()

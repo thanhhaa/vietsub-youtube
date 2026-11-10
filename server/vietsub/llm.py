@@ -1,0 +1,80 @@
+"""Ranh giới gọi mô hình ngôn ngữ — điểm duy nhất test cần mock.
+
+Mọi lần gọi đi qua `LLMClient.parse`, trả kết quả đã parse theo pydantic schema
+(Structured Outputs, strict) kèm `Usage` để cộng chi phí.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Protocol, TypeVar
+
+from pydantic import BaseModel
+
+from vietsub.models import Usage
+
+T = TypeVar("T", bound=BaseModel)
+
+Message = dict[str, str]
+
+
+class LLMError(RuntimeError):
+    """Mô hình không trả kết quả parse được; `usage` là token đã tốn cho lần gọi đó."""
+
+    def __init__(self, message: str, usage: Usage | None = None) -> None:
+        super().__init__(message)
+        self.usage = usage or Usage()
+
+
+class LLMClient(Protocol):
+    def parse(
+        self,
+        *,
+        model: str,
+        messages: list[Message],
+        schema: type[T],
+        reasoning_effort: str,
+        cache_key: str | None = None,
+    ) -> tuple[T, Usage]: ...
+
+
+def usage_from_response(usage: Any) -> Usage:
+    if usage is None:
+        return Usage()
+    details = getattr(usage, "input_tokens_details", None)
+    return Usage(
+        tokens_in=int(getattr(usage, "input_tokens", 0) or 0),
+        tokens_cached=int(getattr(details, "cached_tokens", 0) or 0),
+        tokens_out=int(getattr(usage, "output_tokens", 0) or 0),
+    )
+
+
+class OpenAILLM:
+    """Cài đặt thật dùng Responses API của SDK `openai` (design D8)."""
+
+    def __init__(self, api_key: str) -> None:
+        from openai import OpenAI
+
+        self._client = OpenAI(api_key=api_key)
+
+    def parse(
+        self,
+        *,
+        model: str,
+        messages: list[Message],
+        schema: type[T],
+        reasoning_effort: str,
+        cache_key: str | None = None,
+    ) -> tuple[T, Usage]:
+        extra: dict[str, Any] = {"prompt_cache_key": cache_key} if cache_key else {}
+        response = self._client.responses.parse(
+            model=model,
+            input=messages,  # type: ignore[arg-type]
+            text_format=schema,
+            reasoning={"effort": reasoning_effort},  # type: ignore[typeddict-item]
+            **extra,
+        )
+        parsed = response.output_parsed
+        usage = usage_from_response(response.usage)
+        if parsed is None:
+            raise LLMError("Mô hình không trả về kết quả đúng schema.", usage)
+        return parsed, usage

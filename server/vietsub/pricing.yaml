@@ -1,0 +1,15 @@
+# Bảng giá OpenAI dùng để ƯỚC TÍNH cost_usd (design D8). Không hard-code giá trong code.
+# Khi cập nhật: đối chiếu https://developers.openai.com/api/docs/pricing và sửa `updated`.
+updated: "2026-11-11"
+
+# USD cho mỗi 1M token. cached_input áp cho phần input được prompt caching.
+models:
+  gpt-5.4-mini:
+    input: 0.75
+    cached_input: 0.075
+    output: 4.50
+
+# USD cho mỗi phút audio.
+transcription:
+  gpt-transcribe: 0.006   # CHƯA XÁC MINH — tạm lấy giá whisper-1; kiểm tra ở task 6.1
+  whisper-1: 0.006

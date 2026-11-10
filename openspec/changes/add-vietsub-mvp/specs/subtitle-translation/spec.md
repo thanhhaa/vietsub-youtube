@@ -1,0 +1,103 @@
+# Spec Delta
+
+## Purpose
+
+Biến transcript tiếng Anh thành phụ đề tiếng Việt sát nghĩa, giữ thuật ngữ học thuật bằng tiếng Anh, được kiểm tra tự động và chia thành các cue dễ đọc, khớp thời gian video.
+
+## ADDED Requirements
+
+### Requirement: Ghép mảnh transcript thành câu
+Trước khi dịch, hệ thống SHALL ghép các mảnh transcript liên tiếp thành câu hoàn chỉnh, mỗi câu giữ thời điểm bắt đầu và kết thúc lấy từ các mảnh tạo nên nó.
+
+#### Scenario: Câu bị cắt qua nhiều mảnh
+- **WHEN** transcript có các mảnh "We minimize the" (1.0–2.0s) và "loss with gradient descent." (2.0–3.5s)
+- **THEN** kết quả có một câu "We minimize the loss with gradient descent." với thời gian 1.0–3.5s
+
+#### Scenario: Transcript thiếu dấu câu
+- **WHEN** một chuỗi mảnh liên tiếp không có dấu kết thúc câu và vượt độ dài câu tối đa cấu hình
+- **THEN** câu được ngắt tại ranh giới mảnh gần nhất trước giới hạn, ưu tiên chỗ có khoảng lặng dài nhất
+
+### Requirement: Dịch sát nghĩa
+Mỗi câu tiếng Việt MUST truyền đạt đầy đủ ý của câu tiếng Anh tương ứng: không tóm tắt, không thêm ý, không bỏ ý; giữ nguyên tên riêng, số liệu, đơn vị, code và công thức. Từ đệm của văn nói không mang nội dung (ví dụ "so", "basically", "actually", "you know") MAY được lược hoặc diễn đạt lại để câu tiếng Việt tự nhiên; điều này không áp dụng cho từ mang nội dung (ví dụ "so" chỉ quan hệ nhân quả).
+
+#### Scenario: Câu chứa số liệu và tên riêng
+- **WHEN** câu gốc là "GPT-2 has 1.5 billion parameters."
+- **THEN** câu tiếng Việt chứa nguyên văn "GPT-2" và giá trị "1.5" (hoặc "1,5") tỉ tham số
+
+#### Scenario: Câu có từ đệm văn nói
+- **WHEN** câu gốc là "And then very straightforward, actually, to turn that into a linear classifier, because all you're doing is taking some threshold on that plane."
+- **THEN** câu tiếng Việt truyền đạt đủ các ý "rất đơn giản", "biến thành linear classifier", "chỉ cần đặt một ngưỡng trên mặt phẳng đó"
+- **AND** câu tiếng Việt không bắt buộc có từ tương ứng với "actually" hay "all you're doing is"
+
+### Requirement: Giữ thuật ngữ bằng tiếng Anh trong câu
+Với mỗi thuật ngữ có trong glossary của video xuất hiện trong câu gốc, câu tiếng Việt MUST chứa thuật ngữ đó nguyên văn bằng tiếng Anh, không dịch. Khi bản dịch trả về thiếu thuật ngữ có nguồn `override`, hệ thống MUST dịch lại các câu đó kèm nhắc rõ thuật ngữ bị thiếu, tối đa số lần cấu hình; trường hợp vẫn thiếu sau khi hết lượt, và trường hợp thiếu thuật ngữ có nguồn `llm` (không dịch lại), được xử lý theo requirement "Cảnh báo dịch thiếu thuật ngữ hoặc rút gọn".
+
+#### Scenario: Câu chứa hai thuật ngữ
+- **WHEN** câu gốc là "We minimize the loss with gradient descent." và glossary có "loss", "gradient descent"
+- **THEN** câu tiếng Việt chứa nguyên văn "loss" và "gradient descent"
+
+#### Scenario: Bản dịch thiếu thuật ngữ được dịch lại
+- **WHEN** câu gốc chứa "gradient descent" (có trong glossary với nguồn `override`) và bản dịch đầu tiên của câu không chứa "gradient descent"
+- **THEN** câu đó được gửi dịch lại trong một request có nhắc rõ thuật ngữ "gradient descent"
+- **AND** nếu bản dịch lần sau chứa "gradient descent" thì bản đó được dùng làm kết quả và không có cảnh báo thiếu thuật ngữ cho câu đó
+
+#### Scenario: Thiếu thuật ngữ do mô hình tạo
+- **WHEN** câu gốc chứa "final project" (có trong glossary với nguồn `llm`) và bản dịch dịch nó sang tiếng Việt
+- **THEN** câu đó không được gửi dịch lại
+- **AND** metadata kết quả có cảnh báo thiếu thuật ngữ kèm id câu và "final project"
+
+### Requirement: Chỉ giữ tiếng Anh cho thuật ngữ và tên riêng
+Ngoài thuật ngữ có trong glossary, tên riêng, code, công thức và ký hiệu, câu tiếng Việt MUST NOT giữ từ tiếng Anh nào khác, để mọi từ tiếng Anh người xem thấy đều có nghĩa trong khung thuật ngữ.
+
+#### Scenario: Từ tiếng Anh ngoài glossary
+- **WHEN** câu gốc là "35% of the grade will be a final project." và glossary không có "final project"
+- **THEN** câu tiếng Việt dịch "final project" sang tiếng Việt (ví dụ "đồ án cuối kỳ")
+
+### Requirement: Dịch có ngữ cảnh
+Mỗi câu SHALL được dịch khi mô hình được cung cấp tóm tắt chủ đề video, glossary và các câu lân cận trước và sau nó.
+
+#### Scenario: Câu đầu một cụm dịch
+- **WHEN** một câu là câu đầu tiên của một cụm dịch nhưng không phải câu đầu của video
+- **THEN** request dịch cụm đó chứa các câu ngay trước nó làm ngữ cảnh chỉ đọc, không yêu cầu dịch lại
+
+### Requirement: Kiểm tra tính toàn vẹn kết quả dịch
+Hệ thống MUST xác minh mỗi cụm dịch trả về đúng một bản dịch không rỗng cho mỗi câu đã gửi, không thừa và không thiếu, trước khi chấp nhận cụm đó.
+
+#### Scenario: Mô hình bỏ sót một câu
+- **WHEN** một cụm gửi 40 câu nhưng kết quả chỉ có 39 bản dịch
+- **THEN** cụm đó bị từ chối và được dịch lại
+
+#### Scenario: Thử lại thất bại nhiều lần
+- **WHEN** một cụm vẫn không hợp lệ sau số lần thử lại tối đa
+- **THEN** cụm được chia nhỏ hơn và dịch lại từng phần
+- **AND** nếu phần nhỏ nhất vẫn thất bại, job kết thúc với lỗi nêu khoảng thời gian video bị ảnh hưởng
+
+### Requirement: Cảnh báo dịch thiếu thuật ngữ hoặc rút gọn
+Hệ thống SHALL ghi cảnh báo, không chặn kết quả, khi một câu tiếng Việt thiếu thuật ngữ glossary có trong câu gốc (thuật ngữ `override`: sau khi đã hết số lần dịch lại; thuật ngữ `llm`: ngay lần đầu), hoặc có độ dài bất thường so với câu gốc. Khi vẫn thiếu thuật ngữ, hệ thống SHALL giữ bản dịch thiếu ít thuật ngữ nhất trong các lần thử.
+
+#### Scenario: Câu dịch quá ngắn
+- **WHEN** độ dài câu tiếng Việt nhỏ hơn ngưỡng tỉ lệ tối thiểu so với câu gốc
+- **THEN** metadata kết quả có cảnh báo kèm id câu đó
+
+#### Scenario: Vẫn thiếu thuật ngữ sau khi hết lượt dịch lại
+- **WHEN** một câu vẫn thiếu thuật ngữ glossary sau số lần dịch lại tối đa
+- **THEN** job vẫn hoàn tất với trạng thái `done`
+- **AND** metadata kết quả có cảnh báo kèm id câu và các thuật ngữ bị thiếu
+
+### Requirement: Chia cue hiển thị theo thời gian
+Hệ thống SHALL chia mỗi câu thành các cue hiển thị tối đa 2 dòng và không vượt số ký tự mỗi dòng cấu hình, phân bổ thời gian của câu cho các cue theo tỉ lệ độ dài, và cue tiếng Anh với tiếng Việt dùng chung mốc thời gian.
+
+#### Scenario: Câu tiếng Việt dài
+- **WHEN** một câu tiếng Việt dài hơn sức chứa của một cue
+- **THEN** câu được chia thành nhiều cue liên tiếp không chồng thời gian, nằm trọn trong khoảng thời gian của câu gốc
+
+#### Scenario: Chế độ song ngữ khớp nhau
+- **WHEN** một cue được hiển thị ở chế độ song ngữ
+- **THEN** phần tiếng Anh và tiếng Việt của cue đó cùng bắt đầu và kết thúc tại một mốc thời gian
+
+### Requirement: Xuất phụ đề dạng SRT
+Hệ thống SHALL xuất được phụ đề tiếng Anh và tiếng Việt thành hai file SRT hợp lệ, mở được bằng trình phát video thông dụng.
+
+#### Scenario: Xuất SRT sau khi dịch xong
+- **WHEN** một video được dịch xong
+- **THEN** cache của video có `en.srt` và `vi.srt` với số thứ tự cue tăng dần và timestamp định dạng `HH:MM:SS,mmm`

@@ -1,0 +1,239 @@
+# Design
+
+## Context
+
+Dự án mới, chưa có code. Động cơ: xem `proposal.md` — Why. Ràng buộc kỹ thuật chính:
+
+- Máy chạy không có GPU rời → không chạy ASR local; mọi bước nặng dùng OpenAI API.
+- Video thường 50–80 phút → transcript ~10–16k từ, ~16–20k token tiếng Anh; bản dịch tiếng Việt tốn khoảng gấp đôi token.
+- OpenAI transcription API giới hạn 25 MB mỗi file.
+- YouTube là single-page app: chuyển video không tải lại trang; DOM player có thể thay đổi bất kỳ lúc nào.
+- Chỉ một người dùng, chạy local; không cần xác thực, không cần nhiều worker.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Pipeline xác định (deterministic) ở mọi bước không phải LLM, để test được bằng fixture.
+- Mỗi bước pipeline có đầu vào/đầu ra là file JSON trong cache → chạy lại, debug, so sánh được.
+- Tách phần đắt (gọi LLM) khỏi phần rẻ, hay chỉnh (glossary ghi đè, chia cue, render).
+- Extension mỏng: chỉ hiển thị và gọi server; không chứa logic dịch.
+
+**Non-Goals:**
+- Không tối ưu thời gian xử lý bằng chạy song song nhiều cụm dịch trong MVP (có thể thêm sau).
+- Không đóng gói server thành app; chạy bằng `uv run`.
+- Không hỗ trợ trình duyệt khác Chrome.
+
+## Decisions
+
+### D1. Tách server Python local + extension, thay vì extension gọi thẳng OpenAI
+Server giữ API key, chạy yt-dlp/ffmpeg, lưu cache. Extension chỉ là UI.
+- Thay thế đã cân nhắc: extension gọi OpenAI trực tiếp — loại vì lộ key trong trình duyệt và không chạy được yt-dlp/ffmpeg.
+- Thay thế: userscript (Tampermonkey) — loại vì vẫn cần server cho yt-dlp, mà MV3 extension có service worker gọi localhost gọn hơn.
+
+### D2. Thứ tự nguồn transcript: phụ đề tác giả → transcription API → (tuỳ chọn) phụ đề tự sinh
+- Phụ đề tác giả: miễn phí, chính xác nhất. Lấy bằng `yt-dlp --skip-download --write-subs --sub-langs "en,en-US,en-GB,en.*" --sub-format json3/vtt`. Chọn biến thể theo `sub_lang_priority`; nếu không biến thể nào trong danh sách tồn tại, lấy biến thể `en-*` đầu tiên theo thứ tự chữ cái (vd. `en-AU`) để kết quả xác định.
+- Transcription: `gpt-transcribe` (cấu hình qua `VIETSUB_TRANSCRIBE_MODEL`).
+- Thay thế: Whisper local (faster-whisper) — loại vì CPU phổ thông chạy model large chậm hơn thời lượng video nhiều lần.
+
+**Spike bắt buộc trước khi code bước transcription (task 6.1):** xác minh model transcription hiện hành có trả timestamp theo segment/từ không. Quyết định theo kết quả:
+- Có timestamp → dùng `gpt-transcribe`.
+- Không có → dùng `whisper-1` với `response_format=verbose_json`, `timestamp_granularities=["segment"]`. Lưu ý whisper-1 ngừng ngày 2027-02-26; ghi việc chuyển đổi vào backlog.
+Cả hai nhánh đều cho ra cùng cấu trúc `Segment(start, end, text)` nên các bước sau không đổi.
+
+### D3. Chuẩn hoá audio và chia đoạn
+`ffmpeg` → mono, 16 kHz, Opus/MP3 bitrate thấp; cắt đoạn ~10 phút (cấu hình `VIETSUB_AUDIO_CHUNK_SECONDS`) bằng `-f segment`. Mỗi đoạn gửi riêng. Offset của đoạn thứ k = **tổng độ dài thực** của các đoạn 0…k−1, đo bằng ffprobe trên từng file đoạn — không dùng `k × độ dài danh nghĩa`, vì `-f segment` cắt tại ranh giới packet nên độ dài thực lệch so với danh nghĩa và sai số cộng dồn theo số đoạn.
+- Kết quả transcription của từng đoạn được cache riêng (xem D12) → lỗi ở đoạn k chỉ gửi lại từ đoạn k, không trả phí lại các đoạn đã xong.
+- Thay thế: gửi một file nén mạnh dưới 25 MB — loại vì retry tốn kém và vẫn có thể vượt giới hạn với video dài.
+
+### D4. Ghép câu bằng quy tắc, không dùng LLM
+Ghép mảnh đến khi gặp `. ? !` ở cuối mảnh (bỏ qua viết tắt phổ biến như "e.g.", "Dr.", số thập phân), hoặc khoảng lặng > 1.2 s, hoặc vượt độ dài tối đa (mặc định 40 từ / 15 s) — khi vượt thì ngắt tại khoảng lặng dài nhất trong cửa sổ.
+- Thay thế: nhờ LLM ghép câu — loại vì tốn tiền, không xác định, khó test.
+
+### D5. Dịch hai lượt (two-pass)
+- **Lượt 1 – glossary:** một lần gọi với toàn bộ transcript (+ glossary ghi đè hiện có làm "đã chốt") → `{summary, terms:[{en, vi, aliases}]}`.
+- **Lượt 2 – dịch:** cụm 40 câu (cấu hình `VIETSUB_CHUNK_SIZE`), kèm 5 câu trước / 3 câu sau làm ngữ cảnh chỉ đọc.
+- Thay thế: dịch một lượt không glossary — loại vì thuật ngữ thiếu nhất quán giữa các cụm (chính là lỗi cần sửa).
+- Thay thế: dịch cả video trong một request — loại vì output dài dễ bị cắt/bỏ câu và một lỗi phải làm lại toàn bộ.
+
+### D6. Structured Outputs bằng JSON schema, đối chiếu theo `id`
+Mỗi câu gửi đi có `id` số nguyên. Output schema: `{"items":[{"id":int,"vi":string}]}` (strict). Validate: tập `id` trả về == tập `id` gửi; `vi` không rỗng. Lỗi → retry tối đa 2 lần → chia đôi cụm (đệ quy, tối thiểu 5 câu).
+- Thay thế: yêu cầu trả SRT dạng text — loại vì không phát hiện được câu gộp/bỏ một cách tin cậy.
+
+**Kiểm tra thuật ngữ sau khi cụm hợp lệ (chốt OQ1):** với mỗi câu, tìm các thuật ngữ của câu gốc (D9) trong `vi` bằng cùng bộ so khớp. Các câu thiếu thuật ngữ của một cụm được gửi lại **chung trong một request** (giữ ngữ cảnh trước/sau, kèm danh sách thuật ngữ bắt buộc của từng câu), tối đa `term_retries` lần (mặc định 1). Hết lượt mà vẫn thiếu → giữ bản thiếu ít thuật ngữ nhất (hoà thì giữ bản sau), thêm cảnh báo `{type: "missing_term", id, terms}` vào `meta.warnings`; job không thất bại. Lần gửi lại ghi token như mọi lần gọi khác.
+**Chỉ dịch lại thuật ngữ `override` (chốt sau task 5.6):** chỉ gửi lại câu thiếu thuật ngữ có nguồn `override`; thiếu thuật ngữ `llm` thì cảnh báo ngay, không dịch lại. Lý do: ở vòng 4 của 5.6, tỉ lệ thiếu thật ~0/352 lượt; các cảnh báo còn lại đến từ mục thừa do mô hình đưa vào glossary ("final project", "compute") hoặc từ dùng theo nghĩa đời thường ("light and dark gradients") — dịch lại sẽ ép giữ tiếng Anh từ lẽ ra phải dịch.
+- Thay thế: dịch lại mọi thuật ngữ glossary (bản đầu của D6) — loại sau 5.6 vì lý do trên.
+- Thay thế: chỉ cảnh báo, không dịch lại (hạ requirement xuống SHOULD) — loại vì bỏ lỡ phần lớn trường hợp sửa được với chi phí nhỏ.
+- Thay thế: coi thiếu thuật ngữ là lỗi validate như thiếu `id` → có thể làm job thất bại — loại vì một lỗi diễn đạt không đáng làm hỏng cả video.
+
+### D7. Thứ tự prompt để tận dụng prompt caching
+Phần cố định đặt đầu: system prompt → tóm tắt → glossary; phần thay đổi đặt cuối: ngữ cảnh + câu cần dịch. OpenAI tự cache tiền tố ≥ 1024 token → giảm giá input cho ~30 request/video. Ghi `cached_tokens` từ `usage` vào metadata.
+- Bổ sung sau 5.6: vòng 1 không cache được token nào dù tiền tố > 1024 token; thêm `prompt_cache_key = "vietsub-translate-<video_id>"` cho các request dịch → cache ăn ~34% input ở vòng 2–4.
+
+### D8. Model và tham số
+- Mặc định `gpt-5.4-mini` cho cả hai lượt, `reasoning.effort = "low"` (cấu hình được); dùng Responses API của SDK `openai`.
+- Bảng giá đặt trong `server/vietsub/pricing.yaml` (model → giá input/cached/output mỗi 1M token, giá transcription mỗi phút) để tính `cost_usd`; không hard-code trong code. Giá phải được người dùng đối chiếu trang giá chính thức khi cập nhật.
+- Thay thế: gpt-5.4-nano rẻ hơn — để làm phương án thử nghiệm qua cấu hình, không mặc định.
+
+### D9. Thuật ngữ trong câu giữ tiếng Anh; nghĩa nằm ở glossary; gắn thuật ngữ cho cue bằng code
+Câu tiếng Việt chứa thuật ngữ tiếng Anh nguyên văn → tập thuật ngữ của câu lấy từ câu tiếng Anh gốc (nguồn sự thật), rồi định vị trong phần tiếng Việt để gắn vào cue (D11). Một bộ so khớp duy nhất dùng cho cả EN và VI: regex `\b...\b` không phân biệt hoa thường; thêm biến thể `s`/`es` cho từ cuối; aliases do glossary khai báo.
+- Hệ quả: sửa nghĩa thuật ngữ chỉ cần chạy lại bước gắn thuật ngữ + render, không gọi LLM (`vietsub reglossary`).
+- Thay thế: để LLM tự đánh dấu thuật ngữ trong output — loại vì không xác định và tốn token.
+
+### D10. Glossary ghi đè dạng YAML phẳng
+`~/.vietsub/glossary_overrides.yaml`, dạng `term: nghĩa`. Cho phép dạng mở rộng `term: {vi: ..., aliases: [...]}`. Khoá được chuẩn hoá về chữ thường khi so khớp. Ghi đè được (1) đưa vào prompt lượt 1 như mục đã chốt, (2) áp sau cùng, thắng mục do LLM tạo.
+- Mục loại trừ `term: ~` (hoặc `null`, phải tường minh — giá trị bỏ trống vẫn là lỗi để tránh loại nhầm): từ đó không phải thuật ngữ, bị loại khỏi glossary đã trộn (kể cả khi mô hình tạo ra) và được báo cho lượt 1 như mục "không chọn". Bổ sung sau vòng 3 của task 5.6: danh sách giữ/dịch được chốt cần cơ chế xác định, vì độ phủ glossary của mô hình dao động giữa các lần chạy.
+- File ghi đè được đọc và kiểm tra cú pháp **ngay đầu** pipeline (trước bước `source`, vốn có thể gọi transcription trả phí) và đầu `reglossary`; sai cú pháp → dừng với lỗi nêu đường dẫn và dòng/cột, chưa gọi dịch vụ nào.
+
+### D11. Chia cue hiển thị
+Tối đa 2 dòng × 42 ký tự (cấu hình). Ưu tiên điểm ngắt: dấu câu > dấu phẩy > liên từ ("và", "nhưng", "vì", "nên", "rằng", "để") > khoảng trắng gần giữa. Thời gian câu chia cho các cue theo tỉ lệ ký tự tiếng Việt, mỗi cue tối thiểu 1.0 s (nếu tổng cho phép). Câu tiếng Anh chia thành cùng số cue theo tỉ lệ ký tự tương ứng → song ngữ dùng chung mốc thời gian.
+- Điểm cắt câu tiếng Anh là **ranh giới từ** gần nhất với vị trí theo tỉ lệ; không bao giờ cắt giữa một từ hay giữa một thuật ngữ glossary nhiều từ (nếu điểm gần nhất rơi vào trong thuật ngữ thì dời ra trước hoặc sau thuật ngữ, chọn phía gần hơn).
+- **Gắn thuật ngữ cho cue (chốt OQ2):** lấy tập thuật ngữ của câu từ câu EN (D9); gắn mỗi thuật ngữ vào mọi cue của câu có phần **VI** chứa nó (VI giữ nguyên thuật ngữ tiếng Anh nên khớp được); thuật ngữ không tìm thấy trong VI của cue nào → gắn vào cue đầu của câu. Thứ tự trong cue theo vị trí xuất hiện ở phần VI, thuật ngữ gắn dự phòng đứng cuối. Cài đặt là hàm thuần `assign_terms(sentence, cues, glossary)`, nên `reglossary` chỉ cần chạy lại hàm này + render.
+  - Thay thế: khớp trên phần EN của từng cue — loại vì trật tự từ EN/VI khác nhau, khung thuật ngữ có thể lệch với dòng tiếng Việt đang đọc.
+  - Thay thế: gắn toàn bộ thuật ngữ của câu cho mọi cue của câu — loại vì khung hiện lâu hơn cần thiết và lẫn thuật ngữ chưa được nói tới.
+- Thay thế: căn thời gian theo timestamp từng từ — để sau, vì phụ đề tác giả không có timestamp mức từ.
+
+### D12. Cache theo bước
+```
+~/.vietsub/cache/<video_id>/
+  meta.json            # nguồn, biến thể phụ đề, model, token, chi phí, cảnh báo,
+                       # pipeline_version, step_keys
+  audio/               # chỉ khi transcription
+    full.opus          # audio đã chuẩn hoá
+    part_NN.opus       # các đoạn sau khi cắt
+    part_NN.json       # Segment[] của từng đoạn (timestamp tương đối) + độ dài thực + usage
+  source.json          # Segment[] sau bước 1–2 (timestamp tuyệt đối)
+  sentences.json       # Sentence[] sau bước 3
+  glossary_llm.json    # kết quả lượt 1 (chưa trộn ghi đè)
+  translation.json     # {id: vi} — ghi dần theo từng cụm thành công
+  cues.json            # kết quả cuối cho extension
+  en.srt, vi.srt
+```
+**Khoá bước (`step_key`):** mỗi bước có `step_key = sha256(pipeline_version + cấu hình ảnh hưởng tới bước đó + step_key của bước liền trước)`, lưu trong `meta.json → step_keys`. Một bước bị bỏ qua khi file đầu ra tồn tại **và** `step_key` khớp; bước bị chạy lại thì mọi bước sau tự lệch khoá và chạy lại theo.
+
+| Bước | Cấu hình đưa vào khoá |
+|---|---|
+| source | allow_auto_captions, thứ tự ưu tiên `en-*`, model transcription, độ dài đoạn audio |
+| sentences | ngưỡng khoảng lặng, số từ / số giây tối đa của câu |
+| glossary_llm | model dịch, reasoning effort, hash nội dung `prompts/glossary.md` |
+| translation | model dịch, reasoning effort, chunk size, số câu ngữ cảnh trước/sau, `term_retries`, hash `prompts/translate.md` |
+| cues | số dòng, số ký tự/dòng, thời lượng cue tối thiểu |
+
+File glossary ghi đè **không** nằm trong khoá của `glossary_llm` hay `translation` — sửa ghi đè chỉ chạy lại bước gắn thuật ngữ + render (D9, `reglossary`), không tốn phí. Đánh đổi: thuật ngữ mới thêm vào ghi đè sẽ không có trong prompt của các video đã dịch cho tới khi chạy lại với `force`.
+
+**Làm lại (`force`, chốt OQ3):** `force=<stage>` với stage ∈ {`source`, `glossary`, `translation`, `cues`} — bước đó và mọi bước sau chạy lại bất kể `step_key`; các bước trước dùng cache như bình thường. `glossary` ứng với bước `glossary_llm`; `source` kéo theo `sentences`. `force` không kèm bước = `glossary` (giữ transcript, vì transcription là bước đắt và ít khi cần làm lại; cũng là cách đưa thuật ngữ ghi đè mới vào prompt). Khi làm lại từ `source`, các file `audio/part_NN.json` cũng bị bỏ qua.
+- Thay thế: `force` luôn chạy lại mọi bước — loại vì tốn phí transcription không cần thiết.
+- Thay thế: `force` cố định từ glossary trở đi — loại vì không có cách làm lại transcript hỏng hay chỉ chia lại cue.
+
+**Quy ước `pipeline_version` (bổ sung sau 5.6):** `step_key` chỉ bắt cấu hình và nội dung prompt; khi đổi **code** làm thay đổi đầu ra (vd. cách dựng message gửi mô hình), tăng `PIPELINE_VERSION` trong `models.py`.
+
+**Chi phí theo bước (bổ sung sau 5.6):** `meta.step_usage` ghi token theo bước; tổng `tokens_*`/`cost_usd` = chi phí tạo ra kết quả đang có trong cache. Bước trả phí chạy lại từ đầu → bỏ token cũ của bước đó; tiếp tục sau lỗi (cùng `step_key`) → cộng dồn. CLI in riêng chi phí của lần chạy. (Bản đầu cộng dồn mọi lần chạy lại, làm số liệu vòng 2–4 của 5.6 bị thổi phồng.)
+
+`translation.json` ghi theo cụm → lỗi giữa chừng chỉ dịch lại phần còn thiếu. `audio/part_NN.json` ghi theo đoạn → lỗi giữa chừng chỉ transcription lại các đoạn còn thiếu. Ghi file nguyên tử (ghi file tạm rồi `os.replace`).
+- Thay thế: chỉ so `pipeline_version` — loại vì đổi model/chunk size/prompt sẽ âm thầm dùng lại bản dịch cũ, và người dùng phải nhớ tăng version thủ công.
+- Thay thế: một hash chung cho toàn bộ cấu hình — loại vì đổi số ký tự/dòng cũng làm dịch lại (tốn phí) không cần thiết.
+
+### D13. Job chạy nền trong cùng process
+FastAPI + một `asyncio` worker và hàng đợi; các lệnh blocking (yt-dlp, ffmpeg, gọi API đồng bộ) chạy qua `asyncio.to_thread`. Job registry trong bộ nhớ; trạng thái `done` suy ra từ cache khi server khởi động lại.
+- Thay thế: Celery/RQ — loại, quá nặng cho một người dùng.
+
+### D14. API server
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/health` | `{ok: true, version}` |
+| POST | `/jobs` | body `{video_id, force?}` → `{job_id, status}`; `force`: `true` (= `"glossary"`) hoặc một trong `"source"`, `"glossary"`, `"translation"`, `"cues"`; giá trị khác → 422 |
+| GET | `/jobs/{job_id}` | `{status, stage, progress, message, cost_usd}` |
+| GET | `/subs/{video_id}` | `cues.json` hoặc 404 |
+| POST | `/subs/{video_id}/reglossary` | áp lại glossary ghi đè, trả `cues.json` mới |
+
+Bind `127.0.0.1:8765`. CORS chỉ cho origin `chrome-extension://<id>` (id cấu hình), không `*`.
+
+### D15. Extension MV3
+- `background.js` (service worker): mọi `fetch` tới `http://127.0.0.1:8765`; `host_permissions` cho địa chỉ đó. Content script giao tiếp qua `chrome.runtime.sendMessage`. Lý do: content script chạy trong ngữ cảnh youtube.com, có thể bị CORS/Private Network Access chặn khi gọi localhost.
+- `content.js`: lấy `v` từ URL; nghe `yt-navigate-finish` để xử lý chuyển video; chèn nút vào `.ytp-right-controls`; chèn overlay vào trong `#movie_player` (để vẫn hiện khi toàn màn hình); vòng `requestAnimationFrame` đọc `video.currentTime` + tìm cue bằng binary search (không dùng `timeupdate` vì chỉ ~4 Hz); ẩn khi `#movie_player` có class `ad-showing`; poll `/jobs/{id}` mỗi 2 s khi đang xử lý.
+- Mọi selector DOM của YouTube gom trong `extension/selectors.js`.
+- `popup.html`: chế độ hiển thị, cỡ chữ, bật/tắt khung thuật ngữ, ẩn phụ đề gốc YouTube; lưu `chrome.storage.sync`; content script nghe `chrome.storage.onChanged` để áp ngay.
+- Ẩn phụ đề gốc: khi Vietsub bật và tuỳ chọn bật (mặc định bật), thêm class `vietsub-hide-native` vào `#movie_player`; `overlay.css` ẩn vùng phụ đề gốc (`.ytp-caption-window-container`, khai báo trong `selectors.js`) dưới class đó. Gỡ class khi tắt Vietsub/tuỳ chọn. Không bấm nút CC hay đổi cài đặt phụ đề của YouTube.
+  - Thay thế: tắt CC qua API player/nút CC — loại vì thay đổi cài đặt của người dùng và phải khôi phục lại, dễ lệch trạng thái.
+
+### D16. Cấu trúc dữ liệu `cues.json`
+```json
+{
+  "video_id": "abc123",
+  "glossary": [{"en": "gradient descent", "vi": "phương pháp giảm dần độ dốc",
+                "aliases": ["gradient-descent"], "source": "override"}],
+  "cues": [{"id": 17, "start": 83.42, "end": 87.10,
+            "en": "We minimize the loss with gradient descent.",
+            "vi": "Chúng ta tối thiểu hoá loss bằng gradient descent.",
+            "terms": ["loss", "gradient descent"]}],
+  "meta": {"model": "gpt-5.4-mini", "source": "manual_subs", "source_lang": "en-US",
+           "tokens_in": 0, "tokens_cached": 0, "tokens_out": 0,
+           "audio_minutes": 0, "cost_usd": 0.0, "warnings": [], "pipeline_version": 1}
+}
+```
+`source_lang`: mã biến thể phụ đề đã chọn (`en`, `en-US`, `en-GB`, …) khi `source` là `manual_subs`/`auto_captions`; `null` khi `transcribed`.
+
+### D17. Cấu trúc repo
+```
+server/
+  pyproject.toml, .env.example
+  vietsub/{config,models,ids,fetch,transcribe,segment,glossary,
+           translate,validate,resegment,srt,cost,cache,pipeline,review,jobs,api,cli}.py
+  vietsub/pricing.yaml, vietsub/prompts/{glossary,translate}.md
+  tests/fixtures/, tests/test_*.py
+extension/
+  manifest.json, background.js, content.js, selectors.js, overlay.css,
+  popup.html, popup.js
+```
+
+### D18. Triển khai theo lát dọc: Phase 1 "lát chất lượng" trước
+Rủi ro lớn nhất là chất lượng bản dịch (tóm tắt thay vì dịch sát, mất thuật ngữ, glossary dịch ghép chữ) chứ không phải hạ tầng. Vì vậy Phase 1 chỉ dựng đường ngắn nhất tới bản dịch thật: video có phụ đề tác giả → `source` → `sentences` → `glossary_llm` → `translation` → `review.md`. Transcription, chia cue, `.srt`, `force`, server và extension để Phase 2. Task 5.6 (đánh giá trên một video thật) là cổng chuyển phase; kết luận của nó có thể sửa D5/D6 và prompt trước khi xây tiếp.
+
+- **`review.md` là renderer thuần đọc từ cache** (`review.py`, lệnh `vietsub review`), không phải một bước pipeline: không có `step_key`, không gọi dịch vụ nào. Nó trộn glossary ghi đè **tại thời điểm render** (theo tinh thần D9/D10), lấy thuật ngữ của câu bằng `find_terms` trên EN, và tính lại cảnh báo thiếu thuật ngữ/tỉ lệ độ dài bằng cùng hàm thuần của `validate.py`. Sửa nghĩa trong file ghi đè → chạy lại `review` là thấy ngay, $0. Dùng tiếp cho đánh giá Phase 2 (task 8.3, 11.1).
+- **`step_key` (D12) làm ngay ở Phase 1**: hoạt động chính của Phase 1 là sửa prompt → chạy lại → đọc review. Hash prompt nằm trong khoá nên sửa prompt tự chạy lại đúng bước đó, không thể đọc nhầm bản dịch cũ.
+- **D6 ở Phase 1 chỉ phát hiện, chưa dịch lại** câu thiếu thuật ngữ: để đo tỉ lệ thiếu gốc của prompt và tách được trường hợp "thiếu" do glossary rút ra từ quá phổ thông. Dịch lại (task 7.2) làm ở Phase 2; quyết định OQ1 giữ nguyên.
+- **`force` để Phase 2**. Ở Phase 1, muốn đưa thuật ngữ ghi đè mới vào prompt lượt 1 thì xoá tay `glossary_llm.json` (các bước sau tự lệch khoá và chạy lại).
+- Thay thế: lát "xem được" (thêm chia cue + `.srt`, xem bằng VLC) — loại cho Phase 1 vì chia cue là bài toán hiển thị độc lập với chất lượng dịch và là một trong các task khó nhất; phụ đề trôi theo thời gian cũng khó đối chiếu EN/VI và không hiện glossary/cảnh báo.
+- Thay thế: cache "có file thì bỏ qua" + `--force=<stage>` cho Phase 1 — loại vì quên `--force` sau khi sửa prompt là đánh giá nhầm trên bản dịch cũ, đúng loại lỗi D12 sinh ra để chặn.
+- Thay thế: làm đủ D6 (dịch lại thuật ngữ) ngay — loại vì retry che mất tỉ lệ thiếu gốc, khó biết prompt tốt hay retry đang gánh.
+- Thay thế: tách lát mỏng thành change riêng — loại vì phải chia lại cả 5 delta spec, trong khi kết quả Phase 1 nhiều khả năng sẽ sửa design; giữ một change thì chỉ sửa một chỗ. Hai phase được thể hiện bằng thứ tự nhóm trong `tasks.md`.
+
+**Kết quả cổng Phase 1 (task 5.6, 2026-11-11):** 4 vòng trên video MIT 6FkRvTtUc-o (61 phút) — chi tiết `docs/eval-notes.md`.
+- Chất lượng câu dịch chấp nhận được; văn phong (từ đệm dịch sát) hiệu chỉnh tiếp ở task 8.3.
+- Glossary do mô hình tạo không kiểm soát được bằng prompt (độ phủ dao động, chọn cả từ đời thường và tên riêng) → glossary ghi đè + mục loại trừ (D10) là cơ chế xác định; D5 giữ nguyên.
+- D6: dịch lại chỉ áp cho thuật ngữ `override` (xem D6).
+- Thay đổi phát sinh khác: spec cho lược từ đệm văn nói và cấm giữ tiếng Anh ngoài glossary/tên riêng; nghĩa glossary được chứa tên riêng ("hàm sigmoid"); bỏ kiểm tra tỉ lệ độ dài với câu EN < 25 ký tự; lọc alias trùng/chồng khi trộn glossary; D7 `prompt_cache_key`; D12 quy ước `pipeline_version` và `step_usage`.
+- Chi phí thật ~$0.15–0.17, 150–190 s cho video 61 phút có phụ đề tác giả.
+
+### D19. Quản lý OpenAI API key
+Key chỉ tồn tại phía server (D1): file `server/.env`, biến `OPENAI_API_KEY` (không tiền tố), trường `SecretStr` trong `config.py`. `docs/api-key.md` là bản hướng dẫn thao tác rút từ mục này.
+
+- **Thời điểm cần key:** lần gọi trả phí đầu tiên là task 5.5. Trước đó mọi test dùng client mock và key giả (task 1.3). Không tạo `server/.env` trước task 1.1, vì khi đó chưa có `.gitignore` và key có thể lọt vào commit đầu tiên.
+- **Tạo file:** quyền `600` ngay từ đầu bằng `(umask 077; touch server/.env)`; quyền `644` mặc định cho mọi tài khoản trên máy đọc được. Giới hạn: không chặn được chương trình chạy dưới chính tài khoản người dùng.
+- **Nhập key không để lại dấu vết:** dùng editor, hoặc `read -rs` trong cửa sổ terminal riêng. Không dán key vào hội thoại Claude Code và không dùng tiền tố `!` (nội dung lệnh và output đi vào transcript `~/.claude/projects/...` và được gửi lên server); không gõ `echo 'OPENAI_API_KEY=...'` trong terminal (ghi vào `~/.zsh_history`).
+- **Biến môi trường shell thắng `.env`** trong pydantic-settings: kiểm tra bằng `printenv OPENAI_API_KEY > /dev/null && echo có || echo không` (không in giá trị). Nếu có, gỡ `export` khỏi `~/.zshrc` để không âm thầm dùng key của project khác.
+- **Giới hạn chi tiêu:** key riêng cho một project trên OpenAI dashboard, đặt budget theo tháng; `cost_warn_usd` (D8) chỉ cảnh báo, không chặn.
+- **Claude Code:** `permissions.deny` cho `Read`/`Edit` mọi `.env` (task 1.1) — chỉ chống sơ suất, không chặn lệnh Bash; lớp bảo vệ chính là test cách ly key thật (task 1.3) và không in key trong log/lỗi.
+- **Khi lộ key:** revoke trên dashboard và tạo key mới; xoá transcript hay lịch sử là không đủ vì nội dung đã được gửi đi.
+- Thay thế: macOS Keychain (`security find-generic-password`) — loại cho MVP vì thêm bước phụ thuộc nền tảng khi khởi động, trong khi `.env` quyền `600` đủ cho máy cá nhân một người dùng; xem lại nếu máy dùng chung.
+- Thay thế: `export OPENAI_API_KEY` trong `~/.zshrc` — loại vì key lộ cho mọi process của mọi shell và ghi đè `.env` gây nhầm project.
+- Thay thế: 1Password CLI (`op run`) — loại vì thêm phụ thuộc dịch vụ ngoài cho một công cụ cá nhân.
+
+## Risks / Trade-offs
+
+- [yt-dlp hỏng khi YouTube thay đổi] → báo lỗi rõ ở bước fetch; hướng dẫn `uv lock --upgrade-package yt-dlp`.
+- [DOM YouTube thay đổi làm mất nút/overlay] → gom selector một chỗ; overlay có fallback chèn vào `video.parentElement`.
+- [Transcript thiếu dấu câu → câu ghép kém] → giới hạn độ dài câu + ngắt tại khoảng lặng (D4).
+- [Mô hình dịch rút gọn câu] → cảnh báo tỉ lệ độ dài (spec subtitle-translation); người dùng xem `meta.warnings`.
+- [Glossary do LLM tạo có nghĩa chưa chuẩn] → glossary ghi đè + `reglossary` không tốn phí (D9, D10).
+- [Chi phí vượt dự kiến] → ghi token thực tế; ngưỡng cảnh báo `VIETSUB_COST_WARN_USD` (mặc định 2.0) in ra log và CLI.
+- [Giá trong `pricing.yaml` lỗi thời] → chi phí chỉ là ước tính; ghi rõ ngày cập nhật bảng giá trong file.
+- [Tải nội dung YouTube có thể trái điều khoản dịch vụ] → chỉ dùng cá nhân; không tính năng chia sẻ.
+
+## Open Questions
+
+OQ1–OQ3 đã chốt: OQ1 → dịch lại câu thiếu thuật ngữ rồi mới cảnh báo (D6); OQ2 → tập thuật ngữ theo câu EN, gắn theo phần VI của cue (D11); OQ3 → `force=<stage>`, mặc định `glossary` (D12).
+
+**Hiệu chỉnh sau khi có kết quả thật (không đổi spec):**
+
+- Danh sách liên từ tối ưu cho điểm ngắt cue tiếng Việt — chỉnh sau khi xem kết quả thật, không đổi spec.
+- Ngưỡng tỉ lệ độ dài VI/EN cho cảnh báo rút gọn (khởi điểm 0.6) — hiệu chỉnh sau khi chạy 3 video mẫu.

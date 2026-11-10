@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "language": "vietnamese",
+  "permissions": {
+    "deny": [
+      "Read(./**/.env)",
+      "Edit(./**/.env)"
+    ]
+  }
+}

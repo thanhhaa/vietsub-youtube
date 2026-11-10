@@ -1,0 +1,57 @@
+schema: spec-driven
+
+context: |
+  Language: vi
+  All artifacts must be written in vi.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  Communication language: vi — mọi trao đổi với người dùng (câu hỏi làm rõ, xác nhận,
+  tóm tắt tiến độ, báo cáo kết quả, đề xuất phương án) MUST viết bằng tiếng Việt.
+  Thuật ngữ kỹ thuật, tên file, lệnh và code giữ nguyên tiếng Anh.
+
+  Dự án: vietsub — tạo phụ đề tiếng Việt chất lượng cao cho video YouTube tiếng Anh
+  (công nghệ, giáo dục, nghiên cứu) và hiển thị đè lên player YouTube.
+  Phạm vi: ứng dụng chạy local, một người dùng trên mỗi máy.
+
+  Kiến trúc:
+  - server/: Python 3.11+, quản lý bằng uv, FastAPI + uvicorn, chạy local tại 127.0.0.1:8765.
+    Phụ thuộc: yt-dlp, openai (SDK chính thức), pydantic, pydantic-settings, PyYAML.
+    Công cụ hệ thống: ffmpeg (cài bằng Homebrew).
+  - extension/: Chrome extension Manifest V3, JavaScript thuần (không framework, không bundler).
+
+  Môi trường chạy: máy tính phổ thông, không GPU rời
+  → KHÔNG chạy model Whisper/ASR trên máy; transcription dùng OpenAI API.
+
+  LLM: OpenAI API. Model dịch mặc định gpt-5.4-mini, reasoning effort thấp.
+  Model phải cấu hình được qua biến môi trường, không hard-code.
+
+  Video nguồn: tiếng Anh, thường dài 50–80 phút.
+
+  Quy ước nội dung phụ đề (quyết định thiết kế):
+  - Câu phụ đề tiếng Việt GIỮ NGUYÊN thuật ngữ học thuật bằng tiếng Anh.
+  - Nghĩa tiếng Việt của thuật ngữ hiển thị trong một khung riêng, góc trái,
+    phía trên vùng phụ đề, ở MỌI lần thuật ngữ xuất hiện.
+  - Nghĩa tiếng Việt trong khung là cách diễn giải dễ hiểu
+    (vd. "gradient descent — phương pháp giảm dần độ dốc"), không phải dịch ghép chữ.
+  - Dịch sát nội dung gốc: không tóm tắt, không thêm ý, không bỏ ý.
+
+  Quy ước code:
+  - Python: type hints đầy đủ, pydantic cho mọi cấu trúc dữ liệu trao đổi, pytest cho test.
+  - Không gọi mạng thật (OpenAI, YouTube) trong unit test — mock tại ranh giới.
+  - API key chỉ nằm trong server/.env, không bao giờ gửi sang extension, không commit.
+
+rules:
+  proposal:
+    - Luôn nêu rõ phần nằm ngoài phạm vi (out of scope)
+  specs:
+    - Mỗi scenario phải kiểm thử được bằng test tự động hoặc kiểm tra thủ công cụ thể
+  design:
+    - Mỗi quyết định nêu ít nhất một phương án thay thế đã cân nhắc
+  tasks:
+    - Mỗi task đủ nhỏ để hoàn thành trong một phiên làm việc và nêu cách xác minh
+    - Test của từng nhóm nằm trong chính nhóm đó, không dồn vào nhóm cuối
+
+operations:
+  apply:
+    guidance:
+      - Chạy test liên quan của nhóm task trước khi đánh dấu hoàn thành
+      - Gặp điểm chưa rõ làm thay đổi hành vi trong spec thì dừng lại hỏi, không tự suy đoán
