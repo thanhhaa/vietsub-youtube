@@ -4,7 +4,7 @@
       meta.json, source.json, sentences.json, glossary_llm.json, translation.json,
       cues.json, en.srt, vi.srt, review.md, audio/
 
-`step_key` của mỗi bước = sha256(pipeline_version + cấu hình của bước + step_key bước trước).
+`step_key` của mỗi bước = sha256(pipeline_version + cấu hình của bước + hash nội dung file đầu vào).
 File glossary ghi đè KHÔNG nằm trong khoá nào.
 """
 
@@ -14,7 +14,7 @@ import hashlib
 import json
 import os
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -76,34 +76,87 @@ def step_configs(
     }
 
 
-def compute_step_keys(
-    settings: Settings,
-    *,
-    glossary_prompt: str | None = None,
-    translate_prompt: str | None = None,
-    pipeline_version: int = PIPELINE_VERSION,
-) -> dict[str, str]:
-    if glossary_prompt is None or translate_prompt is None:
-        from vietsub.glossary import glossary_prompt_text
-        from vietsub.translate import translate_prompt_text
+# File đầu vào của từng bước — nội dung của chúng nằm trong khoá (D12, sửa sau Phase 1).
+STEP_INPUTS: dict[str, tuple[str, ...]] = {
+    "source": (),
+    "sentences": ("source",),
+    "glossary_llm": ("sentences",),
+    "translation": ("sentences", "glossary_llm"),
+    "cues": ("sentences", "glossary_llm", "translation"),
+}
 
-        glossary_prompt = glossary_prompt if glossary_prompt is not None else glossary_prompt_text()
-        translate_prompt = (
-            translate_prompt if translate_prompt is not None else translate_prompt_text()
-        )
+
+def step_key(
+    step: str,
+    settings: Settings,
+    input_hashes: Mapping[str, str],
+    *,
+    glossary_prompt: str,
+    translate_prompt: str,
+    pipeline_version: int = PIPELINE_VERSION,
+) -> str:
+    """sha256(pipeline_version + cấu hình của bước + sha256 nội dung các file đầu vào)."""
     configs = step_configs(
         settings, glossary_prompt=glossary_prompt, translate_prompt=translate_prompt
     )
-    keys: dict[str, str] = {}
-    prev = ""
-    for step in STEPS:
-        blob = json.dumps(
-            {"pipeline_version": pipeline_version, "config": configs[step], "prev": prev},
-            sort_keys=True,
-            ensure_ascii=False,
-        )
-        prev = keys[step] = sha256_text(blob)
-    return keys
+    missing = [dep for dep in STEP_INPUTS[step] if dep not in input_hashes]
+    if missing:
+        raise KeyError(f"thiếu hash đầu vào {missing} cho bước {step}")
+    blob = json.dumps(
+        {
+            "pipeline_version": pipeline_version,
+            "config": configs[step],
+            "inputs": {dep: input_hashes[dep] for dep in STEP_INPUTS[step]},
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+    return sha256_text(blob)
+
+
+def file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+class StepKeys(Mapping[str, str]):
+    """Khoá tính lười: `keys[step]` đọc hash file đầu vào tại thời điểm truy cập (đầu vào đã chốt)."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        cache: VideoCache,
+        *,
+        glossary_prompt: str | None = None,
+        translate_prompt: str | None = None,
+        pipeline_version: int = PIPELINE_VERSION,
+    ) -> None:
+        if glossary_prompt is None or translate_prompt is None:
+            from vietsub.glossary import glossary_prompt_text
+            from vietsub.translate import translate_prompt_text
+
+            glossary_prompt = glossary_prompt if glossary_prompt is not None else glossary_prompt_text()
+            translate_prompt = (
+                translate_prompt if translate_prompt is not None else translate_prompt_text()
+            )
+        self._settings = settings
+        self._cache = cache
+        self._prompts = {"glossary_prompt": glossary_prompt, "translate_prompt": translate_prompt}
+        self._version = pipeline_version
+        self._memo: dict[str, str] = {}
+
+    def __getitem__(self, step: str) -> str:
+        if step not in self._memo:
+            hashes = {dep: file_sha256(self._cache.step_path(dep)) for dep in STEP_INPUTS[step]}
+            self._memo[step] = step_key(
+                step, self._settings, hashes, pipeline_version=self._version, **self._prompts
+            )
+        return self._memo[step]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(STEPS)
+
+    def __len__(self) -> int:
+        return len(STEPS)
 
 
 def atomic_write_text(path: Path, text: str) -> None:

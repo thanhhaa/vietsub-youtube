@@ -76,6 +76,10 @@ class CostTracker:
         self.meta.tokens_out = max(0, self.meta.tokens_out - usage.tokens_out)
         self._recompute()
 
+    def set_audio_minutes(self, minutes: float) -> None:
+        self.meta.audio_minutes = round(minutes, 4)
+        self._recompute()
+
     def add_audio_minutes(self, minutes: float) -> None:
         self.meta.audio_minutes += minutes
         self._recompute()

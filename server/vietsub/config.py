@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     # --- Model / API -------------------------------------------------------
     openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
     translate_model: str = "gpt-5.4-mini"
-    transcribe_model: str = "gpt-transcribe"
+    transcribe_model: str = "whisper-1"
     reasoning_effort: ReasoningEffort = "low"
     cost_warn_usd: float = 2.0
 

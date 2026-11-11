@@ -9,7 +9,8 @@ models:
     cached_input: 0.075
     output: 4.50
 
-# USD cho mỗi phút audio.
+# USD cho mỗi phút audio (API tính theo `usage.seconds`).
+# Spike 6.1: dùng whisper-1 (gpt-transcribe không trả timestamp). Giá whisper-1 CHƯA đối chiếu trang chính thức.
 transcription:
-  gpt-transcribe: 0.006   # CHƯA XÁC MINH — tạm lấy giá whisper-1; kiểm tra ở task 6.1
   whisper-1: 0.006
+  gpt-transcribe: 0.006   # CHƯA XÁC MINH — hiện không dùng

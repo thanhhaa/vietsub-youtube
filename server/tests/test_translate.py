@@ -282,3 +282,89 @@ def test_rejected_chunk_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING):
         tr.run({})
     assert "Cụm câu 1–5 bị từ chối (lần 1): thiếu id [5]" in caplog.text
+
+
+# --- 7.2 dịch lại thuật ngữ override ---------------------------------------------
+
+from vietsub.models import GlossaryEntry  # noqa: E402
+
+GD_OVERRIDE = GlossaryEntry(en="gradient descent", vi="phương pháp giảm dần độ dốc", source="override")
+LOSS_LLM = GlossaryEntry(en="loss", vi="hàm mất mát", source="llm")
+FINAL_LLM = GlossaryEntry(en="final project", vi="đồ án cuối kỳ", source="llm")
+
+
+def make_g(fake: FakeLLM, sents: list[Sentence], glossary: list, term_retries: int = 1):
+    saved: dict[int, str] = {}
+    cfg = TranslateConfig(model="m", reasoning_effort="low", chunk_size=40, term_retries=term_retries)
+    tr = Translator(client=fake, config=cfg, sentences=sents, glossary=glossary, summary="s",
+                    on_chunk=saved.update, on_usage=lambda u: None)
+    return tr, saved
+
+
+def test_override_term_missing_is_retranslated() -> None:
+    def respond(call: LLMCall) -> dict:
+        retry = "## Nhắc lại thuật ngữ bắt buộc" in call.messages[-1]["content"]
+        return {"items": [{"id": p["id"], "vi": f"Câu {p['id']} giảm loss bằng "
+                           + ("gradient descent." if retry or p["id"] % 2 else "phương pháp hạ dốc.")}
+                          for p in payload(call)]}
+
+    fake = FakeLLM(respond)
+    sents = sentences(6)
+    tr, saved = make_g(fake, sents, [GD_OVERRIDE, LOSS_LLM])
+    tr.run({})
+    assert len(fake.calls) == 2
+    retry_call = fake.calls[1]
+    assert [p["id"] for p in payload(retry_call)] == [2, 4, 6]  # chỉ câu thiếu
+    assert 'id 2: bản dịch trước bị thiếu, lần này MUST giữ nguyên văn tiếng Anh "gradient descent"' in retry_call.messages[-1]["content"]
+    assert retry_call.messages[:2] == fake.calls[0].messages[:2]  # giữ tiền tố cache
+    assert all("gradient descent" in v for v in saved.values())
+    assert compute_warnings(sents, saved, [GD_OVERRIDE, LOSS_LLM], 0.6) == []
+
+
+def test_override_term_always_missing_warns_after_retries() -> None:
+    def respond(call: LLMCall) -> dict:
+        return {"items": [{"id": p["id"], "vi": f"Câu {p['id']} giảm loss bằng phương pháp hạ dốc."}
+                          for p in payload(call)]}
+
+    fake = FakeLLM(respond)
+    sents = sentences(3)
+    tr, saved = make_g(fake, sents, [GD_OVERRIDE, LOSS_LLM], term_retries=2)
+    tr.run({})
+    assert len(fake.calls) == 3  # 1 + term_retries
+    w = compute_warnings(sents, saved, [GD_OVERRIDE, LOSS_LLM], 0.6)
+    assert [(x.type, x.id, x.terms) for x in w] == [("missing_term", i, ["gradient descent"]) for i in (1, 2, 3)]
+
+
+def test_llm_term_missing_is_not_retranslated() -> None:
+    sents = [Sentence(id=1, start=0, end=5, text="35% of the grade will be a final project.")]
+    fake = FakeLLM(lambda call: {"items": [{"id": 1, "vi": "35% điểm số sẽ là đồ án cuối kỳ."}]})
+    tr, saved = make_g(fake, sents, [FINAL_LLM])
+    tr.run({})
+    assert len(fake.calls) == 1
+    w = compute_warnings(sents, saved, [FINAL_LLM], 0.6)
+    assert [(x.type, x.terms) for x in w] == [("missing_term", ["final project"])]
+
+
+def test_keeps_version_with_fewer_missing_terms() -> None:
+    two = GlossaryEntry(en="learning rate", vi="tốc độ học", source="override")
+    sents = [Sentence(id=1, start=0, end=5, text="Gradient descent with a learning rate and a long tail.")]
+    replies = iter([
+        {"items": [{"id": 1, "vi": "Gradient descent với một tốc độ học và một đuôi dài."}]},  # thiếu 1
+        {"items": [{"id": 1, "vi": "Phương pháp hạ dốc với tốc độ học và một đuôi dài."}]},  # thiếu 2
+    ])
+    fake = FakeLLM(lambda call: next(replies))
+    tr, saved = make_g(fake, sents, [GD_OVERRIDE, two])
+    tr.run({})
+    assert saved[1].startswith("Gradient descent")
+
+
+def test_invalid_retry_response_keeps_original() -> None:
+    replies = iter([
+        {"items": [{"id": 1, "vi": "Câu 1 giảm loss bằng phương pháp hạ dốc."},
+                   {"id": 2, "vi": "Câu 2 giảm loss bằng phương pháp hạ dốc."}]},
+        {"items": [{"id": 1, "vi": "Câu 1 giảm loss bằng gradient descent."}]},  # thiếu id 2 → từ chối
+    ])
+    fake = FakeLLM(lambda call: next(replies))
+    tr, saved = make_g(fake, sentences(2), [GD_OVERRIDE])
+    tr.run({})
+    assert saved == {1: "Câu 1 giảm loss bằng phương pháp hạ dốc.", 2: "Câu 2 giảm loss bằng phương pháp hạ dốc."}

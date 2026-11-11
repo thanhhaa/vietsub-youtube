@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -332,3 +332,30 @@ def generate_glossary(
         aliases = [a.strip() for a in t.aliases if a.strip() and a.strip().lower() != en.lower()]
         terms.append(GlossaryTerm(en=en, vi=vi, aliases=aliases))
     return GlossaryLLMResult(summary=out.summary.strip(), terms=terms), usage
+
+
+# ---------------------------------------------------------------------------
+# Gắn thuật ngữ cho cue (task 7.1, design D11)
+# ---------------------------------------------------------------------------
+
+
+def assign_terms(
+    sentence_en: str, cue_vis: Sequence[str], glossary: Sequence[GlossaryTerm]
+) -> list[list[str]]:
+    """Danh sách thuật ngữ cho từng cue của một câu (hàm thuần, dùng lại cho `reglossary`).
+
+    - Tập thuật ngữ lấy từ câu EN (nguồn sự thật, D9).
+    - Mỗi thuật ngữ gắn vào mọi cue có phần VI chứa nó, theo thứ tự xuất hiện trong VI.
+    - Thuật ngữ không có trong VI của cue nào → gắn vào cue đầu tiên, đứng sau cùng.
+    - Không trùng lặp trong một cue.
+    """
+    required = find_terms(sentence_en, glossary)
+    result: list[list[str]] = []
+    placed: set[str] = set()
+    for vi in cue_vis:
+        here = [t for t in find_terms(vi, glossary) if t in required]
+        placed.update(here)
+        result.append(here)
+    if result:
+        result[0].extend(t for t in required if t not in placed and t not in result[0])
+    return result

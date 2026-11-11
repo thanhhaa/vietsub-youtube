@@ -40,9 +40,28 @@ Server giữ API key, chạy yt-dlp/ffmpeg, lưu cache. Extension chỉ là UI.
 - Không có → dùng `whisper-1` với `response_format=verbose_json`, `timestamp_granularities=["segment"]`. Lưu ý whisper-1 ngừng ngày 2027-02-26; ghi việc chuyển đổi vào backlog.
 Cả hai nhánh đều cho ra cùng cấu trúc `Segment(start, end, text)` nên các bước sau không đổi.
 
+**Kết quả spike (task 6.1, 2026-11-11) → chọn nhánh `whisper-1`.** Gọi thật với 93 s audio của video 6FkRvTtUc-o (SDK `openai` 3.49):
+- `gpt-transcribe` (server báo tên `gpt-transcribe-api-ev3`): `verbose_json` và `vtt` bị từ chối — "response_format … is not compatible … Use 'json' or 'text' instead"; `json` chỉ có `text`, `languages`, `logprobs`, `usage` — **không có timestamp**. `include` chỉ có `logprobs`. Có tham số `keywords` (gợi ý thuật ngữ) — ghi nhận cho sau này.
+- `whisper-1` + `response_format="verbose_json"`, `timestamp_granularities=["segment"]`: 13 segment dài 5–11 s, `start`/`end` tương đối so với file gửi, kèm `duration`; câu bị cắt ngang giữa segment (bước ghép câu D4 xử lý). Văn bản giữ từ đệm ("you know") và viết "Nerf" (glossary so khớp không phân biệt hoa thường).
+- Cả hai tính phí theo `usage = {type: "duration", seconds}`.
+- Mặc định `VIETSUB_TRANSCRIBE_MODEL` đổi thành `whisper-1`; `prompt` của whisper-1 giới hạn ~224 token (tiêu đề video đủ ngắn).
+- **Backlog:** `whisper-1` ngừng ngày **2027-02-26** (~3.5 tháng sau spike). Trước hạn đó cần kiểm tra lại `gpt-transcribe` có thêm timestamp chưa; nếu chưa, cân nhắc model thay thế được OpenAI khuyến nghị trên trang deprecations, hoặc căn thời gian văn bản `gpt-transcribe` theo segment của bước VAD — cần design riêng.
+
 ### D3. Chuẩn hoá audio và chia đoạn
-`ffmpeg` → mono, 16 kHz, Opus/MP3 bitrate thấp; cắt đoạn ~10 phút (cấu hình `VIETSUB_AUDIO_CHUNK_SECONDS`) bằng `-f segment`. Mỗi đoạn gửi riêng. Offset của đoạn thứ k = **tổng độ dài thực** của các đoạn 0…k−1, đo bằng ffprobe trên từng file đoạn — không dùng `k × độ dài danh nghĩa`, vì `-f segment` cắt tại ranh giới packet nên độ dài thực lệch so với danh nghĩa và sai số cộng dồn theo số đoạn.
+`ffmpeg` → mono, 16 kHz, Opus bitrate thấp **đóng trong container `.ogg`** (spike 6.1: API từ chối đuôi `.opus` — "Unsupported file format opus"; định dạng nhận: flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav, webm); cắt đoạn ~10 phút (cấu hình `VIETSUB_AUDIO_CHUNK_SECONDS`) bằng `-f segment`. Mỗi đoạn gửi riêng. Offset của đoạn thứ k = **tổng độ dài thực** của các đoạn 0…k−1, đo bằng ffprobe trên từng file đoạn — không dùng `k × độ dài danh nghĩa`, vì `-f segment` cắt tại ranh giới packet nên độ dài thực lệch so với danh nghĩa và sai số cộng dồn theo số đoạn.
 - Kết quả transcription của từng đoạn được cache riêng (xem D12) → lỗi ở đoạn k chỉ gửi lại từ đoạn k, không trả phí lại các đoạn đã xong.
+- Test thủ công (task 6.4, 93 s audio, đoạn 40 s): độ dài thực mỗi đoạn 40.007 s (không phải 40) → offset theo ffprobe là cần thiết. whisper-1 có thể trả `end` vượt độ dài đoạn (39.88–40.08 với đoạn 40.007 s) → kẹp `start`/`end` theo độ dài đoạn trước khi cộng offset.
+- Cắt cứng giữa lời nói làm whisper bịa chữ ở ranh giới đoạn ("…3D reconstruction, things like **that.**" | "Things like NERF…" — câu thật là "things like NeRF"). Video 60 phút với đoạn 600 s có ~6 ranh giới.
+
+**Chọn điểm cắt (chốt sau test 6.4, phương án 2 + 5, dự phòng 1):**
+1. Video ≤ `audio_chunk_seconds` → một đoạn, không cắt.
+2. Tìm khoảng lặng trên `full.ogg` bằng `ffmpeg -af silencedetect` (ngưỡng −30 dB, dài ≥ 0.5 s). Với mỗi mốc danh nghĩa k × `audio_chunk_seconds`, chọn khoảng lặng **dài nhất** có điểm giữa nằm trong cửa sổ ±60 s quanh mốc; cắt tại điểm giữa khoảng lặng (`-f segment -segment_times`). Mỗi đoạn dài ít nhất ½ `audio_chunk_seconds`; mốc mà phần đuôi phía sau ngắn hơn ½ đoạn thì bỏ (đuôi gộp vào đoạn trước).
+3. Có mốc không tìm được khoảng lặng → **không cắt**, gửi nguyên file (phương án 1) nếu file ≤ 24 MB (chừa biên dưới giới hạn 25 MB của API; Opus 24 kbps ≈ 10.8 MB/giờ → video tới ~2.2 giờ). File lớn hơn → cắt cứng tại các mốc thiếu khoảng lặng, ghi cảnh báo.
+4. `prompt` của đoạn k = tiêu đề video + phần cuối transcript của đoạn k−1 (cắt theo từ, tổng ≤ ~800 ký tự ≈ dưới giới hạn 224 token của whisper-1) — theo hướng dẫn OpenAI "carrying context from a previous chunk". Đoạn đầu chỉ có tiêu đề.
+5. Kế hoạch cắt (tham số + điểm cắt) lưu trong `audio/manifest.json`; đổi tham số → bỏ các đoạn cũ, cắt lại (giữ `full.ogg`).
+- Kiểm thử thật (93 s, đoạn 40 s, cửa sổ ±6 s): cắt tại 41.09 s trong khoảng lặng 40.79–41.39 s giữa "things like Nerf," và "things like AlphaGo" — hết chữ bịa ở ranh giới.
+- Ngưỡng dB, độ dài khoảng lặng tối thiểu và cửa sổ tìm là hằng số trong `transcribe.py` (chưa đưa ra biến môi trường); hiệu chỉnh ở task 11.1.
+- Thay thế đã cân nhắc (nghiên cứu 2026-11-11): cắt chồng 3–5 s + khử trùng — loại vì segment whisper dài 5–11 s, ghép theo timestamp dễ lặp/mất từ; `chunking_strategy="auto"` — chỉ có tài liệu cho `gpt-4o-transcribe-diarize`, không nâng giới hạn 25 MB; VAD cut & merge kiểu WhisperX (Silero VAD) — bền nhất và mốc VAD có thể làm khung timestamp cho `gpt-transcribe`, **để dành cho design chuyển khỏi whisper-1** (backlog ở D2).
 - Thay thế: gửi một file nén mạnh dưới 25 MB — loại vì retry tốn kém và vẫn có thể vượt giới hạn với video dài.
 
 ### D4. Ghép câu bằng quy tắc, không dùng LLM
@@ -98,8 +117,8 @@ Tối đa 2 dòng × 42 ký tự (cấu hình). Ưu tiên điểm ngắt: dấu 
   meta.json            # nguồn, biến thể phụ đề, model, token, chi phí, cảnh báo,
                        # pipeline_version, step_keys
   audio/               # chỉ khi transcription
-    full.opus          # audio đã chuẩn hoá
-    part_NN.opus       # các đoạn sau khi cắt
+    full.ogg           # audio đã chuẩn hoá (Opus trong ogg)
+    part_NN.ogg        # các đoạn sau khi cắt
     part_NN.json       # Segment[] của từng đoạn (timestamp tương đối) + độ dài thực + usage
   source.json          # Segment[] sau bước 1–2 (timestamp tuyệt đối)
   sentences.json       # Sentence[] sau bước 3
@@ -108,7 +127,18 @@ Tối đa 2 dòng × 42 ký tự (cấu hình). Ưu tiên điểm ngắt: dấu 
   cues.json            # kết quả cuối cho extension
   en.srt, vi.srt
 ```
-**Khoá bước (`step_key`):** mỗi bước có `step_key = sha256(pipeline_version + cấu hình ảnh hưởng tới bước đó + step_key của bước liền trước)`, lưu trong `meta.json → step_keys`. Một bước bị bỏ qua khi file đầu ra tồn tại **và** `step_key` khớp; bước bị chạy lại thì mọi bước sau tự lệch khoá và chạy lại theo.
+**Khoá bước (`step_key`, sửa sau Phase 1):** mỗi bước có `step_key = sha256(pipeline_version + cấu hình ảnh hưởng tới bước đó + sha256 nội dung các file đầu vào của bước)`, lưu trong `meta.json → step_keys`. Một bước bị bỏ qua khi file đầu ra tồn tại **và** `step_key` khớp. Bước chạy lại mà cho **đầu ra khác** thì các bước dùng đầu ra đó lệch khoá và chạy lại; cho **đầu ra y hệt** thì các bước sau vẫn dùng cache.
+
+| Bước | File đầu vào đưa vào khoá |
+|---|---|
+| source | (không có — chỉ cấu hình) |
+| sentences | `source.json` |
+| glossary_llm | `sentences.json` |
+| translation | `sentences.json`, `glossary_llm.json` |
+| cues | `sentences.json`, `glossary_llm.json`, `translation.json` |
+
+- Lý do đổi (bản đầu nối `step_key` của bước trước): đổi một cấu hình của bước `source` không làm đổi transcript (vd. đổi `VIETSUB_TRANSCRIBE_MODEL` với video có phụ đề tác giả) vẫn kéo theo tạo lại glossary và dịch lại (~$0.16/video). Phát hiện khi đổi model transcription mặc định sau spike 6.1.
+- Thay thế: nối `step_key` bước trước (bản đầu) — loại vì lý do trên.
 
 | Bước | Cấu hình đưa vào khoá |
 |---|---|
@@ -236,4 +266,5 @@ OQ1–OQ3 đã chốt: OQ1 → dịch lại câu thiếu thuật ngữ rồi m�
 **Hiệu chỉnh sau khi có kết quả thật (không đổi spec):**
 
 - Danh sách liên từ tối ưu cho điểm ngắt cue tiếng Việt — chỉnh sau khi xem kết quả thật, không đổi spec.
-- Ngưỡng tỉ lệ độ dài VI/EN cho cảnh báo rút gọn (khởi điểm 0.6) — hiệu chỉnh sau khi chạy 3 video mẫu.
+  - **Hiệu chỉnh lần 1 (2026-11-11, cue thật của video 6FkRvTtUc-o, 623 câu → ~1067 cue):** chỉ dùng liên từ thì 113/447 ranh giới trong câu rơi vào khoảng trắng thường, một phần cắt đôi từ ghép ("quy tắc kinh | nghiệm", "điểm cực | tiểu", "tái | sử dụng"). Thêm hư từ mở đầu cụm (`FUNCTION_WORDS` trong `resegment.py`: của, các, những, một, cho, với, trong, theo, về, bằng, được, đã, sẽ, đang, như, từ…) làm điểm ngắt ưu tiên, kèm danh sách cụm không tách (`KEEP_TOGETHER`: thay vì, trở nên, có thể…) → còn 20 ranh giới khoảng trắng thường, không thấy từ ghép bị cắt trong mẫu. Tách từ tiếng Việt bằng thư viện (pyvi, underthesea) — chưa cần; xem lại ở task 8.3.
+- Ngưỡng tỉ lệ độ dài VI/EN cho cảnh báo rút gọn (khởi điểm 0.6) — hiệu chỉnh sau khi chạy 3 video mẫu. Đã thêm: bỏ qua câu EN < 25 ký tự (task 5.6).

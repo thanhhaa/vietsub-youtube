@@ -6,14 +6,19 @@ from typing import Any
 
 import pytest
 
+from vietsub.models import Segment
 from vietsub.fetch import (
-    NoManualSubtitles,
     VideoUnavailable,
     choose_subtitle_lang,
-    fetch_manual_transcript,
+    fetch_transcript,
     parse_json3,
     parse_vtt,
 )
+
+
+def no_transcribe(video_id: str, title: str | None) -> list:
+    raise AssertionError("không được gọi transcription")
+
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -102,7 +107,7 @@ def test_fetch_prefers_json3_and_records_lang() -> None:
             "subtitles": {"en-US": tracks("en-US"), "en-GB": tracks("en-GB"), "live_chat": []},
             "automatic_captions": {"en": tracks("auto")}}
     src = FakeSource(info, {"en-US.json3": JSON3})
-    result = fetch_manual_transcript(src, "abcdefghijk", ["en", "en-US", "en-GB"])
+    result = fetch_transcript(src, "abcdefghijk", priority=["en", "en-US", "en-GB"], allow_auto_captions=False, transcribe=no_transcribe)
     assert src.fetched == ["en-US.json3"]
     assert (result.source, result.source_lang, result.title, result.duration) == (
         "manual_subs", "en-US", "Lecture", 3600.0)
@@ -111,20 +116,72 @@ def test_fetch_prefers_json3_and_records_lang() -> None:
 
 def test_fetch_only_en_au() -> None:
     src = FakeSource({"subtitles": {"en-AU": [{"ext": "vtt", "url": "au.vtt"}]}}, {"au.vtt": VTT})
-    assert fetch_manual_transcript(src, "abcdefghijk", ["en", "en-US", "en-GB"]).source_lang == "en-AU"
+    assert fetch_transcript(src, "abcdefghijk", priority=["en", "en-US", "en-GB"], allow_auto_captions=False, transcribe=no_transcribe).source_lang == "en-AU"
 
 
-def test_auto_captions_only_is_phase1_error() -> None:
-    src = FakeSource({"subtitles": {}, "automatic_captions": {"en": tracks("auto")}})
-    with pytest.raises(NoManualSubtitles, match="chưa hỗ trợ video không có phụ đề tác giả"):
-        fetch_manual_transcript(src, "abcdefghijk", ["en"])
+AUTO_INFO = {"title": "Talk", "duration": 600, "subtitles": {},
+             "automatic_captions": {"en": tracks("auto-en"), "en-orig": tracks("auto-orig"), "fr": tracks("fr")}}
+
+
+def test_auto_captions_only_option_off_goes_to_transcription() -> None:
+    calls: list[tuple[str, str | None]] = []
+
+    def transcribe(video_id: str, title: str | None) -> list[Segment]:
+        calls.append((video_id, title))
+        return [Segment(start=0, end=1, text="hello")]
+
+    src = FakeSource(AUTO_INFO)
+    result = fetch_transcript(src, "abcdefghijk", priority=["en"], allow_auto_captions=False,
+                              transcribe=transcribe)
+    assert (result.source, result.source_lang) == ("transcribed", None)
+    assert calls == [("abcdefghijk", "Talk")]
     assert src.fetched == []
+
+
+def test_auto_captions_only_option_on_uses_en_orig() -> None:
+    src = FakeSource(AUTO_INFO, {"auto-orig.json3": JSON3})
+    result = fetch_transcript(src, "abcdefghijk", priority=["en"], allow_auto_captions=True,
+                              transcribe=no_transcribe)
+    assert (result.source, result.source_lang) == ("auto_captions", "en-orig")
+    assert src.fetched == ["auto-orig.json3"]
+
+
+def test_manual_wins_over_auto_even_when_option_on() -> None:
+    info = {**AUTO_INFO, "subtitles": {"en-GB": tracks("en-GB")}}
+    src = FakeSource(info, {"en-GB.json3": JSON3})
+    result = fetch_transcript(src, "abcdefghijk", priority=["en"], allow_auto_captions=True,
+                              transcribe=no_transcribe)
+    assert (result.source, result.source_lang) == ("manual_subs", "en-GB")
+
+
+def test_no_subtitles_at_all_goes_to_transcription_even_when_option_on() -> None:
+    src = FakeSource({"title": "T", "subtitles": {}, "automatic_captions": {}})
+    result = fetch_transcript(src, "abcdefghijk", priority=["en"], allow_auto_captions=True,
+                              transcribe=lambda v, t: [Segment(start=0, end=1, text="x")])
+    assert result.source == "transcribed"
+
+
+def test_empty_transcription_is_error() -> None:
+    from vietsub.fetch import SourceError
+
+    src = FakeSource({"subtitles": {}})
+    with pytest.raises(SourceError, match="không có nội dung"):
+        fetch_transcript(src, "abcdefghijk", priority=["en"], allow_auto_captions=False,
+                         transcribe=lambda v, t: [])
+
+
+def test_clip_overlaps() -> None:
+    from vietsub.fetch import clip_overlaps
+
+    segs = [Segment(start=0.16, end=4.24, text="a"), Segment(start=2.28, end=6.4, text="b"),
+            Segment(start=7.0, end=8.0, text="c")]
+    assert [(s.start, s.end) for s in clip_overlaps(segs)] == [(0.16, 2.28), (2.28, 6.4), (7.0, 8.0)]
 
 
 def test_unavailable_video_propagates() -> None:
     src = FakeSource(VideoUnavailable("Không truy cập được video abcdefghijk"))
     with pytest.raises(VideoUnavailable, match="Không truy cập được video"):
-        fetch_manual_transcript(src, "abcdefghijk", ["en"])
+        fetch_transcript(src, "abcdefghijk", priority=["en"], allow_auto_captions=False, transcribe=no_transcribe)
 
 
 def test_ytdlp_errors_mapped(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,0 +1,7 @@
+{
+ "id": "noSubsVid01",
+ "title": "Synthetic: video without any subtitles",
+ "duration": 1200,
+ "subtitles": {},
+ "automatic_captions": {}
+}

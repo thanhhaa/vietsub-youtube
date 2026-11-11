@@ -1,4 +1,4 @@
-"""Dòng lệnh `vietsub` (task 5.5 — phần Phase 1: `run`, `review`)."""
+"""Dòng lệnh `vietsub`: `run [--force[=BƯỚC]]`, `review`, `reglossary`, `serve` (task 5.5, 8.2)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from vietsub.config import Settings
 from vietsub.fetch import VideoSource
 from vietsub.ids import InvalidVideoId, parse_video_id
 from vietsub.llm import LLMClient
-from vietsub.pipeline import PipelineError, run_pipeline
+from vietsub.pipeline import PipelineError, parse_force, reglossary, run_pipeline
 from vietsub.review import ReviewError, render_review
 
 STAGE_LABELS = {
@@ -21,6 +21,7 @@ STAGE_LABELS = {
     "sentences": "Ghép câu",
     "glossary": "Tạo glossary",
     "translation": "Dịch",
+    "cues": "Chia cue",
     "done": "Xong",
 }
 
@@ -32,8 +33,15 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True, metavar="<lệnh>")
     run = sub.add_parser("run", help="chạy pipeline cho một video, rồi tạo review.md")
     run.add_argument("video", help="URL hoặc ID video YouTube")
+    run.add_argument(
+        "--force", nargs="?", const="", default=None, metavar="BƯỚC",
+        help="làm lại từ bước: source | glossary | translation | cues (không ghi bước = glossary)",
+    )
     review = sub.add_parser("review", help="tạo lại review.md từ cache (không tốn phí)")
     review.add_argument("video", help="URL hoặc ID video YouTube")
+    regl = sub.add_parser("reglossary", help="áp lại glossary ghi đè cho video đã dịch (không tốn phí)")
+    regl.add_argument("video", help="URL hoặc ID video YouTube")
+    sub.add_parser("serve", help="chạy server local cho Chrome extension")
     return parser
 
 
@@ -62,12 +70,15 @@ def cmd_run(
     settings: Settings,
     video_id: str,
     *,
+    force: str | None = None,
     llm: LLMClient | None = None,
     source: VideoSource | None = None,
 ) -> int:
     started = time.monotonic()
     try:
-        result = run_pipeline(settings, video_id, llm=llm, source=source, on_progress=_Progress())
+        result = run_pipeline(
+            settings, video_id, llm=llm, source=source, on_progress=_Progress(), force=force
+        )
     except PipelineError as exc:
         print(f"Lỗi: {exc}", file=sys.stderr)
         _review_safely(settings, video_id)
@@ -101,9 +112,46 @@ def cmd_review(settings: Settings, video_id: str) -> int:
     return 0
 
 
+def cmd_reglossary(settings: Settings, video_id: str) -> int:
+    try:
+        result = reglossary(settings, video_id)
+    except PipelineError as exc:
+        print(f"Lỗi: {exc}", file=sys.stderr)
+        return 1
+    n_terms = sum(1 for c in result.cues if c.terms)
+    print(f"Đã áp lại glossary ({len(result.glossary)} mục) cho {video_id}: {n_terms} cue có thuật ngữ.")
+    _review_safely(settings, video_id)
+    return 0
+
+
+def cmd_serve(settings: Settings) -> int:
+    import uvicorn
+
+    from vietsub.api import LOOPBACK_HOSTS, create_app
+
+    if settings.host not in LOOPBACK_HOSTS:
+        print(f"Lỗi: VIETSUB_HOST={settings.host!r} không phải loopback — server chỉ được chạy "
+              "trên 127.0.0.1 (spec translation-jobs).", file=sys.stderr)
+        return 2
+    if not settings.extension_id:
+        print("Cảnh báo: chưa đặt VIETSUB_EXTENSION_ID — extension sẽ bị CORS chặn.", file=sys.stderr)
+
+    uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    if args.command == "serve":
+        return cmd_serve(config.get_settings())
+    force: str | None = None
+    if args.command == "run":
+        try:
+            force = parse_force(args.force)
+        except ValueError as exc:
+            parser.error(str(exc))
     try:
         video_id = parse_video_id(args.video)
     except InvalidVideoId as exc:
@@ -111,7 +159,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     settings = config.get_settings()
     if args.command == "run":
-        return cmd_run(settings, video_id)
+        return cmd_run(settings, video_id, force=force)
+    if args.command == "reglossary":
+        return cmd_reglossary(settings, video_id)
     return cmd_review(settings, video_id)
 
 

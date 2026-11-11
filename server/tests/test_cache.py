@@ -5,16 +5,19 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import SettingsFactory
-from vietsub.cache import STEPS, VideoCache, atomic_write_json, compute_step_keys, read_json
+from vietsub.cache import STEP_INPUTS, STEPS, StepKeys, VideoCache, atomic_write_json, read_json, step_key
 from vietsub.config import Settings
 from vietsub.models import PIPELINE_VERSION, Meta, Segment
 
 PROMPTS = {"glossary_prompt": "G v1", "translate_prompt": "T v1"}
 
 
-def keys(settings: Settings, **kw: object) -> dict[str, str]:
+INPUTS = {"source": "h-source", "sentences": "h-sentences", "glossary_llm": "h-gloss", "translation": "h-tr"}
+
+
+def keys(settings: Settings, inputs: dict[str, str] | None = None, **kw: object) -> dict[str, str]:
     args = {**PROMPTS, **kw}
-    return compute_step_keys(settings, **args)  # type: ignore[arg-type]
+    return {step: step_key(step, settings, inputs or INPUTS, **args) for step in STEPS}  # type: ignore[arg-type]
 
 
 def changed(a: dict[str, str], b: dict[str, str]) -> list[str]:
@@ -56,38 +59,38 @@ def test_pipeline_version_changes_every_step(settings: Settings) -> None:
     assert changed(keys(settings), keys(settings, pipeline_version=PIPELINE_VERSION + 1)) == list(STEPS)
 
 
-def test_translate_prompt_changes_translation_and_later(settings: Settings) -> None:
-    assert changed(keys(settings), keys(settings, translate_prompt="T v2")) == ["translation", "cues"]
+def test_translate_prompt_changes_only_translation(settings: Settings) -> None:
+    # cues chỉ chạy lại nếu translation cho ra nội dung khác (hash đầu vào đổi)
+    assert changed(keys(settings), keys(settings, translate_prompt="T v2")) == ["translation"]
 
 
-def test_glossary_prompt_changes_glossary_and_later(settings: Settings) -> None:
-    assert changed(keys(settings), keys(settings, glossary_prompt="G v2")) == [
-        "glossary_llm", "translation", "cues",
-    ]
+def test_glossary_prompt_changes_only_glossary(settings: Settings) -> None:
+    assert changed(keys(settings), keys(settings, glossary_prompt="G v2")) == ["glossary_llm"]
 
 
 def test_cue_chars_changes_only_cues(settings_factory: SettingsFactory) -> None:
-    a = keys(settings_factory())
-    b = keys(settings_factory(cue_max_chars_per_line=38))
-    assert changed(a, b) == ["cues"]
+    assert changed(keys(settings_factory()), keys(settings_factory(cue_max_chars_per_line=38))) == ["cues"]
 
 
-def test_model_change_keeps_source_and_sentences(settings_factory: SettingsFactory) -> None:
+def test_model_change_affects_paid_steps_only(settings_factory: SettingsFactory) -> None:
     a = keys(settings_factory())
     b = keys(settings_factory(translate_model="gpt-5.4-nano"))
-    assert changed(a, b) == ["glossary_llm", "translation", "cues"]
+    assert changed(a, b) == ["glossary_llm", "translation"]
 
 
-def test_sentence_config_changes_sentences_and_later(settings_factory: SettingsFactory) -> None:
+def test_source_config_change_does_not_cascade_when_output_same(settings_factory: SettingsFactory) -> None:
+    # Đổi model transcription với video có phụ đề tác giả: source chạy lại nhưng source.json y hệt
     a = keys(settings_factory())
-    b = keys(settings_factory(sentence_max_words=30))
-    assert changed(a, b) == ["sentences", "glossary_llm", "translation", "cues"]
+    b = keys(settings_factory(transcribe_model="gpt-transcribe"))
+    assert changed(a, b) == ["source"]
 
 
-def test_source_config_changes_everything(settings_factory: SettingsFactory) -> None:
-    a = keys(settings_factory())
-    b = keys(settings_factory(sub_lang_priority=["en-GB", "en"]))
-    assert changed(a, b) == list(STEPS)
+def test_input_content_change_cascades(settings: Settings) -> None:
+    a = keys(settings)
+    b = keys(settings, inputs={**INPUTS, "source": "h-source-2"})
+    assert changed(a, b) == ["sentences"]
+    c = keys(settings, inputs={**INPUTS, "glossary_llm": "h-gloss-2"})
+    assert changed(a, c) == ["translation", "cues"]
 
 
 def test_overrides_file_not_in_any_key(settings_factory: SettingsFactory, tmp_path: Path) -> None:
@@ -101,15 +104,32 @@ def test_overrides_file_not_in_any_key(settings_factory: SettingsFactory, tmp_pa
 
 
 def test_unrelated_settings_not_in_keys(settings_factory: SettingsFactory) -> None:
-    a = keys(settings_factory())
-    b = keys(settings_factory(port=9999, cost_warn_usd=10.0, max_retries=5))
-    assert a == b
+    assert keys(settings_factory()) == keys(settings_factory(port=9999, cost_warn_usd=10.0, max_retries=5))
 
 
-def test_default_prompts_read_from_files(settings: Settings) -> None:
+def test_missing_input_hash_is_error(settings: Settings) -> None:
+    with pytest.raises(KeyError):
+        step_key("translation", settings, {"sentences": "x"}, **PROMPTS)  # type: ignore[arg-type]
+
+
+def test_step_keys_read_file_content_lazily(settings: Settings, tmp_path: Path) -> None:
+    cache = VideoCache(tmp_path, "abcdefghijk")
+    k = StepKeys(settings, cache, **PROMPTS)  # type: ignore[arg-type]
+    first_source = k["source"]  # không cần file
+    cache.write_step("source", [Segment(start=0, end=1, text="a")])
+    s1 = k["sentences"]
+    assert k["sentences"] == s1  # memo trong một lần chạy
+    cache.write_step("source", [Segment(start=0, end=1, text="b")])
+    k2 = StepKeys(settings, cache, **PROMPTS)  # type: ignore[arg-type]
+    assert k2["source"] == first_source and k2["sentences"] != s1
+    assert set(k2) == set(STEPS) and set(STEP_INPUTS) == set(STEPS)
+
+
+def test_default_prompts_read_from_files(settings: Settings, tmp_path: Path) -> None:
     from vietsub.glossary import glossary_prompt_text
     from vietsub.translate import translate_prompt_text
 
-    assert compute_step_keys(settings) == compute_step_keys(
-        settings, glossary_prompt=glossary_prompt_text(), translate_prompt=translate_prompt_text()
-    )
+    cache = VideoCache(tmp_path, "abcdefghijk")
+    assert StepKeys(settings, cache)["source"] == StepKeys(
+        settings, cache, glossary_prompt=glossary_prompt_text(), translate_prompt=translate_prompt_text()
+    )["source"]

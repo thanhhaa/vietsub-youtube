@@ -5,11 +5,12 @@ from __future__ import annotations
 import html
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
-from vietsub.models import Segment
+from vietsub.models import Segment, TranscriptSource
 
 
 class SourceError(RuntimeError):
@@ -20,16 +21,14 @@ class VideoUnavailable(SourceError):
     pass
 
 
-class NoManualSubtitles(SourceError):
-    pass
-
-
 class VideoSource(Protocol):
     """Ranh giới mạng tới YouTube — test thay bằng bản giả."""
 
     def extract_info(self, video_id: str) -> dict[str, Any]: ...
 
     def fetch_text(self, url: str) -> str: ...
+
+    def download_audio(self, video_id: str, dest_dir: Path) -> Path: ...
 
 
 _UNAVAILABLE_HINTS = (
@@ -72,6 +71,26 @@ class YtDlpSource:
         with self._ydl.urlopen(url) as resp:
             data: bytes = resp.read()
         return data.decode("utf-8")
+
+    def download_audio(self, video_id: str, dest_dir: Path) -> Path:
+        """Tải luồng audio tốt nhất (không chuyển mã) vào `dest_dir/source.<ext>`."""
+        import yt_dlp
+        from yt_dlp.utils import DownloadError
+
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        opts = {
+            "quiet": True, "no_warnings": True, "noplaylist": True,
+            "format": "bestaudio/best", "outtmpl": str(dest_dir / "source.%(ext)s"),
+        }
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
+                path = Path(ydl.prepare_filename(info))
+        except DownloadError as exc:
+            raise SourceError(f"Không tải được audio của video {video_id}: {exc}") from exc
+        if not path.exists():
+            raise SourceError(f"Không tìm thấy file audio đã tải: {path}")
+        return path
 
 
 # ---------------------------------------------------------------------------
@@ -151,51 +170,97 @@ def parse_vtt(text: str) -> list[Segment]:
     return segments
 
 
+def clip_overlaps(segments: list[Segment]) -> list[Segment]:
+    """Cắt `end` của mảnh về `start` của mảnh kế nếu chồng nhau.
+
+    Phụ đề tự sinh hiển thị cuộn 2 dòng nên event chồng thời gian; không cắt thì khoảng
+    lặng giữa các mảnh luôn âm và quy tắc ngắt câu theo khoảng lặng (D4) không bao giờ chạy.
+    """
+    result: list[Segment] = []
+    for cur, nxt in zip(segments, [*segments[1:], None]):
+        end = cur.end
+        if nxt is not None and cur.start <= nxt.start < end:
+            end = nxt.start
+        result.append(Segment(start=cur.start, end=end, text=cur.text))
+    return result
+
+
 def parse_subtitle(text: str, ext: str) -> list[Segment]:
     if ext == "json3":
-        return parse_json3(text)
+        return clip_overlaps(parse_json3(text))
     if ext == "vtt":
-        return parse_vtt(text)
+        return clip_overlaps(parse_vtt(text))
     raise SourceError(f"Định dạng phụ đề không hỗ trợ: {ext}")
 
 
 # ---------------------------------------------------------------------------
-# Lấy transcript từ phụ đề tác giả
+# Chọn nguồn transcript (task 6.3, design D2)
 # ---------------------------------------------------------------------------
 
 
 @dataclass
 class FetchedTranscript:
     segments: list[Segment]
-    source: str  # "manual_subs"
-    source_lang: str
+    source: TranscriptSource
+    source_lang: str | None  # biến thể phụ đề đã chọn; None khi transcribed
     title: str | None
     duration: float | None
 
 
-def fetch_manual_transcript(
-    source: VideoSource, video_id: str, priority: Sequence[str]
-) -> FetchedTranscript:
-    info = source.extract_info(video_id)
-    subs: dict[str, list[dict[str, Any]]] = info.get("subtitles") or {}
-    english = {k: v for k, v in subs.items() if k == "en" or k.lower().startswith("en-")}
-    lang = choose_subtitle_lang(list(english), priority)
-    if lang is None:
-        raise NoManualSubtitles(
-            f"Video {video_id} không có phụ đề tiếng Anh do tác giả upload — "
-            "chưa hỗ trợ video không có phụ đề tác giả (Phase 1)."
-        )
-    track = _pick_format(english[lang])
+# (video_id, title) → Segment[] với timestamp tuyệt đối theo toàn video
+Transcribe = Callable[[str, str | None], list[Segment]]
+
+AUTO_LANG_PRIORITY = ("en-orig", "en")
+
+
+def _english(tracks: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    return {k: v for k, v in tracks.items() if k == "en" or k.lower().startswith("en-")}
+
+
+def _load_track(
+    source: VideoSource, video_id: str, lang: str, tracks: list[dict[str, Any]]
+) -> list[Segment]:
+    track = _pick_format(tracks)
     if track is None:
         raise SourceError(f"Phụ đề {lang} của video {video_id} không có định dạng json3/vtt.")
     segments = parse_subtitle(source.fetch_text(track["url"]), track["ext"])
     if not segments:
         raise SourceError(f"Phụ đề {lang} của video {video_id} rỗng.")
-    duration = info.get("duration")
-    return FetchedTranscript(
-        segments=segments,
-        source="manual_subs",
-        source_lang=lang,
-        title=info.get("title"),
-        duration=float(duration) if duration is not None else None,
-    )
+    return segments
+
+
+def fetch_transcript(
+    source: VideoSource,
+    video_id: str,
+    *,
+    priority: Sequence[str],
+    allow_auto_captions: bool,
+    transcribe: Transcribe,
+) -> FetchedTranscript:
+    """Phụ đề tác giả → (nếu bật) phụ đề tự sinh → transcription.
+
+    Phụ đề tự sinh chỉ được dùng khi `allow_auto_captions` bật (spec transcript-source);
+    khi tắt, video không có phụ đề tác giả luôn đi nhánh transcription.
+    """
+    info = source.extract_info(video_id)
+    title = info.get("title")
+    raw_duration = info.get("duration")
+    duration = float(raw_duration) if raw_duration is not None else None
+
+    manual = _english(info.get("subtitles") or {})
+    lang = choose_subtitle_lang(list(manual), priority)
+    if lang is not None:
+        segments = _load_track(source, video_id, lang, manual[lang])
+        return FetchedTranscript(segments, "manual_subs", lang, title, duration)
+
+    if allow_auto_captions:
+        auto = _english(info.get("automatic_captions") or {})
+        auto_lang = choose_subtitle_lang(list(auto), AUTO_LANG_PRIORITY)
+        if auto_lang is not None:
+            segments = _load_track(source, video_id, auto_lang, auto[auto_lang])
+            return FetchedTranscript(segments, "auto_captions", auto_lang, title, duration)
+
+    segments = transcribe(video_id, title)
+    if not segments:
+        raise SourceError(f"Transcription của video {video_id} không có nội dung.")
+    return FetchedTranscript(segments, "transcribed", None, title, duration)

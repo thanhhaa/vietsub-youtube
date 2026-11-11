@@ -248,3 +248,34 @@ def test_glossary_prompt_lists_excluded() -> None:
     msgs = build_glossary_messages("t", [], excluded=["parameter", "model"])
     assert "KHÔNG đưa vào terms)\nparameter, model" in msgs[1]["content"]
     assert "KHÔNG đưa vào terms)\n(không có)" in build_glossary_messages("t", [])[1]["content"]
+
+
+# --- 7.1 gắn thuật ngữ cho cue -------------------------------------------------
+
+from vietsub.glossary import assign_terms  # noqa: E402
+
+
+def test_assign_terms_case_and_plural_single_cue() -> None:
+    out = assign_terms("Gradient Descent updates the weights", ["Gradient descent cập nhật các weights"], [GD, WEIGHT])
+    assert out == [["gradient descent", "weight"]]
+
+
+def test_assign_terms_term_in_later_cue() -> None:
+    out = assign_terms("We minimize the loss with gradient descent.",
+                       ["Chúng ta tối thiểu hoá loss", "bằng gradient descent."], [GD, LOSS])
+    assert out == [["loss"], ["gradient descent"]]
+
+
+def test_assign_terms_missing_in_vi_goes_to_first_cue_only() -> None:
+    out = assign_terms("We minimize the loss with gradient descent.",
+                       ["Chúng ta giảm mất mát", "bằng gradient descent."], [GD, LOSS])
+    assert out == [["loss"], ["gradient descent"]]
+    out = assign_terms("We minimize the loss with gradient descent.",
+                       ["bằng gradient descent", "rồi giảm mất mát."], [GD, LOSS])
+    assert out == [["gradient descent", "loss"], []]
+
+
+def test_assign_terms_no_duplicates_and_only_sentence_terms() -> None:
+    out = assign_terms("The loss.", ["loss và loss, cùng gradient descent"], [GD, LOSS])
+    assert out == [["loss"]]  # gradient descent không có trong câu EN
+    assert assign_terms("x", [], [LOSS]) == []

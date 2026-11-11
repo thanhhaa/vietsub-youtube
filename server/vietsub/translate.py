@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from vietsub.glossary import locate_terms
 from vietsub.llm import LLMClient, LLMError, Message
 from vietsub.models import GlossaryTerm, Sentence, Usage
-from vietsub.validate import check_chunk
+from vietsub.validate import check_chunk, missing_terms
 
 log = logging.getLogger(__name__)
 
@@ -67,6 +67,7 @@ class TranslateConfig:
     context_after: int = 3
     max_retries: int = 2
     min_split_size: int = 5
+    term_retries: int = 1
     cache_key: str | None = None
 
 
@@ -93,6 +94,7 @@ def build_chunk_message(
     before: Sequence[Sentence],
     after: Sequence[Sentence],
     glossary: Sequence[GlossaryTerm],
+    reminders: Mapping[int, Sequence[str]] | None = None,
 ) -> Message:
     def ctx(items: Sequence[Sentence]) -> str:
         return "\n".join(f"- {s.text}" for s in items) if items else "(không có)"
@@ -106,6 +108,13 @@ def build_chunk_message(
         "## Ngữ cảnh sau (chỉ đọc, không dịch)",
         ctx(after),
     ]
+    if reminders:
+        notes = "\n".join(
+            f"- id {i}: bản dịch trước bị thiếu, lần này MUST giữ nguyên văn tiếng Anh "
+            + ", ".join(f'"{t}"' for t in terms)
+            for i, terms in reminders.items()
+        )
+        parts += ["## Nhắc lại thuật ngữ bắt buộc", notes]
     return {"role": "user", "content": "\n\n".join(parts)}
 
 
@@ -145,20 +154,26 @@ class Translator:
     def __post_init__(self) -> None:
         self._index = {s.id: i for i, s in enumerate(self.sentences)}
         self._fixed = build_fixed_messages(self.summary, self.glossary)
+        # Chỉ thuật ngữ đã chốt mới được dịch lại khi thiếu (D6, chốt sau task 5.6).
+        self._override_terms = [g for g in self.glossary if getattr(g, "source", None) == "override"]
         self._done = 0
 
-    def messages_for(self, chunk: Sequence[Sentence]) -> list[Message]:
+    def messages_for(
+        self, chunk: Sequence[Sentence], reminders: Mapping[int, Sequence[str]] | None = None
+    ) -> list[Message]:
         first = self._index[chunk[0].id]
         last = self._index[chunk[-1].id]
         before = self.sentences[max(0, first - self.config.context_before) : first]
         after = self.sentences[last + 1 : last + 1 + self.config.context_after]
-        return [*self._fixed, build_chunk_message(chunk, before, after, self.glossary)]
+        return [*self._fixed, build_chunk_message(chunk, before, after, self.glossary, reminders)]
 
-    def _call(self, chunk: Sequence[Sentence]) -> tuple[dict[int, str] | None, str]:
+    def _call(
+        self, chunk: Sequence[Sentence], reminders: Mapping[int, Sequence[str]] | None = None
+    ) -> tuple[dict[int, str] | None, str]:
         try:
             out, usage = self.client.parse(
                 model=self.config.model,
-                messages=self.messages_for(chunk),
+                messages=self.messages_for(chunk, reminders),
                 schema=TranslationOut,
                 reasoning_effort=self.config.reasoning_effort,
                 cache_key=self.config.cache_key,
@@ -183,6 +198,7 @@ class Translator:
                     chunk[0].id, chunk[-1].id, attempt + 1, reason,
                 )
             if result is not None:
+                result = self._retry_missing_terms(chunk, result)
                 self.on_chunk(result)
                 self._done += len(chunk)
                 if self.on_progress:
@@ -194,6 +210,32 @@ class Translator:
             self._translate_chunk(chunk[mid:])
             return
         raise TranslationError(chunk, reason)
+
+    def _missing_override(self, s: Sentence, vi: str) -> list[str]:
+        return missing_terms(s.text, vi, self._override_terms) if self._override_terms else []
+
+    def _retry_missing_terms(self, chunk: list[Sentence], result: dict[int, str]) -> dict[int, str]:
+        """Gửi lại chung một request các câu của cụm thiếu thuật ngữ override (D6).
+
+        Mỗi câu giữ bản thiếu ít thuật ngữ nhất qua các lần (hoà → bản sau). Lần gửi lại
+        không hợp lệ thì bỏ qua, giữ bản đang có — không làm job thất bại.
+        """
+        best = dict(result)
+        by_id = {s.id: s for s in chunk}
+        for _ in range(self.config.term_retries):
+            missing = {s.id: self._missing_override(s, best[s.id]) for s in chunk}
+            missing = {i: t for i, t in missing.items() if t}
+            if not missing:
+                break
+            retry = [by_id[i] for i in sorted(missing, key=lambda i: self._index[i])]
+            again, reason = self._call(retry, reminders=missing)
+            if again is None:
+                log.warning("Dịch lại thuật ngữ cho câu %s bị từ chối: %s", sorted(missing), reason)
+                continue
+            for i, vi in again.items():
+                if len(self._missing_override(by_id[i], vi)) <= len(missing[i]):
+                    best[i] = vi
+        return best
 
     def run(self, existing: Mapping[int, str]) -> None:
         """Dịch mọi câu chưa có trong `existing`; cụm đã dịch đủ được bỏ qua."""

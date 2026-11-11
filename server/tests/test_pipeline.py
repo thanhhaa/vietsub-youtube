@@ -79,7 +79,7 @@ def test_full_run_then_cached_run_makes_no_calls(settings: Settings) -> None:
     assert meta.tokens_in == 4 * 100 and meta.cost_usd > 0
     assert meta.warnings == []
     assert stages[0] == "source" and stages[-1] == "done"
-    assert set(meta.step_keys) == {"source", "sentences", "glossary_llm", "translation"}
+    assert set(meta.step_keys) == {"source", "sentences", "glossary_llm", "translation", "cues"}
 
     again = run_pipeline(settings, VID, llm=ExplodingClient("llm"), source=ExplodingClient("yt"))  # type: ignore[arg-type]
     assert again.meta.tokens_in == meta.tokens_in
@@ -194,13 +194,39 @@ def test_model_change_reruns_glossary_keeps_source(settings_factory: SettingsFac
     assert src.info_calls == 1 and resp.glossary_calls == 1 and resp.translate_calls == 1
 
 
-def test_deleted_glossary_file_reruns_later_steps(settings: Settings) -> None:
+def test_deleted_glossary_same_output_keeps_translation(settings: Settings) -> None:
     src = CountingSource(10)
     result = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
     result.cache.step_path("glossary_llm").unlink()
     resp = Responder()
     run_pipeline(settings, VID, llm=FakeLLM(resp), source=src)
+    # glossary tạo lại y hệt → hash đầu vào của translation không đổi → không dịch lại (D12)
+    assert resp.glossary_calls == 1 and resp.translate_calls == 0
+
+
+def test_deleted_glossary_different_output_reruns_translation(settings: Settings) -> None:
+    class OtherGlossary(Responder):
+        def __call__(self, call: LLMCall) -> dict:
+            out = super().__call__(call)
+            if call.schema is GlossaryOut:
+                out["terms"] = out["terms"][:1]
+            return out
+
+    src = CountingSource(10)
+    result = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
+    result.cache.step_path("glossary_llm").unlink()
+    resp = OtherGlossary()
+    run_pipeline(settings, VID, llm=FakeLLM(resp), source=src)
     assert resp.glossary_calls == 1 and resp.translate_calls == 1
+
+
+def test_transcribe_model_change_does_not_retranslate_manual_subs(settings_factory: SettingsFactory) -> None:
+    src = CountingSource(10)
+    run_pipeline(settings_factory(), VID, llm=FakeLLM(Responder()), source=src)
+    resp = Responder()
+    run_pipeline(settings_factory(transcribe_model="gpt-transcribe"), VID, llm=FakeLLM(resp), source=src)
+    assert src.info_calls == 2                      # source chạy lại (miễn phí)
+    assert resp.glossary_calls == 0 and resp.translate_calls == 0
 
 
 def test_pipeline_version_bump_reruns_and_is_recorded(settings: Settings) -> None:
@@ -266,4 +292,145 @@ def test_legacy_meta_without_step_usage_is_reset_on_glossary_rerun(settings: Set
     cache.save_meta(meta)
     cache.step_path("glossary_llm").unlink()
     result = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
-    assert result.meta.tokens_in == 200
+    # meta cũ không tách được token theo bước → bỏ hết khi làm lại glossary; bản dịch giữ nguyên (cùng
+    # hash đầu vào) nên chỉ còn token của glossary mới. Chỉ ảnh hưởng cache tạo trước khi có step_usage.
+    assert result.meta.tokens_in == 100
+
+
+# --- 6.3 chọn nguồn qua pipeline ---------------------------------------------
+
+
+class AutoOnlySource(CountingSource):
+    def extract_info(self, video_id: str) -> dict[str, Any]:
+        self.info_calls += 1
+        return {"title": "Intro to LLMs", "duration": 30, "subtitles": {},
+                "automatic_captions": {"en-orig": [{"ext": "json3", "url": "auto"}]}}
+
+    def download_audio(self, video_id: str, dest_dir: Path) -> Path:
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        p = dest_dir / "source.webm"
+        p.write_bytes(b"x")
+        return p
+
+
+def _audio_fakes() -> tuple[Any, Any]:
+    from tests.test_transcribe import FakeTools, FakeTranscriber
+    return FakeTools([30.0]), FakeTranscriber([30.0])
+
+
+@pytest.mark.parametrize(
+    ("allow_auto", "expected_source", "expected_lang"),
+    [(False, "transcribed", None), (True, "auto_captions", "en-orig")],
+)
+def test_source_selection_recorded_in_meta(settings_factory: SettingsFactory, allow_auto: bool,
+                                           expected_source: str, expected_lang: str | None) -> None:
+    settings = settings_factory(allow_auto_captions=allow_auto)
+    tools, tr = _audio_fakes()
+    result = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=AutoOnlySource(5),
+                          transcriber=tr, audio_tools=tools)
+    assert (result.meta.source, result.meta.source_lang) == (expected_source, expected_lang)
+    if expected_source == "transcribed":
+        assert tr.calls == [(0, "Intro to LLMs")]
+        assert result.meta.audio_minutes == pytest.approx(0.5)
+        assert result.meta.cost_usd > 0.003  # có phí audio
+    else:
+        assert tr.calls == [] and result.meta.audio_minutes == 0
+
+
+def test_manual_subs_never_transcribe(settings: Settings) -> None:
+    tools, tr = _audio_fakes()
+    result = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(5),
+                          transcriber=tr, audio_tools=tools)
+    assert result.meta.source == "manual_subs" and tr.calls == []
+
+
+def test_rerun_after_translation_error_does_not_transcribe_again(settings: Settings) -> None:
+    tools, tr = _audio_fakes()
+    with pytest.raises(PipelineError):
+        run_pipeline(settings, VID, llm=FakeLLM(Responder(fail_ids={1})), source=AutoOnlySource(5),
+                     transcriber=tr, audio_tools=tools)
+    tools2, tr2 = _audio_fakes()
+    resp = Responder()
+    run_pipeline(settings, VID, llm=FakeLLM(resp), source=AutoOnlySource(5),
+                 transcriber=tr2, audio_tools=tools2)
+    assert tr2.calls == [] and resp.glossary_calls == 0
+
+
+# --- 8.1 bước cues, SRT và force ------------------------------------------------
+
+from vietsub.models import VideoResult  # noqa: E402
+from vietsub.pipeline import parse_force  # noqa: E402
+
+
+def test_outputs_written(settings: Settings) -> None:
+    result = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(10))
+    d = result.cache.dir
+    vr = VideoResult.model_validate_json((d / "cues.json").read_text(encoding="utf-8"))
+    assert vr.video_id == VID and len(vr.cues) >= 10
+    assert {g.en: g.source for g in vr.glossary} == {"loss": "llm", "gradient descent": "llm"}
+    assert vr.cues[0].terms == ["loss", "gradient descent"]
+    assert vr.meta.source == "manual_subs" and vr.meta.tokens_in == result.meta.tokens_in
+    assert (d / "vi.srt").read_text(encoding="utf-8").startswith("1\n00:00:00,000 --> ")
+    assert (d / "en.srt").exists()
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    (None, None), (False, None), (True, "glossary"), ("", "glossary"),
+    ("source", "source"), ("glossary", "glossary"), ("translation", "translation"), ("cues", "cues"),
+])
+def test_parse_force(value: Any, expected: str | None) -> None:
+    assert parse_force(value) == expected
+
+
+def test_parse_force_invalid() -> None:
+    with pytest.raises(ValueError, match="không hợp lệ"):
+        parse_force("abc")
+
+
+def _transcribed_run(settings: Settings, **kw: Any) -> tuple[Any, Responder, Any]:
+    tools, tr = _audio_fakes()
+    resp = Responder()
+    result = run_pipeline(settings, VID, llm=FakeLLM(resp), source=AutoOnlySource(5),
+                          transcriber=tr, audio_tools=tools, **kw)
+    return result, resp, tr
+
+
+def test_force_default_redoes_glossary_and_translation_not_transcription(settings: Settings) -> None:
+    _transcribed_run(settings)
+    result, resp, tr = _transcribed_run(settings, force=parse_force(True))
+    assert tr.calls == []
+    assert resp.glossary_calls == 1 and resp.translate_calls == 1
+    assert result.meta.audio_minutes == pytest.approx(0.5)  # phí audio vẫn thuộc kết quả
+
+
+def test_force_translation_keeps_glossary(settings: Settings) -> None:
+    _transcribed_run(settings)
+    _, resp, tr = _transcribed_run(settings, force="translation")
+    assert tr.calls == [] and resp.glossary_calls == 0 and resp.translate_calls == 1
+
+
+def test_force_cues_makes_no_paid_calls(settings: Settings) -> None:
+    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(10))
+    cues_path = settings.cache_dir / VID / "cues.json"
+    cues_path.write_text(cues_path.read_text(encoding="utf-8").replace('"vi": "Dòng 1', '"vi": "SỬA TAY 1'),
+                         encoding="utf-8")
+    result = run_pipeline(settings, VID, llm=ExplodingClient("llm"), source=ExplodingClient("yt"),  # type: ignore[arg-type]
+                          force="cues")
+    assert result.run_usage.tokens_in == 0
+    assert "SỬA TAY" not in cues_path.read_text(encoding="utf-8")  # cue được dựng lại
+
+
+def test_force_source_retranscribes(settings: Settings) -> None:
+    _transcribed_run(settings)
+    _, resp, tr = _transcribed_run(settings, force="source")
+    assert tr.calls == [(0, "Intro to LLMs")]
+    assert resp.glossary_calls == 1 and resp.translate_calls == 1
+
+
+def test_cached_run_refreshes_meta_in_cues_json(settings: Settings) -> None:
+    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(10))
+    settings.overrides_path.write_text("gradient descent: ~\n", encoding="utf-8")
+    run_pipeline(settings, VID, llm=ExplodingClient("llm"), source=ExplodingClient("yt"))  # type: ignore[arg-type]
+    vr = VideoResult.model_validate_json((settings.cache_dir / VID / "cues.json").read_text(encoding="utf-8"))
+    # cue không dựng lại khi không force (ghi đè chỉ áp qua reglossary — task 8.2), nhưng meta mới nhất
+    assert vr.meta.warnings == []

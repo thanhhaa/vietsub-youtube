@@ -1,33 +1,59 @@
-"""Nối các bước pipeline Phase 1 (task 5.3, design D10, D12, D18).
+"""Nối các bước pipeline (task 5.3, 6.3, design D2, D10, D12, D18).
 
-    overrides (kiểm tra cú pháp) → source → sentences → glossary_llm → translation
+    overrides (kiểm tra cú pháp) → source → sentences → glossary_llm → translation → cues
 
 Bước có `step_key` khớp và file đầu ra tồn tại được bỏ qua. Khi một bước chạy lại, khoá
 đã lưu của mọi bước sau bị xoá để chúng chạy lại theo. `translation.json` ghi dần theo
 cụm nên lỗi giữa chừng chỉ phải dịch phần còn thiếu.
-Chưa có bước `cues` và `force` (task 8.1).
+Nguồn: phụ đề tác giả → (nếu bật) phụ đề tự sinh → transcription. Bước cuối `cues` ghi
+`cues.json`, `en.srt`, `vi.srt`. `force=<stage>` chạy lại từ bước đó (task 8.1, D12).
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from vietsub.cache import STEPS, VideoCache, compute_step_keys
+from vietsub.cache import STEPS, StepKeys, VideoCache, atomic_write_text
 from vietsub.config import Settings
 from vietsub.cost import CostTracker, Pricing
-from vietsub.fetch import VideoSource, fetch_manual_transcript
+from vietsub.fetch import VideoSource, fetch_transcript
 from vietsub.glossary import Overrides, generate_glossary, load_overrides, merge_glossary
 from vietsub.llm import LLMClient
-from vietsub.models import PIPELINE_VERSION, GlossaryLLMResult, GlossaryTerm, Meta, Segment, Sentence, Usage
+from vietsub.models import PIPELINE_VERSION, GlossaryEntry, GlossaryLLMResult, GlossaryTerm, Meta, VideoResult, Segment, Sentence, Usage
+from vietsub.resegment import CueLayout, build_cues
 from vietsub.segment import build_sentences
+from vietsub.srt import to_srt
+from vietsub.transcribe import AudioTools, Transcriber, reset_audio_cache, transcribe_audio
 from vietsub.translate import TranslateConfig, Translator
 from vietsub.validate import compute_warnings
 
 log = logging.getLogger(__name__)
 
 ProgressCallback = Callable[[str, float], None]
+
+# Tên bước của `force` (API/CLI) → bước pipeline đầu tiên phải chạy lại (D12, chốt OQ3).
+FORCE_STAGES: dict[str, str] = {
+    "source": "source",
+    "glossary": "glossary_llm",
+    "translation": "translation",
+    "cues": "cues",
+}
+DEFAULT_FORCE = "glossary"
+
+
+def parse_force(value: bool | str | None) -> str | None:
+    """`None`/`False` → không làm lại; `True`/`""` → `glossary`; tên bước hợp lệ → chính nó."""
+    if value is None or value is False:
+        return None
+    if value is True or value == "":
+        return DEFAULT_FORCE
+    if isinstance(value, str) and value in FORCE_STAGES:
+        return value
+    raise ValueError(
+        f"Bước làm lại không hợp lệ: {value!r} (chỉ nhận {', '.join(FORCE_STAGES)})"
+    )
 
 
 class PipelineError(RuntimeError):
@@ -61,7 +87,13 @@ class Pipeline:
         source: VideoSource | None = None,
         on_progress: ProgressCallback | None = None,
         pricing: Pricing | None = None,
+        transcriber: Transcriber | None = None,
+        audio_tools: AudioTools | None = None,
+        force: str | None = None,
     ) -> None:
+        self._force_from = STEPS.index(FORCE_STAGES[force]) if force else None
+        self._transcriber = transcriber
+        self._audio_tools = audio_tools
         self.settings = settings
         self.video_id = video_id
         self._llm = llm
@@ -123,31 +155,67 @@ class Pipeline:
         if old is not None:
             self.tracker.remove_usage(old)
 
-    def _mark_ran(self, step: str, keys: dict[str, str]) -> None:
-        """Lưu khoá của bước vừa chạy, xoá khoá mọi bước sau để chúng chạy lại."""
+    def _forced(self, step: str) -> bool:
+        return self._force_from is not None and STEPS.index(step) >= self._force_from
+
+    def _fresh(self, step: str, keys: Mapping[str, str]) -> bool:
+        return not self._forced(step) and self.cache.is_fresh(step, keys, self.meta)
+
+    def _mark_ran(self, step: str, keys: Mapping[str, str]) -> None:
+        """Lưu khoá của bước vừa chạy. Bước sau tự lệch khoá nếu đầu ra của bước này đổi (D12)."""
         self.meta.step_keys[step] = keys[step]
-        for later in STEPS[STEPS.index(step) + 1 :]:
-            self.meta.step_keys.pop(later, None)
         self._save()
 
     # --- các bước -------------------------------------------------------------
 
-    def _step_source(self, keys: dict[str, str]) -> list[Segment]:
-        if self.cache.is_fresh("source", keys, self.meta):
+    def _step_source(self, keys: Mapping[str, str]) -> list[Segment]:
+        if self._fresh("source", keys):
             return [Segment.model_validate(s) for s in self.cache.read_step("source")]
-        fetched = fetch_manual_transcript(
-            self.source, self.video_id, self.settings.sub_lang_priority
+        if self._forced("source"):
+            reset_audio_cache(self.cache.path("audio"))  # D12: làm lại từ source bỏ cả part_NN.json
+        fetched = fetch_transcript(
+            self.source,
+            self.video_id,
+            priority=self.settings.sub_lang_priority,
+            allow_auto_captions=self.settings.allow_auto_captions,
+            transcribe=self._transcribe,
         )
+        if fetched.source != "transcribed":
+            self.tracker.set_audio_minutes(0.0)
         self.cache.write_step("source", fetched.segments)
-        self.meta.source = "manual_subs"
+        self.meta.source = fetched.source
         self.meta.source_lang = fetched.source_lang
         self.meta.title = fetched.title
         self.meta.duration = fetched.duration
         self._mark_ran("source", keys)
         return fetched.segments
 
-    def _step_sentences(self, keys: dict[str, str], segments: list[Segment]) -> list[Sentence]:
-        if self.cache.is_fresh("sentences", keys, self.meta):
+    def _transcribe(self, video_id: str, title: str | None) -> list[Segment]:
+        s = self.settings
+        if self._transcriber is None:
+            from vietsub.transcribe import OpenAITranscriber
+
+            self._transcriber = OpenAITranscriber(s.require_api_key(), s.transcribe_model)
+        if self._audio_tools is None:
+            from vietsub.transcribe import FfmpegTools
+
+            self._audio_tools = FfmpegTools()
+        outcome = transcribe_audio(
+            self.cache.path("audio"),
+            download=lambda d: self.source.download_audio(video_id, d),
+            tools=self._audio_tools,
+            transcriber=self._transcriber,
+            model=s.transcribe_model,
+            chunk_seconds=s.audio_chunk_seconds,
+            prompt=title,
+            on_progress=lambda p: self._progress("source", p),
+        )
+        self.tracker.set_audio_minutes(outcome.audio_minutes)
+        self._save()
+        return outcome.segments
+
+    def _step_sentences(self, keys: Mapping[str, str], segments: list[Segment]) -> list[Sentence]:
+        if self._fresh("sentences", keys):
             return [Sentence.model_validate(s) for s in self.cache.read_step("sentences")]
         s = self.settings
         sentences = build_sentences(
@@ -161,9 +229,9 @@ class Pipeline:
         return sentences
 
     def _step_glossary(
-        self, keys: dict[str, str], sentences: list[Sentence], overrides: Overrides
+        self, keys: Mapping[str, str], sentences: list[Sentence], overrides: Overrides
     ) -> GlossaryLLMResult:
-        if self.cache.is_fresh("glossary_llm", keys, self.meta):
+        if self._fresh("glossary_llm", keys):
             return GlossaryLLMResult.model_validate(self.cache.read_step("glossary_llm"))
         self._reset_usage("glossary_llm")
         result, usage = generate_glossary(
@@ -182,12 +250,12 @@ class Pipeline:
 
     def _step_translation(
         self,
-        keys: dict[str, str],
+        keys: Mapping[str, str],
         sentences: list[Sentence],
         glossary: list[GlossaryTerm],
         summary: str,
     ) -> dict[int, str]:
-        if self.cache.is_fresh("translation", keys, self.meta):
+        if self._fresh("translation", keys):
             done = load_translation(self.cache)
         else:
             done = {}
@@ -210,6 +278,7 @@ class Pipeline:
                 context_after=s.context_after,
                 max_retries=s.max_retries,
                 min_split_size=s.min_split_size,
+                term_retries=s.term_retries,
                 cache_key=f"vietsub-translate-{self.video_id}",
             ),
             sentences=sentences,
@@ -222,13 +291,34 @@ class Pipeline:
         translator.run(dict(done))
         return done
 
+    def _step_cues(
+        self,
+        keys: Mapping[str, str],
+        sentences: list[Sentence],
+        translations: dict[int, str],
+        glossary: list[GlossaryEntry],
+    ) -> VideoResult:
+        fresh = self._fresh("cues", keys)
+        if fresh:
+            result = VideoResult.model_validate(self.cache.read_step("cues"))
+            result.meta = self.meta  # cue giữ nguyên; meta (chi phí, cảnh báo) luôn mới nhất
+        else:
+            s = self.settings
+            layout = CueLayout(s.cue_max_lines, s.cue_max_chars_per_line, s.cue_min_seconds)
+            cues = build_cues(sentences, translations, glossary, layout)
+            result = VideoResult(video_id=self.video_id, glossary=glossary, cues=cues, meta=self.meta)
+        write_outputs(self.cache, result, self.settings.cue_max_chars_per_line, glossary)
+        if not fresh:
+            self._mark_ran("cues", keys)
+        return result
+
     # --- chạy -----------------------------------------------------------------
 
     def run(self) -> PipelineResult:
         stage = "overrides"
         try:
             overrides = load_overrides(self.settings.overrides_path)
-            keys = compute_step_keys(self.settings)
+            keys = StepKeys(self.settings, self.cache)
             self.meta.model = self.settings.translate_model
             self.meta.pipeline_version = PIPELINE_VERSION
 
@@ -258,6 +348,10 @@ class Pipeline:
                 sentences, translations, glossary, self.settings.min_length_ratio
             )
             self._save()
+
+            stage = "cues"
+            self._progress(stage, 0.0)
+            self._step_cues(keys, sentences, translations, glossary)
             self._progress("done", 1.0)
         except PipelineError:
             raise
@@ -286,6 +380,15 @@ class Pipeline:
             log.exception("Không ghi được meta.json")
 
 
+def write_outputs(
+    cache: VideoCache, result: VideoResult, max_chars: int, glossary: list[GlossaryEntry]
+) -> None:
+    """Ghi `cues.json`, `en.srt`, `vi.srt` (nguyên tử)."""
+    cache.write_step("cues", result)
+    atomic_write_text(cache.path("en.srt"), to_srt(result.cues, "en", max_chars=max_chars, glossary=glossary))
+    atomic_write_text(cache.path("vi.srt"), to_srt(result.cues, "vi", max_chars=max_chars, glossary=glossary))
+
+
 class _NoCalls:
     """Client dùng khi bản dịch đã đủ — đảm bảo không tạo client thật (không cần key)."""
 
@@ -301,7 +404,43 @@ def run_pipeline(
     source: VideoSource | None = None,
     on_progress: ProgressCallback | None = None,
     pricing: Pricing | None = None,
+    transcriber: Transcriber | None = None,
+    audio_tools: AudioTools | None = None,
+    force: str | None = None,
 ) -> PipelineResult:
     return Pipeline(
-        settings, video_id, llm=llm, source=source, on_progress=on_progress, pricing=pricing
+        settings, video_id, llm=llm, source=source, on_progress=on_progress, pricing=pricing,
+        transcriber=transcriber, audio_tools=audio_tools, force=force,
     ).run()
+
+
+def reglossary(settings: Settings, video_id: str) -> VideoResult:
+    """Áp lại glossary ghi đè mới nhất cho video đã dịch — không gọi dịch vụ trả phí nào.
+
+    Câu và cue giữ nguyên; chỉ glossary, danh sách thuật ngữ của cue và cảnh báo được cập nhật.
+    """
+    from vietsub.resegment import reassign_terms
+
+    cache = VideoCache(settings.cache_dir, video_id)
+    if not cache.step_path("cues").exists():
+        raise PipelineError("reglossary", FileNotFoundError(
+            f"Video {video_id} chưa có cues.json trong cache — chạy `vietsub run` trước."))
+    try:
+        overrides = load_overrides(settings.overrides_path)
+        meta = cache.load_meta()
+        sentences = [Sentence.model_validate(x) for x in cache.read_step("sentences")]
+        translations = load_translation(cache)
+        llm = GlossaryLLMResult.model_validate(cache.read_step("glossary_llm"))
+        glossary = merge_glossary(llm.terms, overrides.terms, texts=[s.text for s in sentences],
+                                  excluded=overrides.excluded)
+        old = VideoResult.model_validate(cache.read_step("cues"))
+        cues = reassign_terms(old.cues, sentences, translations, glossary)
+        meta.warnings = compute_warnings(sentences, translations, glossary, settings.min_length_ratio)
+        cache.save_meta(meta)
+        result = VideoResult(video_id=video_id, glossary=glossary, cues=cues, meta=meta)
+        write_outputs(cache, result, settings.cue_max_chars_per_line, glossary)
+    except PipelineError:
+        raise
+    except Exception as exc:
+        raise PipelineError("reglossary", exc) from exc
+    return result

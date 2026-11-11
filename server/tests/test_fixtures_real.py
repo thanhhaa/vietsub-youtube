@@ -5,8 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from vietsub.fetch import choose_subtitle_lang, fetch_manual_transcript, parse_json3, parse_vtt
+from vietsub.fetch import choose_subtitle_lang, fetch_transcript, parse_json3, parse_vtt
 from vietsub.segment import build_sentences
+
+
+def no_transcribe(video_id: str, title: str | None) -> list:
+    raise AssertionError("không được gọi transcription")
+
 
 FIXTURES = Path(__file__).parent / "fixtures"
 JSON3 = FIXTURES / "manual_6FkRvTtUc-o.json3"
@@ -42,7 +47,7 @@ def test_fetch_real_fixture_via_fake_source() -> None:
             assert url == "j"
             return JSON3.read_text(encoding="utf-8")
 
-    result = fetch_manual_transcript(Source(), "6FkRvTtUc-o", ["en", "en-US", "en-GB"])
+    result = fetch_transcript(Source(), "6FkRvTtUc-o", priority=["en", "en-US", "en-GB"], allow_auto_captions=False, transcribe=no_transcribe)
     assert (result.source, result.source_lang) == ("manual_subs", LANG)
     assert len(result.segments) == 1342
 
@@ -59,3 +64,62 @@ def test_real_fixture_sentences_within_limits() -> None:
     # đa số câu kết thúc bằng dấu câu (phụ đề tác giả có dấu câu)
     ended = sum(1 for s in sents if s.text.rstrip("\"')]").endswith((".", "?", "!")))
     assert ended / len(sents) > 0.8
+
+
+# --- task 6.2: ba loại nguồn trên fixture --------------------------------------
+
+import json
+
+
+class FixtureSource:
+    """Phục vụ metadata + phụ đề từ fixture; url dạng fixture://<lang>.<ext>."""
+
+    def __init__(self, info_name: str, caption_file: str | None = None) -> None:
+        self.info = json.loads((FIXTURES / info_name).read_text(encoding="utf-8"))
+        self.caption_file = caption_file
+        self.fetched: list[str] = []
+
+    def extract_info(self, video_id: str) -> dict[str, Any]:
+        return self.info
+
+    def fetch_text(self, url: str) -> str:
+        self.fetched.append(url)
+        assert self.caption_file is not None
+        return (FIXTURES / self.caption_file).read_text(encoding="utf-8")
+
+
+def fake_transcribe(calls: list[str]):
+    def transcribe(video_id: str, title: str | None) -> list:
+        from vietsub.models import Segment
+        calls.append(video_id)
+        return [Segment(start=0, end=2, text="transcribed")]
+    return transcribe
+
+
+def test_auto_only_fixture_option_off_transcribes() -> None:
+    calls: list[str] = []
+    src = FixtureSource("info_zjkBMFhNj_g.json", "auto_zjkBMFhNj_g.json3")
+    r = fetch_transcript(src, "zjkBMFhNj_g", priority=["en"], allow_auto_captions=False,
+                         transcribe=fake_transcribe(calls))
+    assert r.source == "transcribed" and calls == ["zjkBMFhNj_g"] and src.fetched == []
+
+
+def test_auto_only_fixture_option_on_uses_auto_captions() -> None:
+    src = FixtureSource("info_zjkBMFhNj_g.json", "auto_zjkBMFhNj_g.json3")
+    r = fetch_transcript(src, "zjkBMFhNj_g", priority=["en"], allow_auto_captions=True,
+                         transcribe=no_transcribe)
+    assert (r.source, r.source_lang) == ("auto_captions", "en-orig")
+    assert src.fetched == ["fixture://en-orig.json3"]
+    # sau khi cắt chồng: các mảnh không còn chồng thời gian, có khoảng lặng thật để ngắt câu
+    assert all(a.end <= b.start + 1e-6 for a, b in zip(r.segments, r.segments[1:]))
+    assert r.segments[0].text.startswith("okay good evening")
+    sents = build_sentences(r.segments)
+    assert all(len(s.text.split()) <= 40 and s.end - s.start <= 15 for s in sents)
+
+
+def test_no_subs_fixture_always_transcribes() -> None:
+    for allow in (False, True):
+        calls: list[str] = []
+        r = fetch_transcript(FixtureSource("info_no_subs.json"), "noSubsVid01", priority=["en"],
+                             allow_auto_captions=allow, transcribe=fake_transcribe(calls))
+        assert r.source == "transcribed" and calls == ["noSubsVid01"]
