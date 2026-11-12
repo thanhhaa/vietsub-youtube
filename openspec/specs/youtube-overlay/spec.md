@@ -83,6 +83,17 @@ Extension MUST ẩn phụ đề và khung thuật ngữ trong lúc player đang 
 - **WHEN** một quảng cáo bắt đầu phát giữa video
 - **THEN** phụ đề và khung thuật ngữ bị ẩn cho đến khi quảng cáo kết thúc
 
+### Requirement: Ẩn phụ đề gốc của YouTube
+Khi phụ đề Vietsub đang bật và tuỳ chọn "ẩn phụ đề gốc YouTube" đang bật, extension SHALL ẩn phần hiển thị phụ đề gốc của player YouTube để hai lớp phụ đề không chồng lên nhau. Khi tắt Vietsub hoặc tắt tuỳ chọn, phụ đề gốc MUST hiển thị lại theo cài đặt CC hiện tại của người dùng mà không phải tải lại trang; extension MUST NOT thay đổi cài đặt CC của YouTube.
+
+#### Scenario: Bật Vietsub khi CC của YouTube đang bật
+- **WHEN** CC của YouTube đang bật, tuỳ chọn ẩn phụ đề gốc đang bật và người dùng bật Vietsub
+- **THEN** chỉ phụ đề Vietsub hiển thị trên video, không còn phụ đề gốc của YouTube
+
+#### Scenario: Tắt Vietsub
+- **WHEN** CC của YouTube đang bật và người dùng tắt Vietsub
+- **THEN** phụ đề gốc của YouTube hiển thị lại mà không phải tải lại trang
+
 ### Requirement: Không lộ khoá API
 Extension MUST NOT lưu, nhận hoặc gửi khoá API của dịch vụ dịch; mọi request tới dịch vụ trả phí đi qua server local.
 

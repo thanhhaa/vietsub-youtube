@@ -92,4 +92,4 @@ Thứ tự thực hiện theo design D18: làm xong **Phase 1 — lát chất l�
 ## 11. [Phase 2] Nghiệm thu
 
 - [x] 11.1 Xem trọn một video 60–80 phút có phụ đề tác giả và một video không có phụ đề qua extension; đối chiếu toàn bộ scenario trong 5 spec. Xác minh: checklist scenario tick đủ trong `docs/eval-notes.md`.
-- [ ] 11.2 `openspec validate add-vietsub-mvp --strict` sạch trước khi archive. `openspec/specs/` đang chứa bản sync cũ của chính change này (thiếu 4 requirement thêm sau) → archive từ chối delta `ADDED`; chốt (2026-11-12): xoá 5 file `openspec/specs/*/spec.md` ngay trước khi archive để archive tạo lại từ delta (bản cũ còn trong git history). Xác minh: validate sạch, không còn thông báo "Archive would refuse this delta".
+- [x] 11.2 `openspec validate add-vietsub-mvp --strict` sạch trước khi archive. `openspec/specs/` đang chứa bản sync cũ của chính change này (thiếu 4 requirement thêm sau) → archive từ chối delta `ADDED`; chốt (2026-11-12): xoá 5 file `openspec/specs/*/spec.md` ngay trước khi archive để archive tạo lại từ delta (bản cũ còn trong git history). Xác minh: validate sạch, không còn thông báo "Archive would refuse this delta".

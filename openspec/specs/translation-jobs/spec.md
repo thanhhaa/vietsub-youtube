@@ -14,7 +14,7 @@ Server MUST chỉ nhận kết nối từ địa chỉ loopback của máy và M
 - **THEN** kết nối không được chấp nhận
 
 ### Requirement: Khởi chạy job theo video
-Hệ thống SHALL nhận yêu cầu tạo phụ đề với ID video và trả về định danh job. Nếu video đã có kết quả hoàn chỉnh trong cache và không yêu cầu làm lại, job MUST hoàn tất ngay mà không gọi dịch vụ trả phí.
+Hệ thống SHALL nhận yêu cầu tạo phụ đề với ID video và trả về định danh job. Nếu video đã có kết quả hoàn chỉnh trong cache và không yêu cầu làm lại, job MUST hoàn tất ngay mà không gọi dịch vụ trả phí. Yêu cầu làm lại SHALL có thể chỉ định bước bắt đầu (`source`, `glossary`, `translation`, `cues`): các bước trước bước đó được tái sử dụng từ cache, bước đó và mọi bước sau chạy lại; yêu cầu làm lại không chỉ định bước được hiểu là bắt đầu từ `glossary`.
 
 #### Scenario: Video chưa từng xử lý
 - **WHEN** client gửi yêu cầu cho một ID video chưa có trong cache
@@ -31,6 +31,15 @@ Hệ thống SHALL nhận yêu cầu tạo phụ đề với ID video và trả 
 #### Scenario: Gửi trùng khi job đang chạy
 - **WHEN** client gửi yêu cầu cho một video đang có job chạy dở
 - **THEN** phản hồi trả về định danh của job đang chạy đó, không tạo job mới
+
+#### Scenario: Làm lại không chỉ định bước
+- **WHEN** client gửi yêu cầu làm lại không chỉ định bước cho một video đã có kết quả hoàn chỉnh trong cache
+- **THEN** job không gọi dịch vụ transcription
+- **AND** glossary và bản dịch của video được tạo lại
+
+#### Scenario: Bước làm lại không hợp lệ
+- **WHEN** client gửi yêu cầu làm lại với tên bước không thuộc `source`, `glossary`, `translation`, `cues`
+- **THEN** phản hồi là lỗi yêu cầu không hợp lệ và không job nào được tạo
 
 ### Requirement: Theo dõi tiến độ job
 Hệ thống SHALL cho phép truy vấn trạng thái job gồm: trạng thái (`queued`, `running`, `done`, `error`), tên bước hiện tại, tiến độ từ 0 đến 1, thông điệp lỗi nếu có, và chi phí tích luỹ.
@@ -70,3 +79,22 @@ Hệ thống SHALL cung cấp lệnh dòng lệnh nhận URL hoặc ID video, ch
 #### Scenario: Chạy từ URL đầy đủ
 - **WHEN** người dùng chạy lệnh với URL dạng `https://www.youtube.com/watch?v=<id>&t=30s`
 - **THEN** hệ thống tách đúng ID video và xử lý video đó
+
+### Requirement: Xuất bảng đối chiếu để đánh giá bản dịch
+Hệ thống SHALL cung cấp lệnh dòng lệnh tạo file `review.md` cho một video từ dữ liệu đã có trong cache, gồm: bảng theo câu (id, thời điểm bắt đầu, câu EN, câu VI, thuật ngữ của câu, cảnh báo), danh sách glossary kèm nguồn (`llm`/`override`), và tóm tắt token cùng chi phí. Glossary ghi đè MUST được trộn tại thời điểm tạo file. Lệnh MUST NOT gọi bất kỳ dịch vụ trả phí nào. Câu chưa có bản dịch MUST được đánh dấu "chưa dịch".
+
+#### Scenario: Tạo review không tốn phí
+- **WHEN** người dùng chạy lệnh review cho video đã có bản dịch trong cache
+- **THEN** `review.md` được tạo và không client OpenAI/YouTube (mock) nào bị gọi
+
+#### Scenario: Sửa glossary ghi đè thấy ngay trong review
+- **WHEN** người dùng đổi nghĩa "loss" trong file ghi đè rồi chạy lại lệnh review
+- **THEN** glossary trong `review.md` hiện nghĩa mới với nguồn `override`, không có lần gọi trả phí nào
+
+#### Scenario: Câu thiếu thuật ngữ được đánh dấu
+- **WHEN** câu EN chứa "gradient descent" nhưng câu VI không chứa
+- **THEN** dòng của câu đó trong `review.md` có cảnh báo thiếu thuật ngữ "gradient descent"
+
+#### Scenario: Bản dịch dở dang
+- **WHEN** job lỗi sau khi dịch xong 2/5 cụm và người dùng chạy lệnh review
+- **THEN** `review.md` có đủ mọi câu; các câu thuộc 3 cụm chưa dịch được đánh dấu "chưa dịch"
