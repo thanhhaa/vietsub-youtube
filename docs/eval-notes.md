@@ -245,8 +245,7 @@ Ngoài mẫu (quét toàn bài):
 
 ### Còn chờ thử tay
 
-- Lệch thời gian: xem trên Mac qua extension (đặc biệt Karpathy — nhánh transcription, mốc cắt 563.5 s, 1216.2 s,
-  1831.5 s, 2444.5 s, 3034.6 s).
+- ~~Lệch thời gian~~ — **kiểm tra trên Mac, đạt (2026-11-13)**; task 8.3 hoàn tất.
 - Quyết định các phương án sửa (nêu trong hội thoại 2026-11-13) và hiệu chỉnh ngưỡng tỉ lệ độ dài.
   - **Đã chốt — giữ tiếng Anh ngoài glossary:** kiểm tra bằng code + dịch lại / bổ sung glossary, nhưng **không tự động**:
     phát hiện tự chạy khi job xong ($0); popup extension hiện cảnh báo + nút "Kiểm tra"; dịch lại, gọi LLM gợi ý nghĩa
@@ -262,3 +261,118 @@ Ngoài mẫu (quét toàn bài):
     Việt và từ tiếng Anh khác. Code phát hiện các trường hợp vi phạm ($0) → luồng popup (sửa nghĩa, LLM gợi ý, Accept ghi
     file ghi đè). Phát hiện thuộc change mới. Đếm trên 3 glossary có ghi đè: 9–14 mục có chữ tiếng Anh, phần lớn là thuật
     ngữ khác của glossary hoặc tên riêng; vi phạm thật ~5–6 mục/video.
+
+## Nghiệm thu MVP — task 11.1 (2026-11-13)
+
+Bằng chứng: **unit test** (`server/tests/*.py` — `uv run pytest`: 239 đạt; `extension/tests/*.test.js` — `node --test`:
+24 đạt), **chạy thật** (task 5.5/5.6/8.2/8.3), **thủ công** (kiểm trong Chrome, nhóm 10).
+
+### Xem trọn video qua extension
+
+- [x] Video 60–80 phút có phụ đề tác giả — MIT Lec 01 6FkRvTtUc-o (61 phút), xem hết 2026-11-13
+- [x] Video không có phụ đề tác giả — Karpathy zjkBMFhNj_g (60 phút, transcription), xem hết 2026-11-13,
+  không lệch thời gian
+
+### transcript-source (8/8)
+
+- [x] Video có phụ đề tiếng Anh do tác giả upload — `test_fetch.py` (2.2); chạy thật Lec 01, Lec 02 (`manual_subs`)
+- [x] Có nhiều biến thể tiếng Anh — `test_fetch.py` (en-US + en-GB; chỉ en-AU), `test_fixtures_real.py`
+- [x] Video không có phụ đề tác giả — `test_fetch.py`, `test_pipeline.py` (6.3); chạy thật Karpathy (`transcribed`)
+- [x] Audio dài vượt giới hạn kích thước của dịch vụ — `test_transcribe.py` (6.4, ngưỡng 24 MB, cắt tại khoảng lặng);
+  chạy thật Karpathy 59.85 phút → 6 đoạn
+- [x] Chỉ có phụ đề tự sinh, tuỳ chọn tắt — `test_fetch.py`, `test_pipeline.py` (6.3)
+- [x] Chỉ có phụ đề tự sinh, tuỳ chọn bật — `test_fetch.py`, `test_pipeline.py` (6.3)
+- [x] Gửi tiêu đề làm gợi ý — `test_transcribe.py` (6.4)
+- [x] Video không tồn tại hoặc riêng tư — `test_fetch.py`, `test_pipeline.py` (2.2: lỗi rõ, không client mock nào bị gọi)
+
+### translation-jobs (17/17)
+
+- [x] Truy cập từ máy khác trong mạng — thủ công task 9.2 (curl IP LAN bị từ chối); `vietsub serve` từ chối host không phải loopback
+- [x] Video chưa từng xử lý — `test_api.py` (9.2); thủ công 10.2 (`Vietsub +` → job → phụ đề)
+- [x] Video đã có trong cache — `test_api.py` (9.1); smoke test 2026-11-12 (`POST /jobs` trả `done` ngay, $0)
+- [x] ID video không hợp lệ — `test_api.py`, `test_ids.py`
+- [x] Gửi trùng khi job đang chạy — `test_api.py` (9.1, cùng `job_id`)
+- [x] Làm lại không chỉ định bước — `test_pipeline.py`, `test_cli.py`, `test_api.py` (8.1/8.2: `force` = `glossary`)
+- [x] Bước làm lại không hợp lệ — `test_api.py` (422, không tạo job), `test_cli.py` (`--force=abc`)
+- [x] Job đang dịch — `test_api.py`; thủ công 10.2 (nút hiện `%` + bước)
+- [x] Job lỗi — `test_api.py`, `test_pipeline.py` (thông điệp nêu bước + nguyên nhân)
+- [x] Video chưa dịch (`GET /subs` → 404) — `test_api.py`; extension hiện `Vietsub +`
+- [x] Job lỗi giữa bước dịch rồi chạy lại — `test_pipeline.py` (5.3, 8.1)
+- [x] Xem chi phí sau khi dịch — `test_cost.py`, `test_cli.py`; chạy thật (Lec 02 $0.193, Karpathy $0.521)
+- [x] Chạy từ URL đầy đủ — `test_cli.py`, `test_ids.py` (URL có `&t=30s`)
+- [x] Tạo review không tốn phí — `test_review.py` (5.4)
+- [x] Sửa glossary ghi đè thấy ngay trong review — `test_review.py`
+- [x] Câu thiếu thuật ngữ được đánh dấu — `test_review.py`
+- [x] Bản dịch dở dang — `test_review.py` ("chưa dịch")
+
+### term-glossary (17/17)
+
+- [x] Transcript bài giảng machine learning — 8.3 (glossary Lec 02 có `gradient descent`, `loss`)
+- [x] Thuật ngữ cơ bản của ngành — Phase 1 vòng 2–4 (`weight`, `bias` có mục; `model` bị loại trừ)
+- [x] Thuật ngữ chưa có cách dịch thống nhất — 8.3 (không ghi đè: "phương pháp đi dần theo hướng giảm gradient…"; spec
+  sửa 2026-11-13)
+- [x] Nghĩa nhắc tới thuật ngữ khác của glossary — 8.3 (`batch size` — "số lượng mẫu trong mỗi batch")
+- [x] Nghĩa chỉ là thuật ngữ ghép thêm chữ Việt — 3 glossary đang dùng (có ghi đè) không có mục vi phạm; vi phạm chỉ gặp
+  khi chạy không ghi đè (`stochastic gradient descent` — "gradient descent ngẫu nhiên"). **Ghi chú:** chưa có bước phát
+  hiện tự động → change mới (vấn đề 4 của 8.3)
+- [x] Thuật ngữ mang tên riêng — Phase 1 ("hàm sigmoid")
+- [x] Khái niệm dịch được — Phase 1 vòng 2 (`transformer` — "kiến trúc mạng nơ-ron dựa trên cơ chế chú ý")
+- [x] Ghi đè nghĩa của một thuật ngữ — `test_glossary.py` (3.1, 3.3)
+- [x] Loại một từ khỏi glossary — `test_glossary.py` (3.5)
+- [x] File ghi đè không tồn tại — `test_glossary.py` (3.1)
+- [x] File ghi đè sai cú pháp — `test_glossary.py`, `test_pipeline.py` (lỗi kèm vị trí, không gọi dịch vụ)
+- [x] Biến thể và số nhiều trong câu gốc — `test_glossary.py` (3.4)
+- [x] Không khớp một phần từ — `test_glossary.py` (3.4)
+- [x] Thuật ngữ viết hoa và số nhiều (gắn cue) — `test_glossary.py` (7.1)
+- [x] Thuật ngữ nằm ở cue sau của câu — `test_glossary.py` (7.1)
+- [x] Thuật ngữ không có trong phần tiếng Việt — `test_glossary.py` (7.1)
+- [x] Sửa nghĩa thuật ngữ cho video đã dịch — `test_pipeline.py`, `test_api.py`, `test_cli.py` (`reglossary`, không gọi LLM)
+
+### subtitle-translation (15/16 đạt, 1 vấn đề đã biết)
+
+- [x] Câu bị cắt qua nhiều mảnh — `test_segment.py` (4.1)
+- [x] Transcript thiếu dấu câu — `test_segment.py` (4.1). **Ghi chú:** nhánh transcription còn câu chứa ranh giới câu ở
+  giữa và 5 câu > 40 từ do một segment whisper dài sẵn → change mới (vấn đề 3 của 8.3)
+- [x] Câu chứa số liệu và tên riêng — 8.3 (câu tương đương của Karpathy)
+- [x] Câu có từ đệm văn nói — Lec 01 câu 321: "Rồi, để biến nó thành một linear classifier thì thực ra rất đơn giản, vì bạn
+  chỉ cần đặt một ngưỡng trên mặt phẳng đó." — đủ 3 ý
+- [x] Câu chứa hai thuật ngữ — 8.3 (Lec 01 cue 9; Lec 02 cue 835)
+- [x] Bản dịch thiếu thuật ngữ được dịch lại — `test_translate.py` (7.2)
+- [x] Thiếu thuật ngữ do mô hình tạo — `test_translate.py` (7.2: chỉ cảnh báo)
+- [ ] **Từ tiếng Anh ngoài glossary — CHƯA ĐẠT, vấn đề đã biết.** 8.3: câu VI giữ từ tiếng Anh ngoài glossary ở 3.7% (Lec 01),
+  10% (Lec 02), 2% (Karpathy) số câu. Ví dụ của scenario ("final project") không kiểm được vì mô hình đưa "final project"
+  vào glossary của Lec 01. **Quyết định (2026-11-13): nghiệm thu MVP với vấn đề này, sửa trong change mới**
+  (phát hiện bằng code + dịch lại/bổ sung glossary qua popup, có Accept — vấn đề 1 của 8.3)
+- [x] Câu đầu một cụm dịch — `test_translate.py` (4.3: ngữ cảnh không nằm trong danh sách cần dịch)
+- [x] Mô hình bỏ sót một câu — `test_translate.py` (4.4)
+- [x] Thử lại thất bại nhiều lần — `test_translate.py` (4.4: chia đôi cụm → lỗi kèm khoảng thời gian)
+- [x] Câu dịch quá ngắn — `test_translate.py` (4.4); 8.3 (ngưỡng 0.6 giữ nguyên)
+- [x] Vẫn thiếu thuật ngữ sau khi hết lượt dịch lại — `test_translate.py` (7.2)
+- [x] Câu tiếng Việt dài — `test_resegment.py` (7.3)
+- [x] Chế độ song ngữ khớp nhau — `test_resegment.py` (7.3); thủ công 10.4
+- [x] Xuất SRT sau khi dịch xong — `test_srt.py` (7.4); 8.2 (VLC)
+
+### youtube-overlay (17/17) — thủ công nhóm 10, 2026-11-13
+
+- [x] Mở video chưa dịch — 10.2/10.3 (`Vietsub +`)
+- [x] Bấm nút để dịch — 10.2 (tiến độ `%` + vạch vàng → phụ đề)
+- [x] Mở lại video đã dịch — 10.2 (tự hiện, không phải bấm)
+- [x] Server chưa chạy — 10.1 (`Vietsub ✕` + hướng dẫn; popup báo lỗi kèm lệnh)
+- [x] Bấm sang video đề xuất — 10.3
+- [x] Đổi sang chế độ song ngữ — 10.6
+- [x] Ghi nhớ lựa chọn — 10.6 (khởi động lại Chrome)
+- [x] Cue có hai thuật ngữ — 10.5 (Lec 02 mốc 9:14)
+- [x] Thuật ngữ lặp lại ở cue sau — 10.5
+- [x] Tắt khung thuật ngữ — 10.6
+- [x] Tua video — 10.4 (cả khi đang tạm dừng); `cues.test.js` (binary search)
+- [x] Khoảng lặng giữa các cue — 10.4; `cues.test.js`
+- [x] Chuyển sang toàn màn hình — 10.4
+- [x] Quảng cáo chen giữa — 10.4
+- [x] Bật Vietsub khi CC của YouTube đang bật — 10.6
+- [x] Tắt Vietsub — 10.6 (CC hiện lại, không đổi cài đặt CC)
+- [x] Kiểm tra lưu trữ của extension — 10.7
+
+### Tổng kết
+
+74/75 scenario đạt; 1 chưa đạt (Từ tiếng Anh ngoài glossary) ghi nhận là vấn đề đã biết, chuyển sang
+change mới cùng 3 vấn đề khác của 8.3. Đã xem trọn cả hai video qua extension → task 11.1 hoàn tất.
