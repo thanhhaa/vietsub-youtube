@@ -133,8 +133,8 @@ def cmd_serve(settings: Settings) -> int:
         print(f"Lỗi: VIETSUB_HOST={settings.host!r} không phải loopback — server chỉ được chạy "
               "trên 127.0.0.1 (spec translation-jobs).", file=sys.stderr)
         return 2
-    if not settings.extension_id:
-        print("Cảnh báo: chưa đặt VIETSUB_EXTENSION_ID — extension sẽ bị CORS chặn.", file=sys.stderr)
+    # Không cần VIETSUB_EXTENSION_ID cho extension: service worker có host_permissions không bị
+    # CORS chặn (design D15). CORS chỉ còn tác dụng chặn trang web thường đọc phản hồi.
 
     uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
     return 0

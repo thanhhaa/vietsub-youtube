@@ -38,7 +38,7 @@ Mở `server/.env` bằng editor, thêm `OPENAI_API_KEY=sk-...`. Mọi biến kh
 | `VIETSUB_TRANSLATE_MODEL` | `gpt-5.4-mini` | model dịch và tạo glossary |
 | `VIETSUB_TRANSCRIBE_MODEL` | `whisper-1` | model transcription (cần timestamp, xem design D2) |
 | `VIETSUB_ALLOW_AUTO_CAPTIONS` | `false` | cho phép dùng phụ đề tự sinh của YouTube thay vì transcription |
-| `VIETSUB_EXTENSION_ID` | (trống) | ID Chrome extension — bắt buộc để extension gọi được server (CORS) |
+| `VIETSUB_EXTENSION_ID` | (trống) | không bắt buộc — extension gọi server qua service worker có `host_permissions` nên không bị CORS chặn; chỉ đặt nếu muốn origin `chrome-extension://<id>` được CORS cho phép |
 | `VIETSUB_COST_WARN_USD` | `2.0` | in cảnh báo khi chi phí một video vượt ngưỡng (không chặn) |
 
 Kiểm tra biến môi trường shell không ghi đè `.env`: `printenv OPENAI_API_KEY > /dev/null && echo có || echo không`
@@ -87,5 +87,6 @@ API: `GET /health`, `POST /jobs {video_id, force?}`, `GET /jobs/{job_id}`, `GET 
 
 - **yt-dlp lỗi sau khi YouTube thay đổi:** `uv lock --upgrade-package yt-dlp && uv sync`.
 - **`Không tìm thấy ffmpeg`:** `brew install ffmpeg`.
-- **Extension báo lỗi CORS:** đặt `VIETSUB_EXTENSION_ID` đúng ID ở `chrome://extensions`, chạy lại `serve`.
+- **Nút Vietsub báo không kết nối được server (`Vietsub ✕`):** kiểm tra `serve` đang chạy và địa chỉ trong popup
+  extension khớp `VIETSUB_HOST`/`VIETSUB_PORT` (mặc định `http://127.0.0.1:8765`).
 - **Đổi cấu hình rồi chạy lại tốn phí:** xem design D12 — bước nào có cấu hình đổi thì bước đó và các bước sau chạy lại.

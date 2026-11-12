@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Vietsub",
+  "version": "0.1.0",
+  "description": "Phụ đề tiếng Việt kèm khung thuật ngữ cho video YouTube, lấy từ server vietsub chạy local.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://www.youtube.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["selectors.js", "cues.js", "content.js"],
+      "css": ["overlay.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Vietsub",
+    "default_popup": "popup.html"
+  }
+}

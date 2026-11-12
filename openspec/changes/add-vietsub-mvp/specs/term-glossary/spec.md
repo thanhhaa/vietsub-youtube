@@ -23,11 +23,19 @@ Từ thông dụng của ngành đã có tên tiếng Việt chuẩn mà ngườ
 - **AND** glossary không có mục cho "model"
 
 ### Requirement: Nghĩa tiếng Việt là diễn giải dễ hiểu
-Nghĩa tiếng Việt của mỗi thuật ngữ MUST là cách diễn giải ngắn, dễ hiểu với người chưa biết thuật ngữ, ưu tiên cách gọi phổ biến trong tài liệu tiếng Việt; MUST NOT là dạng ghép nửa tiếng Anh nửa tiếng Việt, trừ khi phần tiếng Anh là tên riêng không dịch được (ví dụ "sigmoid" trong "hàm sigmoid").
+Nghĩa tiếng Việt của mỗi thuật ngữ MUST là cách diễn giải ngắn, dễ hiểu với người chưa biết thuật ngữ, ưu tiên cách gọi phổ biến trong tài liệu tiếng Việt. Nghĩa MUST NOT là thuật ngữ tiếng Anh ghép thêm vài chữ Việt, và MUST NOT chứa từ tiếng Anh nào ngoài: tên riêng không dịch được, từ vay mượn phổ biến (ví dụ "internet"), và thuật ngữ khác có trong glossary của cùng video được nhắc tới trong phần giải thích.
 
 #### Scenario: Thuật ngữ chưa có cách dịch thống nhất
 - **WHEN** glossary được tạo cho thuật ngữ "gradient descent" và không có ghi đè của người dùng
-- **THEN** nghĩa tiếng Việt là một cụm diễn giải hoàn toàn bằng tiếng Việt (ví dụ "phương pháp giảm dần độ dốc"), không phải "hạ gradient"
+- **THEN** nghĩa tiếng Việt là một cụm diễn giải mở đầu bằng tiếng Việt (ví dụ "phương pháp giảm dần độ dốc"), không phải "hạ gradient"
+
+#### Scenario: Nghĩa nhắc tới thuật ngữ khác của glossary
+- **WHEN** glossary của video có cả "batch" và "batch size", và nghĩa của "batch size" là "số lượng mẫu trong mỗi batch"
+- **THEN** nghĩa này hợp lệ vì "batch" là thuật ngữ có trong glossary của video
+
+#### Scenario: Nghĩa chỉ là thuật ngữ ghép thêm chữ Việt
+- **WHEN** nghĩa của "stochastic gradient descent" là "gradient descent ngẫu nhiên"
+- **THEN** nghĩa này không hợp lệ dù "gradient descent" có trong glossary, vì phần đầu nghĩa là thuật ngữ tiếng Anh chứ không phải diễn giải
 
 #### Scenario: Thuật ngữ mang tên riêng
 - **WHEN** glossary được tạo cho thuật ngữ "sigmoid"

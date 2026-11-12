@@ -1,0 +1,119 @@
+/* Overlay Vietsub trong #movie_player. Mọi class có tiền tố vietsub- để không đụng CSS của YouTube.
+ * Quy tắc phụ thuộc selector YouTube (ẩn phụ đề gốc, hạ phụ đề khi thanh điều khiển ẩn)
+ * được content.js sinh từ selectors.js. */
+
+/* ---------- nút trên thanh điều khiển ---------- */
+.vietsub-btn.ytp-button {
+  width: auto;
+  min-width: 48px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: top;
+  position: relative;
+  color: #fff;
+  font: 500 13px/1 Roboto, Arial, sans-serif;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+.vietsub-btn.ytp-button:hover { opacity: 1; }
+.vietsub-btn[data-state="checking"],
+.vietsub-btn[data-state="off"],
+.vietsub-btn[data-state="no_subs"] { opacity: 0.7; }
+.vietsub-btn[data-state="on"]::after {
+  /* vạch đỏ dưới chữ giống nút CC khi bật */
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 9px;
+  height: 3px;
+  border-radius: 2px;
+  background: #f00;
+}
+.vietsub-btn[data-state="processing"]::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  bottom: 9px;
+  height: 3px;
+  border-radius: 2px;
+  width: calc((100% - 20px) * var(--vietsub-progress, 0));
+  background: #ffd54a;
+}
+.vietsub-btn[data-state="error"] { color: #ffb74d; }
+.vietsub-btn[data-state="unreachable"] { color: #bdbdbd; }
+
+/* ---------- overlay ---------- */
+.vietsub-root {
+  --vietsub-base: 20px;
+  --vietsub-scale: 1;
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  font-family: "YouTube Noto", Roboto, Arial, "Helvetica Neue", sans-serif;
+}
+.vietsub-root[hidden],
+.vietsub-root [hidden] { display: none !important; }
+
+.vietsub-stack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(13%, 64px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35em;
+  font-size: calc(var(--vietsub-base) * var(--vietsub-scale));
+  transition: bottom 0.15s ease-out;
+}
+
+/* khung thuật ngữ: góc trái, ngay phía trên vùng phụ đề */
+.vietsub-terms {
+  align-self: flex-start;
+  margin-left: 2.5%;
+  max-width: 45%;
+  padding: 0.35em 0.65em;
+  border-left: 3px solid #ffd54a;
+  border-radius: 4px;
+  background: rgba(8, 8, 8, 0.78);
+  color: #fff;
+  font-size: 0.68em;
+  line-height: 1.4;
+}
+.vietsub-term b { color: #ffd54a; font-weight: 600; }
+
+.vietsub-subs {
+  max-width: 90%;
+  text-align: center;
+}
+.vietsub-line { line-height: 1.4; }
+.vietsub-line span {
+  padding: 0.08em 0.35em;
+  background: rgba(8, 8, 8, 0.75);
+  color: #fff;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.vietsub-line.vietsub-empty { display: none; }
+
+/* song ngữ: EN (trên) nhỏ và nhạt hơn VI (dưới) */
+.vietsub-root[data-mode="bilingual"] .vietsub-line-en { font-size: 0.82em; }
+.vietsub-root[data-mode="bilingual"] .vietsub-line-en span { color: #e0e0e0; }
+.vietsub-root[data-mode="en"] .vietsub-line-vi,
+.vietsub-root[data-mode="vi"] .vietsub-line-en { display: none; }
+
+/* thông báo (lỗi, server không chạy) */
+.vietsub-notice {
+  max-width: 80%;
+  padding: 0.6em 0.9em;
+  border-radius: 6px;
+  background: rgba(28, 28, 28, 0.94);
+  color: #fff;
+  font-size: 0.62em;
+  line-height: 1.45;
+  white-space: pre-line;
+}

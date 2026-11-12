@@ -178,11 +178,19 @@ FastAPI + một `asyncio` worker và hàng đợi; các lệnh blocking (yt-dlp,
 Bind `127.0.0.1:8765`. CORS chỉ cho origin `chrome-extension://<id>` (id cấu hình), không `*`.
 
 ### D15. Extension MV3
-- `background.js` (service worker): mọi `fetch` tới `http://127.0.0.1:8765`; `host_permissions` cho địa chỉ đó. Content script giao tiếp qua `chrome.runtime.sendMessage`. Lý do: content script chạy trong ngữ cảnh youtube.com, có thể bị CORS/Private Network Access chặn khi gọi localhost.
+- `background.js` (service worker): mọi `fetch` tới server local; content script giao tiếp qua `chrome.runtime.sendMessage`. Lý do: content script chạy trong ngữ cảnh youtube.com, có thể bị CORS/Private Network Access chặn khi gọi localhost.
+- **Gom lời gọi server vào một chỗ, địa chỉ server cấu hình được (bổ sung khi bắt đầu nhóm 10):**
+  - `extension/api.js` là module **duy nhất** biết URL và gọi `fetch`; `background.js` nạp nó bằng `importScripts` và chỉ đăng ký listener. Content script và popup gửi message **theo ý nghĩa** — `health`, `getSubs {videoId}`, `createJob {videoId, force?}`, `getJob {jobId}`, `reglossary {videoId}` — không bao giờ gửi URL thô. Phản hồi có dạng `{ok: true, result}` hoặc `{ok: false, error: {kind, message, status?, serverUrl}}`, với `kind` ∈ `unreachable` (không kết nối được / quá thời gian), `http` (server trả lỗi), `invalid` (tham số sai).
+  - `getSubs` đi qua một **danh sách nguồn đọc** theo thứ tự ưu tiên, mỗi nguồn trả `cues.json`, "không có" (404) hoặc lỗi kết nối. Nguồn đầu tiên có phụ đề thắng; không nguồn nào có → `not_found`, trừ khi **mọi** nguồn đều lỗi kết nối → `unreachable`. MVP chỉ có nguồn server local. Thao tác ghi (`createJob`, `getJob`, `reglossary`) chỉ đi tới server local. Change `add-cloud-sync` sau này chỉ cần thêm nguồn đọc cloud sau server local, content script/popup không đổi.
+  - Địa chỉ server cấu hình trong popup, mặc định `http://127.0.0.1:8765` (khớp mặc định `VIETSUB_HOST`/`VIETSUB_PORT`). Chỉ chấp nhận **loopback**: `http://127.0.0.1:<cổng>` hoặc `http://localhost:<cổng>`, không path/query/user — kiểm tra bằng `normalizeServerUrl` trong `api.js`, dùng chung cho popup và background. Lưu ở `chrome.storage.local` (mỗi máy một giá trị — máy không có server local không nhận địa chỉ đồng bộ từ máy khác); các tuỳ chọn hiển thị vẫn ở `chrome.storage.sync`. Lý do: cổng server đổi được qua `VIETSUB_PORT`, extension cố định 8765 thì hai bên lệch nhau.
+  - `host_permissions`: `http://127.0.0.1/*`, `http://localhost/*` (match pattern không ghi cổng khớp mọi cổng — tài liệu Chrome "Match patterns") và `https://www.youtube.com/*`; đổi cổng không cần sửa manifest hay xin quyền. Request từ service worker tới host có trong `host_permissions` không bị CORS chặn (tài liệu Chrome "Cross-origin network requests"); CORS của server (D14) vẫn giữ để chặn trang web thường đọc phản hồi. Đã xác minh (2026-11-12, Chromium của Playwright load unpacked): server chưa cấu hình ID của extension, từ chối preflight `OPTIONS /jobs` (400), không trả `Access-Control-Allow-Origin` — vậy mà `GET /subs` và `POST /jobs` từ service worker vẫn thành công. Vì vậy `VIETSUB_EXTENSION_ID` không bắt buộc; bỏ cảnh báo "extension sẽ bị CORS chặn" của `vietsub serve`.
+  - Thay thế: cho nhập địa chỉ bất kỳ, xin quyền lúc chạy bằng `optional_host_permissions` + `chrome.permissions.request` — để dành cho địa chỉ cloud của `add-cloud-sync`; ở MVP thêm luồng xin quyền mà chưa dùng tới.
+  - Thay thế: lưu địa chỉ ở `chrome.storage.sync` — loại vì địa chỉ là của từng máy.
+- Hàm thuần dùng chung (tìm cue bằng binary search, tra nghĩa thuật ngữ, chuẩn hoá cài đặt, lấy ID video từ URL) nằm trong `extension/cues.js`, viết dạng script thường (không module) để vừa nạp làm content script vừa `require` được trong unit test chạy bằng `node --test` (thư mục `extension/tests/`).
 - `content.js`: lấy `v` từ URL; nghe `yt-navigate-finish` để xử lý chuyển video; chèn nút vào `.ytp-right-controls`; chèn overlay vào trong `#movie_player` (để vẫn hiện khi toàn màn hình); vòng `requestAnimationFrame` đọc `video.currentTime` + tìm cue bằng binary search (không dùng `timeupdate` vì chỉ ~4 Hz); ẩn khi `#movie_player` có class `ad-showing`; poll `/jobs/{id}` mỗi 2 s khi đang xử lý.
 - Mọi selector DOM của YouTube gom trong `extension/selectors.js`.
 - `popup.html`: chế độ hiển thị, cỡ chữ, bật/tắt khung thuật ngữ, ẩn phụ đề gốc YouTube; lưu `chrome.storage.sync`; content script nghe `chrome.storage.onChanged` để áp ngay.
-- Ẩn phụ đề gốc: khi Vietsub bật và tuỳ chọn bật (mặc định bật), thêm class `vietsub-hide-native` vào `#movie_player`; `overlay.css` ẩn vùng phụ đề gốc (`.ytp-caption-window-container`, khai báo trong `selectors.js`) dưới class đó. Gỡ class khi tắt Vietsub/tuỳ chọn. Không bấm nút CC hay đổi cài đặt phụ đề của YouTube.
+- Ẩn phụ đề gốc: khi Vietsub bật và tuỳ chọn bật (mặc định bật), thêm class `vietsub-hide-native` vào `#movie_player`; quy tắc CSS ẩn vùng phụ đề gốc (`.ytp-caption-window-container`, khai báo trong `selectors.js`) dưới class đó được `content.js` sinh từ `selectors.js` lúc chạy (CSS tĩnh không đọc được selector trong JS, sinh ra thì selector chỉ nằm một chỗ). Gỡ class khi tắt Vietsub/tuỳ chọn. Không bấm nút CC hay đổi cài đặt phụ đề của YouTube.
   - Thay thế: tắt CC qua API player/nút CC — loại vì thay đổi cài đặt của người dùng và phải khôi phục lại, dễ lệch trạng thái.
 
 ### D16. Cấu trúc dữ liệu `cues.json`
@@ -211,8 +219,8 @@ server/
   vietsub/pricing.yaml, vietsub/prompts/{glossary,translate}.md
   tests/fixtures/, tests/test_*.py
 extension/
-  manifest.json, background.js, content.js, selectors.js, overlay.css,
-  popup.html, popup.js
+  manifest.json, background.js, api.js, content.js, cues.js, selectors.js,
+  overlay.css, popup.html, popup.js, tests/
 ```
 
 ### D18. Triển khai theo lát dọc: Phase 1 "lát chất lượng" trước
@@ -268,3 +276,4 @@ OQ1–OQ3 đã chốt: OQ1 → dịch lại câu thiếu thuật ngữ rồi m�
 - Danh sách liên từ tối ưu cho điểm ngắt cue tiếng Việt — chỉnh sau khi xem kết quả thật, không đổi spec.
   - **Hiệu chỉnh lần 1 (2026-11-11, cue thật của video 6FkRvTtUc-o, 623 câu → ~1067 cue):** chỉ dùng liên từ thì 113/447 ranh giới trong câu rơi vào khoảng trắng thường, một phần cắt đôi từ ghép ("quy tắc kinh | nghiệm", "điểm cực | tiểu", "tái | sử dụng"). Thêm hư từ mở đầu cụm (`FUNCTION_WORDS` trong `resegment.py`: của, các, những, một, cho, với, trong, theo, về, bằng, được, đã, sẽ, đang, như, từ…) làm điểm ngắt ưu tiên, kèm danh sách cụm không tách (`KEEP_TOGETHER`: thay vì, trở nên, có thể…) → còn 20 ranh giới khoảng trắng thường, không thấy từ ghép bị cắt trong mẫu. Tách từ tiếng Việt bằng thư viện (pyvi, underthesea) — chưa cần; xem lại ở task 8.3.
 - Ngưỡng tỉ lệ độ dài VI/EN cho cảnh báo rút gọn (khởi điểm 0.6) — hiệu chỉnh sau khi chạy 3 video mẫu. Đã thêm: bỏ qua câu EN < 25 ký tự (task 5.6).
+  - **Chốt sau task 8.3 (2026-11-13): giữ 0.6.** Trên 3 video không có câu bị rút gọn thật; ở MIT Lec 02, 2/5 cảnh báo là lỗi thật (mất nhãn người nói "SARA BEERY:"), 3/5 là câu gọn tự nhiên. Hạ ngưỡng sẽ bỏ lỡ loại lỗi này.
