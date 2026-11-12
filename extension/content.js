@@ -40,7 +40,7 @@
     dirty: true,
   };
   let settings = { ...C.DEFAULT_SETTINGS };
-  const ui = { button: null, root: null, stack: null, terms: null, en: null, vi: null, notice: null, noticeTimer: 0 };
+  const ui = { button: null, label: null, root: null, stack: null, terms: null, en: null, vi: null, notice: null, noticeTimer: 0 };
   let resizeObserver = null;
 
   // ---------------------------------------------------------------- DOM helpers
@@ -99,7 +99,8 @@
       ui.button = el("button", "ytp-button vietsub-btn");
       ui.button.type = "button";
       ui.button.setAttribute("aria-label", "Vietsub");
-      ui.button.appendChild(el("span", "vietsub-btn-label", "Vietsub"));
+      ui.label = el("span", "vietsub-btn-label", "Vietsub");
+      ui.button.append(ui.label, el("span", "vietsub-btn-bar"));
       ui.button.addEventListener("click", onButtonClick);
     }
     controls.insertBefore(ui.button, controls.firstChild);
@@ -139,7 +140,7 @@
     const [label, title] = buttonText();
     ui.button.dataset.state = state.status;
     ui.button.style.setProperty("--vietsub-progress", String(Math.max(0, Math.min(1, state.progress || 0))));
-    ui.button.firstChild.textContent = label;
+    ui.label.textContent = label;
     ui.button.title = title;
     ui.button.setAttribute("aria-pressed", String(state.status === "on"));
   }

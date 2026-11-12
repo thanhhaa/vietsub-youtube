@@ -82,12 +82,12 @@ Thứ tự thực hiện theo design D18: làm xong **Phase 1 — lát chất l�
 ## 10. [Phase 2] Chrome extension (`youtube-overlay`)
 
 - [ ] 10.1 `manifest.json` MV3, `host_permissions` cho `http://127.0.0.1/*`, `http://localhost/*` và `https://www.youtube.com/*`; `api.js` là nơi duy nhất gọi `fetch`, có danh sách nguồn đọc cho `getSubs` và `normalizeServerUrl` chỉ nhận loopback (design D15); `background.js` nạp `api.js` và chuyển tiếp message theo ý nghĩa; xử lý server không chạy. Xác minh: unit test `api.js` bằng `node --test` (chuẩn hoá/loại địa chỉ, 404 → `not_found`, lỗi mạng → `unreachable`, nguồn sau thắng khi nguồn đầu không kết nối được, message sai → `invalid`); load unpacked, tắt server → popup/nút báo đúng trạng thái.
-- [ ] 10.2 `selectors.js` + nút "Vietsub" trong `.ytp-right-controls` với đủ trạng thái; bấm → POST `/jobs` → poll mỗi 2 s. Xác minh: thủ công với video chưa dịch và video đã dịch.
-- [ ] 10.3 Xử lý chuyển video qua `yt-navigate-finish`: dọn overlay cũ, tải phụ đề video mới. Xác minh: thủ công bấm sang video đề xuất.
+- [x] 10.2 `selectors.js` + nút "Vietsub" trong `.ytp-right-controls` với đủ trạng thái; bấm → POST `/jobs` → poll mỗi 2 s. Xác minh: thủ công với video chưa dịch và video đã dịch.
+- [x] 10.3 Xử lý chuyển video qua `yt-navigate-finish`: dọn overlay cũ, tải phụ đề video mới. Xác minh: thủ công bấm sang video đề xuất.
 - [ ] 10.4 Overlay phụ đề trong `#movie_player`, vòng `requestAnimationFrame` + binary search, 3 chế độ EN/VI/song ngữ (EN trên VI), ẩn khi `ad-showing`, khoảng lặng không hiện gì. Xác minh: thủ công tua, tạm dừng, tốc độ 1.5x, toàn màn hình, chế độ rạp; unit test hàm binary search (chạy bằng node).
 - [ ] 10.5 Khung thuật ngữ góc trái phía trên phụ đề, dạng `<thuật ngữ> — <nghĩa>`, hiện ở mọi lần xuất hiện, ẩn khi cue không có thuật ngữ. Xác minh: thủ công với cue chứa "loss" và "gradient descent".
 - [ ] 10.6 `popup.html/js`: chế độ hiển thị, cỡ chữ, bật/tắt khung thuật ngữ, ẩn phụ đề gốc YouTube (class `vietsub-hide-native`, selector trong `selectors.js`, design D15); lưu `chrome.storage.sync`, áp ngay qua `onChanged`. Địa chỉ server (mặc định `http://127.0.0.1:8765`, chỉ loopback) lưu `chrome.storage.local`, kèm dòng trạng thái kết nối; đổi địa chỉ → tab YouTube đang mở tải lại phụ đề theo địa chỉ mới. Xác minh: đổi chế độ khi đang phát, khởi động lại trình duyệt vẫn giữ; bật CC YouTube rồi bật Vietsub → chỉ còn phụ đề Vietsub; tắt Vietsub → CC YouTube hiện lại, không tải lại trang, cài đặt CC không đổi.
-- [ ] 10.7 Kiểm tra không có API key trong storage của extension. Xác minh: xem `chrome.storage` qua DevTools.
+- [x] 10.7 Kiểm tra không có API key trong storage của extension. Xác minh: xem `chrome.storage` qua DevTools.
 
 ## 11. [Phase 2] Nghiệm thu
 

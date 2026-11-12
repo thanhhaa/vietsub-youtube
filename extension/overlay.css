@@ -2,12 +2,16 @@
  * Quy tắc phụ thuộc selector YouTube (ẩn phụ đề gốc, hạ phụ đề khi thanh điều khiển ẩn)
  * được content.js sinh từ selectors.js. */
 
-/* ---------- nút trên thanh điều khiển ---------- */
+/* ---------- nút trên thanh điều khiển ----------
+ * YouTube ép mọi .ytp-button rộng 48px (giao diện ytp-delhi-modern thêm padding 0, overflow hidden)
+ * và ẩn ::after của nút có aria-pressed; rule của YouTube nạp sau CSS extension nên thắng khi cùng độ
+ * ưu tiên. Vì vậy: !important cho kích thước, chặn ::after, vạch trạng thái là phần tử con thật. */
 .vietsub-btn.ytp-button {
-  width: auto;
-  min-width: 48px;
-  padding: 0 8px;
-  display: inline-flex;
+  width: auto !important;
+  min-width: 48px !important;
+  padding: 0 8px !important;
+  overflow: visible !important;
+  display: inline-flex !important;
   align-items: center;
   justify-content: center;
   vertical-align: top;
@@ -15,32 +19,28 @@
   color: #fff;
   font: 500 13px/1 Roboto, Arial, sans-serif;
   white-space: nowrap;
-  opacity: 0.9;
 }
-.vietsub-btn.ytp-button:hover { opacity: 1; }
-.vietsub-btn[data-state="checking"],
-.vietsub-btn[data-state="off"],
-.vietsub-btn[data-state="no_subs"] { opacity: 0.7; }
-.vietsub-btn[data-state="on"]::after {
-  /* vạch đỏ dưới chữ giống nút CC khi bật */
-  content: "";
+.vietsub-btn.ytp-button::after { display: none !important; } /* vạch CC của YouTube gắn theo aria-pressed */
+.vietsub-btn-label { position: relative; }
+.vietsub-btn-bar {
   position: absolute;
   left: 10px;
   right: 10px;
-  bottom: 9px;
+  bottom: 6px;
   height: 3px;
   border-radius: 2px;
-  background: #f00;
+  background: transparent;
+  transform-origin: left center;
 }
-.vietsub-btn[data-state="processing"]::after {
-  content: "";
-  position: absolute;
-  left: 10px;
-  bottom: 9px;
-  height: 3px;
-  border-radius: 2px;
-  width: calc((100% - 20px) * var(--vietsub-progress, 0));
+.vietsub-btn[data-state="checking"],
+.vietsub-btn[data-state="off"],
+.vietsub-btn[data-state="no_subs"] { opacity: 0.7; }
+/* vạch đỏ dưới chữ khi bật (giống nút CC kiểu cũ) */
+.vietsub-btn[data-state="on"] .vietsub-btn-bar { background: #f00; }
+/* vạch vàng dài dần theo tiến độ */
+.vietsub-btn[data-state="processing"] .vietsub-btn-bar {
   background: #ffd54a;
+  transform: scaleX(var(--vietsub-progress, 0));
 }
 .vietsub-btn[data-state="error"] { color: #ffb74d; }
 .vietsub-btn[data-state="unreachable"] { color: #bdbdbd; }
