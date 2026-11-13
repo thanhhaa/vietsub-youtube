@@ -133,3 +133,23 @@ def test_default_prompts_read_from_files(settings: Settings, tmp_path: Path) -> 
     assert StepKeys(settings, cache)["source"] == StepKeys(
         settings, cache, glossary_prompt=glossary_prompt_text(), translate_prompt=translate_prompt_text()
     )["source"]
+
+
+def test_translation_key_unchanged_by_translation_review(settings: Settings) -> None:
+    """D26/D36: video đã cache không bị dịch lại sau add-translation-review. Khoá vàng tính bằng
+    code trước thay đổi (commit 89e1884) với cấu hình mặc định; chỉ khoá `sentences` được phép đổi (D25)."""
+    from vietsub.cache import step_key
+    from vietsub.glossary import glossary_prompt_text
+    from vietsub.translate import translate_prompt_text
+
+    hashes = {"sentences": "a" * 64, "glossary_llm": "b" * 64, "source": "c" * 64,
+              "translation": "d" * 64}
+    prompts = {"glossary_prompt": glossary_prompt_text(), "translate_prompt": translate_prompt_text()}
+    assert step_key("translation", settings, hashes, **prompts) == (
+        "dec84863f18ac2c3708b68307a34c6bf0fda7ae13081d7574934c1b7fed219ad")
+    assert step_key("glossary_llm", settings, hashes, **prompts) == (
+        "eebcf9928aec021de85deeb3c556b727eb95e1df791233866084e21aa379ad4e")
+    assert step_key("cues", settings, hashes, **prompts) == (
+        "a7a101fcaca7e9404c8f6c9134257c0b44affa4fa4b79f4fe69b2b70cff27f34")
+    assert step_key("sentences", settings, hashes, **prompts) != (
+        "9e688ba46249815b3ab1f04125efcf28c20e6b2f3949f9dba7c6950c88a8f62c")

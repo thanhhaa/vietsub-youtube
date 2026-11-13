@@ -376,3 +376,219 @@ Bằng chứng: **unit test** (`server/tests/*.py` — `uv run pytest`: 239 đ�
 
 74/75 scenario đạt; 1 chưa đạt (Từ tiếng Anh ngoài glossary) ghi nhận là vấn đề đã biết, chuyển sang
 change mới cùng 3 vấn đề khác của 8.3. Đã xem trọn cả hai video qua extension → task 11.1 hoàn tất.
+
+## add-translation-review — hiệu chỉnh phát hiện (task 2.4, 2.7, 2026-11-13)
+
+Chạy `compute_warnings`/`gloss_issues` trên cache thật của 3 video mẫu, glossary trộn với
+`~/.vietsub/glossary_overrides.yaml` hiện hành, không có `english_allowlist.yaml` ($0, chỉ đọc cache).
+
+### Từ tiếng Anh trong câu VI (D21)
+
+| | Lec 01 | Lec 02 | Karpathy |
+|---|---:|---:|---:|
+| Câu có `english_word` — lần đầu (quy tắc D21 + `BUILTIN_ALLOW` ban đầu) | 94/623 | 205/915 | 128/622 |
+| Câu có `english_word` — sau hiệu chỉnh | 69/623 | 175/915 | 113/622 |
+| Cụm bị báo — sau hiệu chỉnh | 78 | 212 | 130 |
+| Độ bắt so với danh sách từ thường đếm tay ở 8.3 (`layer, network, classifier, parameter, cost, input, output, data set, matrix, model`, ngoài vùng thuật ngữ) | 23/23 | 89/90 | 12/12 |
+
+- Số câu bị báo cao hơn số đếm tay của 8.3 (23/93/13) vì 8.3 chỉ đếm *từ thường*; bộ phát hiện bắt thêm cụm
+  chuyên ngành ngoài glossary ("ground truth", "local minima", "computation graph", "AI winter", "jailbreak"…), vốn
+  cũng vi phạm spec "Chỉ giữ tiếng Anh cho thuật ngữ và tên riêng" — đúng mục đích (dịch lại hoặc thêm vào glossary).
+- Câu bị bỏ sót duy nhất (Lec 02 câu 671) là tên bài báo "Neural Module Networks" — tên riêng, bỏ qua là đúng.
+- **Báo nhầm (đọc toàn bộ 220 → 212 cụm của Lec 02):** lần đầu ~21/220 (9.5%), sau hiệu chỉnh ~14/212 (**6.6%**):
+  tên code viết thường (`torch` ×3, `autograd` ×2, `torch operation`), `tweet` ×2, chỉ số `ij`, trích dẫn tiếng Pháp
+  "est mort", "Software 2.0" đầu câu, `pixel`, `clip` (model CLIP), `sine`. Xử lý bằng "Bỏ qua"/"Luôn cho phép".
+- Đạt mục tiêu design: bắt ≥ 90%, báo nhầm ≤ 10%.
+
+Thay đổi quy tắc (đã ghi vào design D21/D29 trước khi sửa code):
+1. `BUILTIN_ALLOW` thêm từ vay mượn `code, demo, vector, zip`; đơn vị `bit, byte, kilobyte, megabyte, gigabyte,
+   terabyte`; ký hiệu đọc thành lời: tên chữ Hy Lạp (`alpha` … `omega`), `sub`, `max, min, cosin, log` (lần đầu:
+   `vector` ×28, `code` ×12, `theta` ×9, `sub` ×4, `zip` ×3…).
+2. Từ nối gạch toàn ASCII có một phần tiếng Anh → cả từ là một cụm ("state-of-the-art" trước bị cắt thành
+   "state-of" + "art" vì "the" là âm tiết Việt hợp lệ).
+3. Biến thể viết của thuật ngữ glossary (bỏ khoảng trắng/gạch nối, số nhiều `s/es/ies`) không bị báo:
+   "back propagation" ×5, "machine-learning", "non-linearities".
+
+`BUILTIN_ALLOW` cuối: `internet, email, video, online, offline, website, web, blog, app, file, chat, game, laptop,
+slide, link, ok, code, demo, vector, zip, bit, byte, kilobyte, megabyte, gigabyte, terabyte, alpha … omega (24 chữ
+Hy Lạp), sub, max, min, cosin, log`.
+
+### Chữ ngôn ngữ khác, nhãn người nói (D22, D23)
+
+- `foreign_script`: Lec 02 câu 188 (Armenian "պարզապես"), 212 (Arabic "منط"); Karpathy 34 (Cyrillic
+  "предназнач"), 266, 595 (Armenian). 8.3 đếm tay chỉ thấy 212 và 34 — không có báo nhầm.
+- `speaker_label`: Lec 01 câu 402, 403, 404, 408; Lec 02 câu 152, 815, 824, 833 (8.3 thấy 152, 833 nhờ cảnh báo tỉ lệ).
+  Đọc lại 8 câu: đều mất nhãn thật.
+
+### Nghĩa glossary (D24, task 2.4)
+
+| | Lec 01 | Lec 02 | Karpathy |
+|---|---:|---:|---:|
+| Mục glossary | 94 | 76 | 60 |
+| Mục có chữ ASCII ngoài âm tiết Việt trong nghĩa | 14 | 17 | 10 |
+| Mục bị báo | 5 | 2 | 2 |
+
+- Khớp ghi nhận 8.3 ("9–14 mục có chữ tiếng Anh, phần lớn là thuật ngữ khác của glossary hoặc tên riêng"). Phần không
+  bị báo nhắc thuật ngữ khác (`gradient`, `loss`, `batch`, `softmax`, `momentum`, `pre-training`) hoặc từ được phép.
+- Bị báo: Lec 01 `tanh` ("hyperbolic"), `one hot encoding` ("one-hot"), `sigmoid`/`GPT 4.0`/`Fourier` (`self_term` —
+  tên riêng, người dùng bỏ qua hoặc giữ); Lec 02 `vanishing gradient`, `exploding gradient` (`starts_english`);
+  Karpathy `prompt injection` ("hijack"), `universal transferable suffix` ("jailbreak").
+- Số vi phạm thật thấp hơn ước lượng ~5–6/video của 8.3 vì `vector` giờ là từ được phép (trước bị đếm trong
+  "vector đạo hàm…") và ghi đè đã sửa `gradient descent`/`stochastic gradient descent`.
+
+## add-translation-review — tách mảnh transcription (task 3.2, 2026-11-13)
+
+Đo trên `source.json` thật của Karpathy (`zjkBMFhNj_g`), chỉ ghép câu trong bộ nhớ ($0, không ghi cache):
+
+| | Trước (D4) | Sau (D25 + D4) |
+|---|---:|---:|
+| Số câu | 622 | 678 |
+| Câu chứa ranh giới câu ở giữa | 60 (8.3 đếm tay: 61) | **0** |
+| Câu > 40 từ | 5 | 3 |
+| Câu > 15 s | 1 | 1 |
+
+3 câu > 40 từ còn lại (308, 315, 322 theo id mới; dài nhất 53 từ, 17 s) đều là **một** segment whisper không có dấu
+kết thúc câu bên trong — D25 chỉ tách tại `. ? !`, D4 không cắt giữa mảnh. Áp dụng cho cache thật cần người dùng chạy
+`uv run vietsub run zjkBMFhNj_g --force glossary` (task 9.2).
+
+## add-translation-review — chạy lại Karpathy (task 9.2, 2026-11-14)
+
+Quyết định: **chạy** `uv run vietsub run zjkBMFhNj_g --force glossary` để áp tách segment (D25) vào cache.
+Chạy 215 s, chi phí lần chạy **$0.1723** (ước tính $0.15–0.2); tokens in/cached/out = 108464/46080/27128.
+
+| | Trước | Sau |
+|---|---:|---:|
+| Số câu | 622 | 678 |
+| Câu chứa ranh giới câu ở giữa | 60 | **0** |
+| Câu > 40 từ | 5 | 3 (308, 315, 322 — khớp đo trước ở 3.2) |
+| Câu > 15 s | 1 | 1 |
+| Câu bắt đầu giữa một mảnh whisper (do tách) | — | 87 |
+| Câu `foreign_script` | 3 (34, 266, 595) | 2 (55, 192) |
+| Mục glossary (sau ghi đè) | 60 | 71 |
+
+Báo cáo kiểm tra tính bằng cùng quy tắc hiện hành cho cả hai bản (trước: cache cũ sao lưu; sau: cache mới):
+
+| Loại (số mục mở) | Trước | Sau |
+|---|---:|---:|
+| `english_word` | 113 | 84 |
+| `missing_term` | 5 | 43 |
+| `foreign_script` | 3 | 2 |
+| glossary | 2 | 3 |
+| Tổng mục mở | 121 | 127 |
+
+Ghi nhận:
+- `missing_term` tăng do glossary tạo lại, không do tách segment: mô hình thêm `Go` (cờ vây, AlphaGo) → khớp
+  động từ "go" ở 26 câu; `system` ×8 (vd. "file system" → "hệ thống tệp"); `accuracy` ×6. Đây là báo nhầm từ
+  glossary; xử lý bằng Loại trừ trong panel (`Go: ~`, `system: ~`…), chưa làm.
+- `foreign_script` còn 2 câu sau lần tự dịch lại (D26): câu 55 lại ra Cyrillic "предназнач" ("intended for" — giống câu
+  34 bản cũ), câu 192 Armenian "պետք". Dịch lại qua panel.
+- Lệch thời gian: xem trên Mac các đoạn được tách giữa mảnh — 00:05 (câu 2), 02:16 (24), 04:11 (44),
+  05:50 (63), 06:54 (79), 08:49 (99) — và xác nhận xong (2026-11-14).
+- Sau đó người dùng xử lý qua panel (01:16–01:17): dịch lại → `foreign_script` còn 0; thêm glossary
+  `backdark attacks`; bỏ qua 5 mục (`missing_term:4:go`, `gloss:C:self_term`…). Chi phí thao tác panel trên video này
+  $0.0115 (`cost_usd` 0.53142 → 0.542884). Báo cáo còn 116 mục mở (`missing_term` 40 — phần lớn `Go`/`system`/`accuracy`
+  chưa loại trừ; `english_word` 81).
+
+## add-translation-review — chạy thật trên Lec 02 qua panel (task 9.1, 2026-11-14)
+
+Bằng chứng lấy từ dữ liệu thật trong `~/.vietsub` (người dùng thao tác trong Chrome 00:31–01:02):
+
+| Thao tác | Bằng chứng |
+|---|---|
+| Dịch lại câu `english_word` | `translation.json` ghi lúc 00:32 và 01:01; token bước `translation` tăng |
+| Gợi ý nghĩa → sửa → Accept | 19 mục mới dưới `# --- Thêm từ bảng Kiểm tra (2026-11-14)` cho cả Lec 02 và Karpathy (vd. `vanishing gradient`, `exploding gradient`, `directed acyclic graph`, `psychedelic`); token bước `review` tăng |
+| Bỏ qua | `review_state.json`: 8 khoá (`english_word:26:data set`, `length_ratio:33`, `gloss:chameleon:english_word`…) |
+| Ghi glossary chỉ đổi đúng dòng | `diff glossary_overrides.yaml.bak glossary_overrides.yaml` kiểm 2 lần (00:33, 01:17): mỗi lần chỉ một dòng thêm (`> psychedelic: …`, `> backdark attacks: …`) |
+| Loại trừ | chưa thấy mục `từ: ~` mới trong phần "Thêm từ bảng Kiểm tra" |
+| Luôn cho phép | chưa có `~/.vietsub/english_allowlist.yaml` |
+
+Chi phí thực (tính từ chênh lệch `step_usage` sau 00:33, giá `gpt-5.4-mini`; chưa gồm lần dịch lại lúc 00:32): dịch lại
+$0.0105, gợi ý $0.0089. Báo cáo hiện tại của Lec 02: 152 mục mở (`english_word` 152, `missing_term` 2), 8 đã bỏ qua.
+
+## add-translation-review — checklist scenario (task 9.3, 2026-11-13)
+
+Bằng chứng: **test** (`server/tests/…` chạy bằng `uv run pytest`, `extension/tests/…` bằng `node --test`), **thử
+panel** (Playwright trên trang giả với `send` mock, 2026-11-13 — chỉ là kiểm tra sơ bộ), **thủ công** (người dùng
+kiểm trong Chrome / chạy thật — `[ ]` = chờ xác nhận).
+
+### subtitle-translation
+
+- [x] Câu bị cắt qua nhiều mảnh — `test_segment.py::test_sentence_split_across_segments`
+- [x] Transcript thiếu dấu câu — `test_segment.py::test_missing_punctuation_breaks_at_longest_silence`
+- [x] Mảnh transcription chứa ranh giới câu — `test_segment.py::test_split_segment_with_inner_sentence_boundary`; Karpathy thật: 60 → 0 (mục "tách mảnh transcription" ở trên)
+- [x] Viết tắt và số thập phân bên trong mảnh — `test_segment.py::test_split_keeps_abbreviations_and_decimals`
+- [x] Phụ đề tác giả không bị tách bên trong mảnh — `test_pipeline.py::test_manual_subs_not_split_and_upgrade_costs_nothing`
+- [x] Câu dịch quá ngắn — `test_translate.py::test_length_ratio_warning`
+- [x] Vẫn thiếu thuật ngữ sau khi hết lượt dịch lại — `test_translate.py::test_override_term_always_missing_warns_after_retries`
+- [x] Câu mất nhãn người nói — `test_validate.py::test_speaker_label_lost`, `test_compute_warnings_new_types`; dữ liệu thật: Lec 02 câu 152, 833
+- [x] Dịch lại thành công (chữ lạ) — `test_translate.py::test_foreign_script_retried_once_and_fixed`
+- [x] Vẫn còn chữ lạ sau khi dịch lại — `test_translate.py::test_foreign_script_still_present_keeps_fewer_and_warns`, `test_foreign_script_retry_failure_is_ignored`
+- [x] Không có chữ lạ — `test_translate.py::test_no_foreign_script_no_retry`; khoá bước `translation` không đổi: `test_cache.py::test_translation_key_unchanged_by_translation_review`
+
+### translation-jobs
+
+- [x] Job đang dịch — `test_api.py::test_new_video_job_progresses_to_done`
+- [x] Job lỗi — `test_api.py::test_job_error_reports_stage_and_cause`, `test_jobs.py::test_review_job_error_message`
+- [x] Job gợi ý nghĩa hoàn tất — `test_jobs.py::test_suggest_job_has_kind_and_result`, `test_api_review.py::test_suggest_job_done_via_api`
+- [x] Tạo review không tốn phí — `test_review.py::test_review_created_without_paid_calls`
+- [x] Sửa glossary ghi đè thấy ngay trong review — `test_review.py::test_override_change_visible_immediately`
+- [x] Câu thiếu thuật ngữ được đánh dấu — `test_review.py::test_missing_term_marked`
+- [x] Bản dịch dở dang — `test_review.py::test_partial_translation_marks_untranslated`
+- [x] Cảnh báo loại mới trong review — `test_review.py::test_new_issue_types_in_review`, `test_review_reads_allowlist_at_render_time`
+
+### translation-review
+
+- [x] Từ đơn bị giữ tiếng Anh — `test_validate.py::test_single_english_word`
+- [x] Cụm chuyên ngành không có trong glossary — `test_validate.py::test_multiword_phrase_not_in_glossary`
+- [x] Thuật ngữ glossary, tên riêng và từ viết tắt — `test_validate.py::test_glossary_terms_names_and_acronyms`
+- [x] Từ tiếng Việt không dấu — `test_validate.py::test_unaccented_vietnamese_words`, `test_vietnamese_syllables`
+- [x] Từ đã khai báo loại trừ — `test_validate.py::test_excluded_word_is_reported`
+- [x] Chữ Arabic lọt vào câu — `test_validate.py::test_arabic_letters`
+- [x] Ký hiệu Hy Lạp — `test_validate.py::test_greek_symbols_ignored`
+- [x] Câu gốc đã có chữ đó — `test_validate.py::test_script_already_in_en`
+- [x] Mất nhãn tên người — `test_validate.py::test_speaker_label_lost`
+- [x] Nhãn vai trò đã dịch — `test_validate.py::test_speaker_label_translated_role`
+- [x] Nghĩa chứa từ tiếng Anh khác — `test_validate.py::test_meaning_contains_other_english_word`
+- [x] Nghĩa nhắc thuật ngữ khác của glossary — `test_validate.py::test_meaning_mentions_other_glossary_term`
+- [x] Nghĩa mở đầu bằng thuật ngữ tiếng Anh — `test_validate.py::test_meaning_starts_with_english_term`
+- [x] Nghĩa chứa chính thuật ngữ — `test_validate.py::test_meaning_contains_itself`
+- [x] Xem danh sách không tốn phí — `test_api_review.py::test_review_list_costs_nothing`, `test_review_actions.py::test_report_and_estimate_read_only`
+- [x] Sửa file ghi đè thấy ngay trong danh sách — `test_api_review.py::test_override_change_visible_immediately`
+- [x] Video chưa dịch — `test_api_review.py::test_review_404_and_missing_allowlist`
+- [x] Job xong có vấn đề mới — `test_pipeline.py::test_job_done_records_new_issue_types`
+- [x] Phát hiện nhiều vấn đề sau job — `test_pipeline.py::test_detected_issues_cause_no_extra_calls`
+- [x] Dịch lại câu giữ từ tiếng Anh — `test_review_actions.py::test_retranslate_sentence_with_english_word`, `test_api_review.py::test_retranslate_endpoint`
+- [x] Kết quả dịch lại không hợp lệ — `test_review_actions.py::test_retranslate_invalid_keeps_old_and_names_sentence`, `test_retranslate_partial_failure_keeps_successful_chunk`
+- [x] Id câu không tồn tại — `test_review_actions.py::test_retranslate_unknown_id`, `test_api_review.py::test_retranslate_422`
+- [x] Gợi ý nghĩa cho "linear layer" — `test_review_actions.py::test_suggest_meaning_for_linear_layer`
+- [x] Thêm thuật ngữ mới — `test_overrides_writer.py::test_add_new_term_keeps_every_old_line`, `test_api_review.py::test_glossary_endpoint_writes_and_reglossaries`
+- [x] Sửa nghĩa của mục đã có — `test_overrides_writer.py::test_edit_mapping_vi_only`
+- [x] Chọn dịch thay vì thêm vào glossary — `test_overrides_writer.py::test_exclude_new_word`, `test_exclude_existing_entries`
+- [x] Nghĩa rỗng — `test_api_review.py::test_glossary_422_file_untouched`, `test_overrides_writer.py::test_rejects_empty_and_duplicates`
+- [x] Bỏ qua rồi khôi phục — `test_validate.py::test_ignore_then_restore_per_video`, `test_api_review.py::test_ignore_endpoint`
+- [x] Luôn cho phép một từ — `test_api_review.py::test_allowlist_on_two_videos`
+- [x] File danh sách chưa tồn tại — `test_validate.py::test_allowlist_missing_file_is_empty`, `test_api_review.py::test_review_404_and_missing_allowlist`
+- [x] Gửi dịch lại khi video đang dịch — `test_jobs.py::test_retranslate_rejected_while_translating`, `test_api_review.py::test_write_endpoints_409_while_job_running`
+
+### youtube-overlay (thủ công — task 8.3, 8.4, 8.5, 9.1)
+
+Đã thử panel sơ bộ (Playwright, `send` giả): mở từ mép phải, badge 3, tab/chip đúng số; bấm mốc tua `currentTime = 754`;
+Huỷ không gửi request; không request ghi nào trước Accept; dịch lại 2 câu gửi `ids: [152, 212]`, hiện chi phí thực, gọi
+`onChanged`; gợi ý → ô sửa → Lưu gửi đúng nội dung ô; Esc đóng; server không chạy → hướng dẫn khởi động; không có vấn
+đề → thông báo, badge ẩn; đổi video → mở lại cho video đã dịch, đóng khi chưa dịch. Đã kiểm cả 13 scenario trong Chrome (2026-11-14).
+
+- [x] Mở bảng từ mép phải — thủ công 8.3
+- [x] Bấm vào một mục câu — thủ công 8.3
+- [x] Video không có vấn đề — thủ công 8.3
+- [x] Server không kết nối được — thủ công 8.3
+- [x] Chuyển sang video khác — thủ công 8.3
+- [x] Chọn nhiều câu để dịch lại — thủ công 8.4, 9.1
+- [x] Thêm cụm vào glossary với gợi ý của mô hình — thủ công 8.4, 9.1
+- [x] Tự viết nghĩa không cần gợi ý — thủ công 8.4
+- [x] Huỷ trước khi Accept — thủ công 8.4
+- [x] Mở popup trên video có vấn đề — thủ công 8.5
+- [x] Mở popup ngoài trang video — thủ công 8.5
+- [x] Dịch lại xong (tải lại phụ đề) — thủ công 8.4, 9.1
+- [x] Ghi glossary xong (tải lại phụ đề) — thủ công 8.4, 9.1
+
+**Tổng:** 63/63 scenario có bằng chứng: 50 tự động, 13 giao diện kiểm tay trong Chrome (2026-11-14).

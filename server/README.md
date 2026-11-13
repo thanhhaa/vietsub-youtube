@@ -62,9 +62,21 @@ phí transcription theo phút audio (`pricing.yaml`).
 
 ## 4. Glossary cá nhân
 
-`~/.vietsub/glossary_overrides.yaml` — dùng chung cho mọi video, ưu tiên cao nhất:
+`~/.vietsub/glossary_overrides.yaml` — dùng chung cho mọi video, ưu tiên cao nhất. Mẫu (nên giữ comment đầu file):
 
 ```yaml
+# Glossary cá nhân của vietsub — dùng chung cho mọi video, ưu tiên cao nhất (design D10).
+#
+#   thuật ngữ: nghĩa                       → giữ tiếng Anh trong câu, nghĩa hiện ở khung thuật ngữ
+#   thuật ngữ: {vi: nghĩa, aliases: [...]} → như trên, kèm cách viết khác
+#   từ: ~                                  → KHÔNG phải thuật ngữ: luôn dịch sang tiếng Việt
+#
+# Sửa được bằng tay hoặc từ bảng "Kiểm tra bản dịch" của extension (nút Lưu nghĩa / Thêm vào
+# glossary / Dịch thay vì giữ — server ghi file này, bản trước lưu ở glossary_overrides.yaml.bak).
+# Đừng mở file trong editor lúc đang dùng bảng Kiểm tra: editor có thể ghi đè thay đổi của bảng.
+# Sửa tay xong: `vietsub review <id>` để xem, `vietsub reglossary <id>` để áp vào phụ đề (cả hai $0).
+# Muốn thuật ngữ mới vào cả prompt dịch: `vietsub run <id> --force` (tốn phí dịch lại).
+
 gradient descent: phương pháp giảm dần độ dốc, chỉnh tham số ngược hướng gradient để giảm sai số
 loss: {vi: hàm mất mát, đo mức sai lệch giữa dự đoán và giá trị đúng, aliases: [loss function]}
 model: ~          # không phải thuật ngữ — luôn dịch sang tiếng Việt
@@ -73,7 +85,48 @@ model: ~          # không phải thuật ngữ — luôn dịch sang tiếng Vi
 Sửa xong: `vietsub review <id>` để xem, `vietsub reglossary <id>` để áp vào phụ đề (cả hai $0).
 Muốn thuật ngữ mới vào cả prompt dịch: `vietsub run <id> --force`.
 
-## 5. Chạy server cho Chrome extension
+## 5. Kiểm tra bản dịch (add-translation-review)
+
+Sau mỗi job (và mỗi lần `reglossary`), server phát hiện bằng code — **$0, không gọi model** — các vấn đề:
+từ tiếng Anh ngoài glossary trong câu VI, chữ ngôn ngữ khác (Arabic, Cyrillic, CJK…), mất nhãn người nói,
+thiếu thuật ngữ, tỉ lệ độ dài thấp, và nghĩa glossary vi phạm quy ước. Kết quả nằm trong `meta.warnings`,
+`meta.glossary_warnings`, `meta.review_open` và trong `review.md`; bảng Kiểm tra của extension tính lại theo glossary
+hiện hành mỗi lần mở. Riêng câu lẫn chữ ngôn ngữ khác được job tự dịch lại **một lần** (~$0.001/câu).
+
+Mọi thao tác sửa đều do client gửi sau khi người dùng bấm **Accept**:
+
+| Method | Path | Mô tả | Chi phí |
+|---|---|---|---|
+| GET | `/subs/{id}/review` | báo cáo kiểm tra: `counts`, `open`, `ignored`, `sentences[]`, `glossary[]`, `estimate`; 404 khi chưa có phụ đề | $0 |
+| POST | `/subs/{id}/review/retranslate` | `{ids: [int]}` → job `retranslate` (`{job_id, status}`); 422 id lạ/rỗng, 409 khi video có job chưa xong | tốn phí |
+| POST | `/subs/{id}/review/suggest` | `{phrases: [str]}` (1–20 cụm) → job `suggest`; kết quả ở `GET /jobs/{job_id}` trường `result` | tốn phí |
+| POST | `/subs/{id}/review/glossary` | `{terms: [{en, vi, aliases?}], exclude: [str]}` → ghi file ghi đè + `reglossary`, trả báo cáo mới; 422 nghĩa rỗng, 409 khi có job | $0 |
+| POST | `/subs/{id}/review/ignore` | `{key, ignored: bool}` → bỏ qua/khôi phục một vấn đề của riêng video này, trả báo cáo mới; 409 khi có job | $0 |
+| POST | `/review/allowlist` | `{word}` → `{ok, added}`: luôn cho phép một từ tiếng Anh cho mọi video | $0 |
+
+`GET /jobs/{job_id}` trả thêm `kind` (`translate` | `retranslate` | `suggest`) và `result`.
+
+```bash
+uv run vietsub review vidCX_dMCu0                          # review.md có các loại cảnh báo mới — $0
+curl -s http://127.0.0.1:8765/subs/vidCX_dMCu0/review | python3 -m json.tool | head -40
+```
+
+File liên quan:
+
+- `~/.vietsub/english_allowlist.yaml` — danh sách từ tiếng Anh được phép (YAML: danh sách `- từ`, cho phép comment;
+  biến `VIETSUB_ALLOWLIST_PATH`). Chưa có file = danh sách rỗng; nút "Luôn cho phép" tự tạo file. Ngoài ra code có sẵn
+  một danh sách từ vay mượn/ký hiệu (`BUILTIN_ALLOW` trong `vietsub/validate.py`: `internet`, `video`, `code`, `vector`,
+  tên chữ Hy Lạp…). File sai cú pháp → `GET …/review` trả 500 kèm `đường_dẫn:dòng:cột`.
+- `~/.vietsub/glossary_overrides.yaml.bak` — bản trước lần ghi gần nhất từ bảng Kiểm tra. Ghi chỉ sửa đúng dòng liên
+  quan (mục mới thêm cuối file dưới `# --- Thêm từ bảng Kiểm tra (YYYY-MM-DD)`); file đang sai cú pháp thì từ chối ghi.
+  **Không sửa file này trong editor khi đang dùng bảng Kiểm tra.**
+- `~/.vietsub/cache/<id>/review_state.json` — các vấn đề đã bỏ qua của video (`{"ignored": [khoá]}`); không thuộc khoá
+  bước nào, làm lại job không xoá.
+- `VIETSUB_SPLIT_TRANSCRIBED_SEGMENTS` (mặc định `true`) — với video transcription, tách segment tại `. ? !` nằm giữa
+  segment trước khi ghép câu. Video transcription đã có trong cache chỉ áp dụng khi chạy lại chủ động
+  (`vietsub run <id> --force glossary`, tốn phí dịch lại, không transcription lại).
+
+## 6. Chạy server cho Chrome extension
 
 ```bash
 uv run vietsub serve          # http://127.0.0.1:8765 — chỉ nhận kết nối từ máy này
@@ -81,7 +134,8 @@ curl http://127.0.0.1:8765/health
 ```
 
 API: `GET /health`, `POST /jobs {video_id, force?}`, `GET /jobs/{job_id}`, `GET /subs/{video_id}`,
-`POST /subs/{video_id}/reglossary` (design D14). Server từ chối chạy nếu `VIETSUB_HOST` không phải loopback.
+`POST /subs/{video_id}/reglossary` (design D14), cùng các endpoint kiểm tra ở mục 5. Server từ chối chạy nếu
+`VIETSUB_HOST` không phải loopback.
 
 ## Sự cố thường gặp
 

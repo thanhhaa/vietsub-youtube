@@ -164,3 +164,101 @@ test("địa chỉ server sai trong cấu hình → invalid, không gọi mạng
   assert.equal(res.error.kind, "invalid");
   assert.equal(fetch.calls.length, 0);
 });
+
+// --- add-translation-review 8.1: message của bảng Kiểm tra (D35) ---------------------------
+
+test("message kiểm tra: URL và body đúng, chỉ tới server local", async () => {
+  const ok = () => jsonResponse(200, { ok: true });
+  const fetch = fakeFetch({
+    [`GET /subs/${VID}/review`]: () => jsonResponse(200, { open: 3 }),
+    [`POST /subs/${VID}/review/retranslate`]: ok,
+    [`POST /subs/${VID}/review/suggest`]: ok,
+    [`POST /subs/${VID}/review/glossary`]: ok,
+    [`POST /subs/${VID}/review/ignore`]: ok,
+    "POST /review/allowlist": ok,
+  });
+  const c = client(fetch, "http://localhost:9000");
+  const msgs = [
+    { type: "getReview", videoId: VID },
+    { type: "retranslate", videoId: VID, ids: [152, 7] },
+    { type: "suggest", videoId: VID, phrases: ["linear layer"] },
+    { type: "saveGlossary", videoId: VID, terms: [{ en: "linear layer", vi: "lớp tuyến tính" }], exclude: ["jailbreak"] },
+    { type: "setIgnored", videoId: VID, key: "gloss:sigmoid:self_term", ignored: true },
+    { type: "allowWord", word: " internet " },
+  ];
+  for (const m of msgs) assert.equal((await handleMessage(c, m)).ok, true, m.type);
+  assert.deepEqual(fetch.calls.map((x) => [x.key, x.body]), [
+    [`GET /subs/${VID}/review`, undefined],
+    [`POST /subs/${VID}/review/retranslate`, { ids: [152, 7] }],
+    [`POST /subs/${VID}/review/suggest`, { phrases: ["linear layer"] }],
+    [`POST /subs/${VID}/review/glossary`, { terms: [{ en: "linear layer", vi: "lớp tuyến tính" }], exclude: ["jailbreak"] }],
+    [`POST /subs/${VID}/review/ignore`, { key: "gloss:sigmoid:self_term", ignored: true }],
+    ["POST /review/allowlist", { word: "internet" }],
+  ]);
+  assert.ok(fetch.calls.every((x) => x.url.startsWith("http://localhost:9000/")));
+});
+
+test("message kiểm tra: payload sai → invalid, không gọi fetch", async () => {
+  const fetch = fakeFetch({});
+  const c = client(fetch);
+  const many = Array.from({ length: 21 }, (_, i) => `w${i}`);
+  for (const msg of [
+    { type: "getReview", videoId: "bad" },
+    { type: "retranslate", videoId: VID, ids: [] },
+    { type: "retranslate", videoId: VID, ids: [1.5] },
+    { type: "retranslate", videoId: VID, ids: ["3"] },
+    { type: "retranslate", videoId: VID },
+    { type: "suggest", videoId: VID, phrases: [] },
+    { type: "suggest", videoId: VID, phrases: ["  "] },
+    { type: "suggest", videoId: VID, phrases: many },
+    { type: "saveGlossary", videoId: VID, terms: [], exclude: [] },
+    { type: "saveGlossary", videoId: VID, terms: [{ en: "a", vi: " " }] },
+    { type: "saveGlossary", videoId: VID, exclude: [""] },
+    { type: "setIgnored", videoId: VID, key: "", ignored: true },
+    { type: "setIgnored", videoId: VID, key: "k", ignored: "yes" },
+    { type: "allowWord", word: "" },
+    { type: "allowWord" },
+  ]) {
+    const res = await handleMessage(c, msg);
+    assert.equal(res.ok, false, JSON.stringify(msg));
+    assert.equal(res.error.kind, "invalid", JSON.stringify(msg));
+  }
+  assert.equal(fetch.calls.length, 0);
+});
+
+test("getReview không đi qua nguồn đọc phụ (cloud)", async () => {
+  let asked = false;
+  const c = client(networkDown, DEFAULT_SERVER_URL, {
+    extraReadSources: [{ name: "cloud", getSubs: async () => ((asked = true), { cues: [] }) }],
+  });
+  const res = await handleMessage(c, { type: "getReview", videoId: VID });
+  assert.equal(res.ok, false);
+  assert.equal(res.error.kind, "unreachable");
+  assert.equal(asked, false);
+});
+
+test("409 → lỗi http có status", async () => {
+  const fetch = fakeFetch({
+    [`POST /subs/${VID}/review/retranslate`]: () => jsonResponse(409, { detail: "Video đang có job translate chưa xong" }),
+  });
+  const res = await handleMessage(client(fetch), { type: "retranslate", videoId: VID, ids: [10] });
+  assert.deepEqual(res, {
+    ok: false,
+    error: { kind: "http", message: "Video đang có job translate chưa xong", status: 409, serverUrl: DEFAULT_SERVER_URL },
+  });
+});
+
+test("saveGlossary dùng timeout 30 giây, các message khác 5 giây", async () => {
+  const seen = [];
+  const realSetTimeout = global.setTimeout;
+  global.setTimeout = (fn, ms) => (seen.push(ms), realSetTimeout(fn, 2 ** 30));
+  try {
+    const fetch = fakeFetch({ [`POST /subs/${VID}/review/glossary`]: () => jsonResponse(200, {}), [`GET /subs/${VID}/review`]: () => jsonResponse(200, {}) });
+    const c = client(fetch);
+    await c.saveGlossary(VID, [{ en: "a b", vi: "c" }], []);
+    await c.getReview(VID);
+  } finally {
+    global.setTimeout = realSetTimeout;
+  }
+  assert.deepEqual(seen, [30000, 5000]);
+});

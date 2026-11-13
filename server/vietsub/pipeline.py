@@ -23,11 +23,11 @@ from vietsub.glossary import Overrides, generate_glossary, load_overrides, merge
 from vietsub.llm import LLMClient
 from vietsub.models import PIPELINE_VERSION, GlossaryEntry, GlossaryLLMResult, GlossaryTerm, Meta, VideoResult, Segment, Sentence, Usage
 from vietsub.resegment import CueLayout, build_cues
-from vietsub.segment import build_sentences
+from vietsub.segment import build_sentences, split_segments
 from vietsub.srt import to_srt
 from vietsub.transcribe import AudioTools, Transcriber, reset_audio_cache, transcribe_audio
 from vietsub.translate import TranslateConfig, Translator
-from vietsub.validate import compute_warnings
+from vietsub.validate import allowed_words, compute_review, compute_warnings, gloss_issues
 
 log = logging.getLogger(__name__)
 
@@ -68,6 +68,43 @@ class PipelineResult:
     meta: Meta
     run_usage: Usage  # token của riêng lần chạy này
     run_cost_usd: float
+
+
+def update_review_meta(
+    meta: Meta,
+    cache: VideoCache,
+    settings: Settings,
+    sentences: list[Sentence],
+    translations: Mapping[int, str],
+    glossary: list[GlossaryEntry],
+    overrides: Overrides,
+    allow: frozenset[str],
+) -> None:
+    """Ghi kết quả phát hiện ($0) vào meta: cảnh báo theo câu, theo thuật ngữ và số vấn đề
+    chưa bỏ qua (D20, D27). Chỉ đọc `review_state.json`, không ghi (D28)."""
+    meta.warnings = compute_warnings(sentences, translations, glossary, settings.min_length_ratio,
+                                     allow=allow, excluded=overrides.excluded)
+    meta.glossary_warnings = gloss_issues(glossary, allow)
+    meta.review_open = compute_review(
+        cache.video_id, sentences, translations, glossary, warnings=meta.warnings,
+        glossary_warnings=meta.glossary_warnings, ignored=cache.load_ignored(),
+    ).open
+
+
+def translate_config(settings: Settings, video_id: str) -> TranslateConfig:
+    """Cấu hình dịch dùng chung cho pipeline và dịch lại theo yêu cầu (D33, cùng `cache_key`)."""
+    s = settings
+    return TranslateConfig(
+        model=s.translate_model,
+        reasoning_effort=s.reasoning_effort,
+        chunk_size=s.chunk_size,
+        context_before=s.context_before,
+        context_after=s.context_after,
+        max_retries=s.max_retries,
+        min_split_size=s.min_split_size,
+        term_retries=s.term_retries,
+        cache_key=f"vietsub-translate-{video_id}",
+    )
 
 
 def load_translation(cache: VideoCache) -> dict[int, str]:
@@ -218,6 +255,8 @@ class Pipeline:
         if self._fresh("sentences", keys):
             return [Sentence.model_validate(s) for s in self.cache.read_step("sentences")]
         s = self.settings
+        if self.meta.source == "transcribed" and s.split_transcribed_segments:
+            segments = split_segments(segments)  # D25: chỉ nhánh transcription
         sentences = build_sentences(
             segments,
             silence_gap_seconds=s.silence_gap_seconds,
@@ -267,20 +306,9 @@ class Pipeline:
             done.update(result)
             self.cache.write_step("translation", {str(k): done[k] for k in sorted(done)})
 
-        s = self.settings
         translator = Translator(
             client=self.llm if len(done) < len(sentences) else _NoCalls(),
-            config=TranslateConfig(
-                model=s.translate_model,
-                reasoning_effort=s.reasoning_effort,
-                chunk_size=s.chunk_size,
-                context_before=s.context_before,
-                context_after=s.context_after,
-                max_retries=s.max_retries,
-                min_split_size=s.min_split_size,
-                term_retries=s.term_retries,
-                cache_key=f"vietsub-translate-{self.video_id}",
-            ),
+            config=translate_config(self.settings, self.video_id),
             sentences=sentences,
             glossary=glossary,
             summary=summary,
@@ -318,6 +346,7 @@ class Pipeline:
         stage = "overrides"
         try:
             overrides = load_overrides(self.settings.overrides_path)
+            allow = allowed_words(self.settings.allowlist_path)
             keys = StepKeys(self.settings, self.cache)
             self.meta.model = self.settings.translate_model
             self.meta.pipeline_version = PIPELINE_VERSION
@@ -344,9 +373,8 @@ class Pipeline:
             self._progress(stage, 0.0)
             translations = self._step_translation(keys, sentences, glossary, glossary_llm.summary)
 
-            self.meta.warnings = compute_warnings(
-                sentences, translations, glossary, self.settings.min_length_ratio
-            )
+            update_review_meta(self.meta, self.cache, self.settings, sentences, translations,
+                               glossary, overrides, allow)
             self._save()
 
             stage = "cues"
@@ -427,6 +455,7 @@ def reglossary(settings: Settings, video_id: str) -> VideoResult:
             f"Video {video_id} chưa có cues.json trong cache — chạy `vietsub run` trước."))
     try:
         overrides = load_overrides(settings.overrides_path)
+        allow = allowed_words(settings.allowlist_path)
         meta = cache.load_meta()
         sentences = [Sentence.model_validate(x) for x in cache.read_step("sentences")]
         translations = load_translation(cache)
@@ -435,7 +464,8 @@ def reglossary(settings: Settings, video_id: str) -> VideoResult:
                                   excluded=overrides.excluded)
         old = VideoResult.model_validate(cache.read_step("cues"))
         cues = reassign_terms(old.cues, sentences, translations, glossary)
-        meta.warnings = compute_warnings(sentences, translations, glossary, settings.min_length_ratio)
+        update_review_meta(meta, cache, settings, sentences, translations, glossary, overrides,
+                           allow)
         cache.save_meta(meta)
         result = VideoResult(video_id=video_id, glossary=glossary, cues=cues, meta=meta)
         write_outputs(cache, result, settings.cue_max_chars_per_line, glossary)

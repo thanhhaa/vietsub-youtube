@@ -3,7 +3,7 @@
 Mọi test lấy settings qua fixture `settings` (autouse) hoặc `settings_factory`:
 - không đọc file `.env` nào (`_env_file=None`, và `Settings.model_config["env_file"]` bị vô hiệu);
 - `OPENAI_API_KEY` thật bị xoá khỏi môi trường, thay bằng key giả;
-- cache và file ghi đè trỏ vào `tmp_path`.
+- cache, file ghi đè và danh sách cho phép trỏ vào `tmp_path`.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ def settings_factory(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Setting
         monkeypatch.setitem(Settings.model_config, "env_file", None)
         overrides.setdefault("cache_dir", tmp_path / "cache")
         overrides.setdefault("overrides_path", tmp_path / "glossary_overrides.yaml")
+        overrides.setdefault("allowlist_path", tmp_path / "english_allowlist.yaml")
         return Settings(_env_file=None, **overrides)
 
     return make

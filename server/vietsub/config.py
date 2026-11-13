@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     silence_gap_seconds: float = 1.2
     sentence_max_words: int = 40
     sentence_max_seconds: float = 15.0
+    # Tách mảnh transcription tại dấu kết thúc câu nằm giữa mảnh (D25).
+    split_transcribed_segments: bool = True
 
     # --- Dịch (D5, D6) ----------------------------------------------------
     chunk_size: int = 40
@@ -71,6 +73,7 @@ class Settings(BaseSettings):
     # --- Đường dẫn (D12, D10) ---------------------------------------------
     cache_dir: Path = Path("~/.vietsub/cache")
     overrides_path: Path = Path("~/.vietsub/glossary_overrides.yaml")
+    allowlist_path: Path = Path("~/.vietsub/english_allowlist.yaml")
 
     @field_validator("sub_lang_priority", mode="before")
     @classmethod
@@ -79,7 +82,7 @@ class Settings(BaseSettings):
             return [part.strip() for part in value.split(",") if part.strip()]
         return value
 
-    @field_validator("cache_dir", "overrides_path", mode="after")
+    @field_validator("cache_dir", "overrides_path", "allowlist_path", mode="after")
     @classmethod
     def _expand_user(cls, value: Path) -> Path:
         return value.expanduser()

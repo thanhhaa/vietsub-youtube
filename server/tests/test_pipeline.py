@@ -257,7 +257,9 @@ def test_excluded_term_removed_from_translation_glossary(settings: Settings) -> 
     assert "loss\n" in fake.calls[0].text.split("KHÔNG đưa vào terms)")[1][:10]
     assert "loss —" not in fake.calls[1].messages[1]["content"]
     assert all('"loss"' not in json.dumps(_items(c)) for c in fake.calls[1:])
-    assert result.meta.warnings == []
+    # không còn cảnh báo thiếu thuật ngữ; "loss" giữ lại trong VI giờ bị báo là từ tiếng Anh (D21)
+    assert {w.type for w in result.meta.warnings} == {"english_word"}
+    assert all(w.words == ["loss"] and w.actions == ["translate"] for w in result.meta.warnings)
 
 
 def test_rerun_replaces_usage_of_rerun_steps(settings: Settings, monkeypatch: pytest.MonkeyPatch,
@@ -432,5 +434,126 @@ def test_cached_run_refreshes_meta_in_cues_json(settings: Settings) -> None:
     settings.overrides_path.write_text("gradient descent: ~\n", encoding="utf-8")
     run_pipeline(settings, VID, llm=ExplodingClient("llm"), source=ExplodingClient("yt"))  # type: ignore[arg-type]
     vr = VideoResult.model_validate_json((settings.cache_dir / VID / "cues.json").read_text(encoding="utf-8"))
-    # cue không dựng lại khi không force (ghi đè chỉ áp qua reglossary — task 8.2), nhưng meta mới nhất
-    assert vr.meta.warnings == []
+    # cue không dựng lại khi không force (ghi đè chỉ áp qua reglossary — task 8.2), nhưng meta mới nhất:
+    # hết cảnh báo thiếu thuật ngữ, "gradient descent" còn trong VI bị báo là từ tiếng Anh (D21)
+    assert {w.type for w in vr.meta.warnings} == {"english_word"}
+    assert vr.meta.warnings[0].words == ["gradient descent"]
+
+
+# --- add-translation-review 2.5: lưu kết quả phát hiện vào meta (D20, D27) ---------------
+
+
+class ParamsResponder(Responder):
+    """Câu 5 giữ "parameters" ngoài glossary."""
+
+    def __call__(self, call: LLMCall) -> dict:
+        out = super().__call__(call)
+        if call.schema is GlossaryOut:
+            return out
+        for item in out["items"]:
+            if item["id"] == 5:
+                item["vi"] = "Dòng 5 có các parameters, loss và gradient descent."
+        return out
+
+
+def test_job_done_records_new_issue_types(settings: Settings) -> None:
+    settings.overrides_path.write_text("loss: hàm sigmoid đo loss\n", encoding="utf-8")
+    result = run_pipeline(settings, VID, llm=FakeLLM(ParamsResponder()), source=CountingSource(10))
+    meta = result.meta
+    found = [w for w in meta.warnings if w.type == "english_word"]
+    assert [(w.id, w.words) for w in found] == [(5, ["parameters"])]
+    assert [(g.term, g.reasons) for g in meta.glossary_warnings] == [
+        ("loss", ["english_word", "self_term"])]
+    assert meta.review_open == 2  # đếm theo mục: câu 5 + thuật ngữ "loss" (2 lý do tính 1)
+    cues = VideoResult.model_validate_json(result.cache.step_path("cues").read_text(encoding="utf-8"))
+    assert cues.meta.review_open == 2 and cues.meta.warnings == meta.warnings
+
+    # bỏ qua một mục → lần ghi meta kế tiếp (reglossary) không tính mục đó
+    from vietsub.pipeline import reglossary
+
+    result.cache.set_ignored("english_word:5:parameters", True)
+    assert reglossary(settings, VID).meta.review_open == 1
+
+
+def test_detected_issues_cause_no_extra_calls(settings: Settings) -> None:
+    resp = ParamsResponder()
+    fake = FakeLLM(resp)
+    result = run_pipeline(settings, VID, llm=fake, source=CountingSource(100))
+    # Không có bộ phát hiện: 1 lượt glossary + 3 cụm dịch — số lần gọi giữ nguyên.
+    assert len(fake.calls) == 4 and resp.translate_calls == 3
+    assert any(w.type == "english_word" for w in result.meta.warnings)
+    assert load_translation(result.cache)[5] == "Dòng 5 có các parameters, loss và gradient descent."
+
+
+def test_broken_allowlist_stops_before_any_call(settings: Settings) -> None:
+    settings.allowlist_path.write_text("- [oops\n", encoding="utf-8")
+    with pytest.raises(PipelineError, match="danh sách cho phép"):
+        run_pipeline(settings, VID, llm=ExplodingClient("llm"), source=ExplodingClient("yt"))  # type: ignore[arg-type]
+
+
+# --- add-translation-review 3.2: tách mảnh transcription trong pipeline (D25) -----------
+
+
+class InnerBoundaryTranscriber:
+    """Mảnh whisper dài chứa ranh giới câu ở giữa."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[int, str | None]] = []
+
+    def transcribe(self, path: Path, prompt: str | None) -> Any:
+        from vietsub.models import Segment
+        from vietsub.transcribe import PartTranscript
+
+        self.calls.append((int(path.stem.split("_")[1]), prompt))
+        return PartTranscript(segments=[
+            Segment(start=0.0, end=4.0, text="a conventional warehouse. So on wet days, we"),
+            Segment(start=4.0, end=6.0, text="store the bikes there."),
+        ], billed_seconds=30)
+
+
+def _sentences(settings: Settings) -> list[str]:
+    return [s["text"] for s in json.loads((settings.cache_dir / VID / "sentences.json").read_text())]
+
+
+def test_transcribed_cache_rerun_regroups_without_transcription(
+    settings_factory: SettingsFactory,
+) -> None:
+    from tests.test_transcribe import FakeTools
+
+    old = settings_factory(split_transcribed_segments=False)  # hành vi trước thay đổi
+    tr = InnerBoundaryTranscriber()
+    run_pipeline(old, VID, llm=FakeLLM(Responder()), source=AutoOnlySource(5), transcriber=tr,
+                 audio_tools=FakeTools([30.0]))
+    assert _sentences(old) == ["a conventional warehouse. So on wet days, we store the bikes there."]
+
+    new = settings_factory()
+    resp = Responder()
+    result = run_pipeline(new, VID, llm=FakeLLM(resp), source=AutoOnlySource(5),
+                          transcriber=ExplodingClient("transcriber"),  # type: ignore[arg-type]
+                          audio_tools=ExplodingClient("ffmpeg"))  # type: ignore[arg-type]
+    assert _sentences(new) == ["a conventional warehouse.", "So on wet days, we store the bikes there."]
+    assert result.meta.source == "transcribed"
+    assert resp.glossary_calls == 1 and resp.translate_calls == 1  # câu đổi → dịch lại (D25)
+
+
+def test_manual_subs_not_split_and_upgrade_costs_nothing(settings: Settings) -> None:
+    src = CountingSource(4)
+    src.text = json.dumps({"events": [
+        {"tStartMs": 5000, "dDurationMs": 2000, "segs": [{"utf8": "Right. So let's begin"}]},
+        {"tStartMs": 7000, "dDurationMs": 2000, "segs": [{"utf8": "with the loss."}]},
+    ]})
+    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
+    path = settings.cache_dir / VID / "sentences.json"
+    before = path.read_bytes()
+    assert _sentences(settings) == ["Right. So let's begin with the loss."]
+
+    # Giả lập cache tạo trước thay đổi: khoá bước `sentences` cũ khác khoá mới.
+    from vietsub.cache import VideoCache
+
+    cache = VideoCache(settings.cache_dir, VID)
+    meta = cache.load_meta()
+    meta.step_keys["sentences"] = "khoa-cu"
+    cache.save_meta(meta)
+    run_pipeline(settings, VID, llm=ExplodingClient("llm"), source=ExplodingClient("yt"))  # type: ignore[arg-type]
+    assert path.read_bytes() == before
+    assert cache.load_meta().step_keys["sentences"] != "khoa-cu"

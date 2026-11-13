@@ -3,6 +3,7 @@
     <cache_dir>/<video_id>/
       meta.json, source.json, sentences.json, glossary_llm.json, translation.json,
       cues.json, en.srt, vi.srt, review.md, audio/
+      review_state.json   — mục đã bỏ qua (D28), không thuộc khoá bước nào
 
 `step_key` của mỗi bước = sha256(pipeline_version + cấu hình của bước + hash nội dung file đầu vào).
 File glossary ghi đè KHÔNG nằm trong khoá nào.
@@ -53,6 +54,7 @@ def step_configs(
             "silence_gap_seconds": settings.silence_gap_seconds,
             "sentence_max_words": settings.sentence_max_words,
             "sentence_max_seconds": settings.sentence_max_seconds,
+            "split_transcribed_segments": settings.split_transcribed_segments,
         },
         "glossary_llm": {
             "translate_model": settings.translate_model,
@@ -201,6 +203,26 @@ class VideoCache:
     @property
     def review_path(self) -> Path:
         return self.dir / "review.md"
+
+    @property
+    def review_state_path(self) -> Path:
+        return self.dir / "review_state.json"
+
+    def load_ignored(self) -> set[str]:
+        """Khoá vấn đề đã bỏ qua (D28). Không có file → rỗng."""
+        if not self.review_state_path.exists():
+            return set()
+        data = read_json(self.review_state_path)
+        return {str(k) for k in data.get("ignored", [])}
+
+    def set_ignored(self, key: str, ignored: bool) -> None:
+        """Bỏ qua (`True`) hoặc khôi phục một vấn đề; ghi nguyên tử."""
+        keys = self.load_ignored()
+        if ignored:
+            keys.add(key)
+        else:
+            keys.discard(key)
+        atomic_write_json(self.review_state_path, {"ignored": sorted(keys)})
 
     def exists(self) -> bool:
         return self.dir.is_dir()

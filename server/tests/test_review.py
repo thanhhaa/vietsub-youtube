@@ -108,3 +108,41 @@ def test_pipe_characters_escaped(settings: Settings) -> None:
     cache.write_step("translation", {"1": "a | b", "2": "c"})
     text = render_review(settings, VID).read_text(encoding="utf-8")
     assert "a \\| b" in rows(text)[1]
+
+
+def test_new_issue_types_in_review(settings: Settings) -> None:
+    """Scenario "Cảnh báo loại mới trong review" (add-translation-review, task 2.6)."""
+    cache = VideoCache(settings.cache_dir, VID)
+    sentences = [Sentence(id=i, start=float(i), end=i + 0.5, text=f"Step {i} lowers the loss.")
+                 for i in range(150, 154)]
+    sentences[2] = Sentence(id=152, start=152.0, end=153.0, text="We have different parameters.")
+    cache.write_step("sentences", sentences)
+    cache.write_step("glossary_llm", GlossaryLLMResult(summary="Tóm tắt.", terms=[
+        GlossaryTerm(en="loss", vi="hàm mất mát"),
+        GlossaryTerm(en="sigmoid", vi="hàm sigmoid, nén giá trị vào khoảng 0 đến 1"),
+    ]))
+    tr = {str(s.id): f"Bước {s.id} làm giảm loss." for s in sentences}
+    tr["152"] = "Chúng ta có các parameters khác nhau."
+    cache.write_step("translation", tr)
+    cache.save_meta(Meta(title="Bài giảng"))
+    cache.set_ignored("gloss:sigmoid:self_term", True)
+
+    text = render_review(settings, VID).read_text(encoding="utf-8")
+    assert 'từ tiếng Anh: "parameters"' in rows(text)[152]
+    assert "từ tiếng Anh" not in rows(text)[151]
+    sigmoid = next(line for line in text.splitlines() if line.startswith("| sigmoid |"))
+    assert 'nghĩa glossary chứa chính thuật ngữ: "sigmoid" (đã bỏ qua)' in sigmoid
+    assert "1 câu có từ tiếng Anh" in text and "0 mục glossary có vấn đề nghĩa" in text
+    assert "Mục cần xem (câu, thuật ngữ còn vấn đề chưa bỏ qua): 1 · mục có vấn đề đã bỏ qua: 1" in text
+
+
+def test_review_reads_allowlist_at_render_time(settings: Settings) -> None:
+    cache = build_cache(settings, n=2)
+    cache.write_step("translation", {"1": "Ta dùng loss và gradient descent qua internet.",
+                                      "2": "Bước 2 làm giảm loss trên cluster."})
+    settings.allowlist_path.write_text("- internet\n", encoding="utf-8")
+    text = render_review(settings, VID).read_text(encoding="utf-8")
+    assert "từ tiếng Anh" not in rows(text)[1]
+    assert 'từ tiếng Anh: "cluster"' in rows(text)[2]
+    settings.allowlist_path.write_text("- internet\n- cluster\n", encoding="utf-8")
+    assert "từ tiếng Anh" not in rows(render_review(settings, VID).read_text(encoding="utf-8"))[2]

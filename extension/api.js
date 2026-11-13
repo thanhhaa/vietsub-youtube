@@ -6,6 +6,9 @@
  * - `getSubs` đi qua danh sách nguồn đọc theo thứ tự ưu tiên. MVP chỉ có server local;
  *   change add-cloud-sync thêm nguồn cloud vào sau mà không đổi content script/popup.
  * - Thao tác ghi (`createJob`, `getJob`, `reglossary`) chỉ đi tới server local.
+ * - Bảng Kiểm tra bản dịch (add-translation-review, D35): `getReview`, `retranslate`, `suggest`,
+ *   `saveGlossary`, `setIgnored`, `allowWord` — CHỈ tới server local, kể cả `getReview`
+ *   (nguồn cloud không có báo cáo). Payload được kiểm tra trước khi gọi mạng.
  *
  * Script thường (không module): background nạp bằng `importScripts`, popup nạp bằng
  * thẻ <script>, unit test nạp bằng `require`.
@@ -18,6 +21,8 @@
   const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
   const FORCE_STAGES = new Set(["source", "glossary", "translation", "cues"]);
   const DEFAULT_TIMEOUT_MS = 5000;
+  const SAVE_GLOSSARY_TIMEOUT_MS = 30000; // gồm ghi file ghi đè + reglossary (D35)
+  const MAX_PHRASES = 20;
 
   class ApiError extends Error {
     /**
@@ -78,6 +83,36 @@
     throw new ApiError("invalid", `Giá trị force không hợp lệ: ${String(force)}`);
   }
 
+  const isText = (v) => typeof v === "string" && v.trim().length > 0;
+
+  function checkIds(ids) {
+    if (!Array.isArray(ids) || ids.length === 0 || !ids.every((i) => Number.isInteger(i) && i >= 0)) {
+      throw new ApiError("invalid", "Danh sách câu phải là các số nguyên, không rỗng.");
+    }
+  }
+
+  function checkPhrases(phrases) {
+    if (!Array.isArray(phrases) || phrases.length === 0 || phrases.length > MAX_PHRASES || !phrases.every(isText)) {
+      throw new ApiError("invalid", `Cần 1–${MAX_PHRASES} cụm từ không rỗng.`);
+    }
+  }
+
+  function checkGlossaryEdit(terms, exclude) {
+    const t = terms || [];
+    const x = exclude || [];
+    if (!Array.isArray(t) || !Array.isArray(x)) throw new ApiError("invalid", "terms/exclude phải là danh sách.");
+    if (t.length + x.length === 0 || t.length + x.length > MAX_PHRASES) {
+      throw new ApiError("invalid", `Cần 1–${MAX_PHRASES} mục glossary.`);
+    }
+    for (const item of t) {
+      if (!item || !isText(item.en) || !isText(item.vi)) throw new ApiError("invalid", "Thuật ngữ và nghĩa không được rỗng.");
+      if (item.aliases !== undefined && (!Array.isArray(item.aliases) || !item.aliases.every(isText))) {
+        throw new ApiError("invalid", "aliases phải là danh sách chuỗi.");
+      }
+    }
+    if (!x.every(isText)) throw new ApiError("invalid", "Từ loại trừ không được rỗng.");
+  }
+
   /**
    * Nguồn server local: đọc lẫn ghi.
    * @param {{fetch: Function, getServerUrl: () => Promise<string>, timeoutMs?: number}} deps
@@ -85,10 +120,10 @@
   function createLocalServer(deps) {
     const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-    async function request(path, { method = "GET", body } = {}) {
+    async function request(path, { method = "GET", body, timeout } = {}) {
       const serverUrl = normalizeServerUrl(await deps.getServerUrl());
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const timer = setTimeout(() => controller.abort(), timeout ?? timeoutMs);
       let res;
       try {
         res = await deps.fetch(serverUrl + path, {
@@ -134,6 +169,20 @@
       },
       getJob: (jobId) => request(`/jobs/${encodeURIComponent(jobId)}`),
       reglossary: (videoId) => request(`/subs/${encodeURIComponent(videoId)}/reglossary`, { method: "POST" }),
+      getReview: (videoId) => request(`/subs/${encodeURIComponent(videoId)}/review`),
+      retranslate: (videoId, ids) =>
+        request(`/subs/${encodeURIComponent(videoId)}/review/retranslate`, { method: "POST", body: { ids } }),
+      suggest: (videoId, phrases) =>
+        request(`/subs/${encodeURIComponent(videoId)}/review/suggest`, { method: "POST", body: { phrases } }),
+      saveGlossary: (videoId, terms, exclude) =>
+        request(`/subs/${encodeURIComponent(videoId)}/review/glossary`, {
+          method: "POST",
+          body: { terms, exclude },
+          timeout: SAVE_GLOSSARY_TIMEOUT_MS,
+        }),
+      setIgnored: (videoId, key, ignored) =>
+        request(`/subs/${encodeURIComponent(videoId)}/review/ignore`, { method: "POST", body: { key, ignored } }),
+      allowWord: (word) => request("/review/allowlist", { method: "POST", body: { word } }),
     };
   }
 
@@ -191,6 +240,34 @@
         checkVideoId(videoId);
         return local.reglossary(videoId);
       },
+      getReview(videoId) {
+        checkVideoId(videoId);
+        return local.getReview(videoId);
+      },
+      retranslate(videoId, ids) {
+        checkVideoId(videoId);
+        checkIds(ids);
+        return local.retranslate(videoId, ids);
+      },
+      suggest(videoId, phrases) {
+        checkVideoId(videoId);
+        checkPhrases(phrases);
+        return local.suggest(videoId, phrases);
+      },
+      saveGlossary(videoId, terms, exclude) {
+        checkVideoId(videoId);
+        checkGlossaryEdit(terms, exclude);
+        return local.saveGlossary(videoId, terms || [], exclude || []);
+      },
+      setIgnored(videoId, key, ignored) {
+        checkVideoId(videoId);
+        if (!isText(key) || typeof ignored !== "boolean") throw new ApiError("invalid", "Khoá vấn đề hoặc trạng thái bỏ qua không hợp lệ.");
+        return local.setIgnored(videoId, key, ignored);
+      },
+      allowWord(word) {
+        if (!isText(word) || word.length > 100) throw new ApiError("invalid", "Từ không hợp lệ.");
+        return local.allowWord(word.trim());
+      },
     };
   }
 
@@ -215,6 +292,24 @@
         case "reglossary":
           result = await client.reglossary(msg.videoId);
           break;
+        case "getReview":
+          result = await client.getReview(msg.videoId);
+          break;
+        case "retranslate":
+          result = await client.retranslate(msg.videoId, msg.ids);
+          break;
+        case "suggest":
+          result = await client.suggest(msg.videoId, msg.phrases);
+          break;
+        case "saveGlossary":
+          result = await client.saveGlossary(msg.videoId, msg.terms, msg.exclude);
+          break;
+        case "setIgnored":
+          result = await client.setIgnored(msg.videoId, msg.key, msg.ignored);
+          break;
+        case "allowWord":
+          result = await client.allowWord(msg.word);
+          break;
         default:
           throw new ApiError("invalid", `Message không hỗ trợ: ${msg.type}`);
       }
@@ -227,6 +322,7 @@
 
   const api = {
     DEFAULT_SERVER_URL,
+    SAVE_GLOSSARY_TIMEOUT_MS,
     ApiError,
     normalizeServerUrl,
     createLocalServer,

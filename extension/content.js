@@ -2,6 +2,8 @@
  * Content script trên youtube.com (design D15): nút Vietsub, poll job, overlay phụ đề,
  * khung thuật ngữ, ẩn phụ đề gốc. Không gọi server trực tiếp — mọi request đi qua
  * background (api.js) bằng message theo ý nghĩa.
+ * Bảng "Kiểm tra bản dịch" (panel.js, D35) có khi video có phụ đề từ server local; sau thao tác
+ * làm đổi bản dịch/glossary, phụ đề được tải lại tại chỗ (không tải lại trang).
  */
 (() => {
   "use strict";
@@ -88,6 +90,29 @@
       }
     });
   }
+
+  // ---------------------------------------------------------------- bảng Kiểm tra (D35)
+
+  const panel = self.VietsubPanel.create({ send, getVideo, onChanged: () => refreshSubs() });
+
+  /** Tải lại phụ đề tại chỗ sau khi bản dịch/glossary đổi: giữ trạng thái bật/tắt, không nháy. */
+  async function refreshSubs() {
+    if (state.status !== "on" && state.status !== "off") return loadSubs();
+    const session = state.session;
+    const res = await send({ type: "getSubs", videoId: state.videoId });
+    if (session !== state.session || !res.ok || res.result.status !== "found") return;
+    const data = res.result.data || {};
+    state.cues = Array.isArray(data.cues) ? data.cues : [];
+    state.glossaryMap = C.buildGlossaryMap(data.glossary);
+    state.lastIdx = -2;
+    state.dirty = true;
+  }
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg && msg.type === "openReviewPanel") {
+      sendResponse({ ok: panel.open() });
+    }
+  });
 
   // ---------------------------------------------------------------- button
 
@@ -335,11 +360,15 @@
     const res = await send({ type: "getSubs", videoId });
     if (session !== state.session) return;
     if (!res.ok) return handleError(res.error, loadSubs);
-    if (res.result.status !== "found") return setStatus("no_subs");
+    if (res.result.status !== "found") {
+      panel.setVideo(null);
+      return setStatus("no_subs");
+    }
     const data = res.result.data || {};
     state.cues = Array.isArray(data.cues) ? data.cues : [];
     state.glossaryMap = C.buildGlossaryMap(data.glossary);
     setStatus("on"); // video đã dịch → hiện ngay, không phải bấm
+    panel.setVideo(res.result.source === "local" ? videoId : null); // nguồn cloud không có báo cáo
   }
 
   async function startJob() {
@@ -373,6 +402,7 @@
 
   function teardown() {
     state.session += 1;
+    panel.setVideo(null, true); // đang chuyển video: bảng mở lại nếu video mới đã dịch
     stopPolling();
     hideNotice();
     state.cues = [];

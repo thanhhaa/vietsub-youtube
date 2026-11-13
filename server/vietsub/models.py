@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -12,6 +12,7 @@ PIPELINE_VERSION = 2
 TranscriptSource = Literal["manual_subs", "auto_captions", "transcribed"]
 GlossarySource = Literal["llm", "override"]
 JobState = Literal["queued", "running", "done", "error"]
+JobKind = Literal["translate", "retranslate", "suggest"]
 
 
 class Segment(BaseModel):
@@ -61,13 +62,34 @@ class Cue(BaseModel):
     terms: list[str] = Field(default_factory=list)
 
 
-class TranslationWarning(BaseModel):
-    """Cảnh báo không chặn kết quả, ghi vào `meta.warnings`."""
+WarningType = Literal["missing_term", "length_ratio", "english_word", "foreign_script", "speaker_label"]
+WordAction = Literal["translate", "glossary"]
+GlossReason = Literal["starts_english", "english_word", "self_term"]
 
-    type: Literal["missing_term", "length_ratio"]
+
+class TranslationWarning(BaseModel):
+    """Cảnh báo theo câu, không chặn kết quả, ghi vào `meta.warnings` (D27).
+
+    - `missing_term`: `terms`; `length_ratio`: `ratio`;
+    - `english_word`: `words` (cụm tiếng Anh) + `actions` (gợi ý mặc định theo từng cụm);
+    - `foreign_script`: `words` (đoạn chữ lạ); `speaker_label`: `label` (nhãn bị mất).
+    """
+
+    type: WarningType
     id: int
     terms: list[str] | None = None
     ratio: float | None = None
+    words: list[str] | None = None
+    actions: list[WordAction] | None = None
+    label: str | None = None
+
+
+class GlossaryWarning(BaseModel):
+    """Vấn đề nghĩa của một mục glossary (D24, D27)."""
+
+    term: str
+    reasons: list[GlossReason]
+    words: list[str] = Field(default_factory=list)
 
 
 class Usage(BaseModel):
@@ -99,6 +121,8 @@ class Meta(BaseModel):
     audio_minutes: float = 0.0
     cost_usd: float = 0.0
     warnings: list[TranslationWarning] = Field(default_factory=list)
+    glossary_warnings: list[GlossaryWarning] = Field(default_factory=list)
+    review_open: int = 0  # số mục (câu/thuật ngữ) còn vấn đề chưa bỏ qua (D27)
     pipeline_version: int = PIPELINE_VERSION
     step_keys: dict[str, str] = Field(default_factory=dict)
     # Token theo bước của kết quả hiện có trong cache; tổng tokens_* = tổng các bước.
@@ -119,8 +143,67 @@ class JobStatus(BaseModel):
 
     job_id: str
     video_id: str
+    kind: JobKind = "translate"
     status: JobState
     stage: str | None = None
     progress: float = 0.0
     message: str | None = None
     cost_usd: float = 0.0
+    result: dict[str, Any] | None = None  # kết quả job `suggest` (D32)
+
+
+# ---------------------------------------------------------------------------
+# Báo cáo kiểm tra bản dịch (D20, D31) — tính khi yêu cầu, không lưu cache
+# ---------------------------------------------------------------------------
+
+IssueType = Literal[
+    "missing_term", "length_ratio", "english_word", "foreign_script", "speaker_label", "gloss"
+]
+
+
+class ReviewIssue(BaseModel):
+    """Một vấn đề có khoá riêng để bỏ qua (D27): một cụm, một thuật ngữ hay một lý do."""
+
+    key: str
+    type: IssueType
+    words: list[str] | None = None
+    terms: list[str] | None = None
+    label: str | None = None
+    ratio: float | None = None
+    actions: list[WordAction] | None = None
+    reason: GlossReason | None = None
+    ignored: bool = False
+
+
+class ReviewSentence(BaseModel):
+    id: int
+    start: float
+    end: float
+    en: str
+    vi: str
+    issues: list[ReviewIssue]
+
+
+class ReviewGlossaryItem(BaseModel):
+    term: str
+    vi: str
+    source: GlossarySource
+    issues: list[ReviewIssue]
+
+
+class ReviewEstimate(BaseModel):
+    """Chi phí ước tính (USD) của thao tác trả phí (D31)."""
+
+    retranslate_per_sentence_usd: float
+    suggest_base_usd: float
+    suggest_per_phrase_usd: float
+
+
+class ReviewReport(BaseModel):
+    video_id: str
+    counts: dict[str, int]  # số MỤC (câu/thuật ngữ) có vấn đề loại đó chưa bỏ qua (D27)
+    open: int  # số mục còn vấn đề chưa bỏ qua
+    ignored: int  # số mục có vấn đề đã bỏ qua
+    sentences: list[ReviewSentence]
+    glossary: list[ReviewGlossaryItem]
+    estimate: ReviewEstimate | None = None

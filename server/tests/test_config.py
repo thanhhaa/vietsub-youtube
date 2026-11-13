@@ -62,14 +62,16 @@ def test_env_example_values_are_defaults(
     settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     defaults = settings_factory(cache_dir=Path("~/.vietsub/cache"),
-                                overrides_path=Path("~/.vietsub/glossary_overrides.yaml"))
+                                overrides_path=Path("~/.vietsub/glossary_overrides.yaml"),
+                                allowlist_path=Path("~/.vietsub/english_allowlist.yaml"))
     for name, value in _example_vars().items():
         if name == "OPENAI_API_KEY":
             assert value == ""
             continue
         monkeypatch.setenv(name, value)
     from_example = settings_factory(cache_dir=defaults.cache_dir,
-                                    overrides_path=defaults.overrides_path)
+                                    overrides_path=defaults.overrides_path,
+                                    allowlist_path=defaults.allowlist_path)
     # cache_dir/overrides_path: so sánh trực tiếp với giá trị đã expand từ file mẫu
     assert from_example.model_dump(exclude={"openai_api_key"}) == defaults.model_dump(
         exclude={"openai_api_key"}
@@ -80,6 +82,22 @@ def test_env_example_values_are_defaults(
     assert Settings.model_fields["overrides_path"].default == Path(
         _example_vars()["VIETSUB_OVERRIDES_PATH"]
     )
+    assert Settings.model_fields["allowlist_path"].default == Path(
+        _example_vars()["VIETSUB_ALLOWLIST_PATH"]
+    )
+
+
+def test_review_settings_from_environment(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    defaults = Settings.model_fields
+    assert defaults["split_transcribed_segments"].default is True
+    assert defaults["allowlist_path"].default == Path("~/.vietsub/english_allowlist.yaml")
+    monkeypatch.setenv("VIETSUB_SPLIT_TRANSCRIBED_SEGMENTS", "false")
+    monkeypatch.setenv("VIETSUB_ALLOWLIST_PATH", "~/allow.yaml")
+    s = Settings(_env_file=None)
+    assert s.split_transcribed_segments is False
+    assert s.allowlist_path == Path("~/allow.yaml").expanduser()
 
 
 def test_real_key_in_env_and_dotenv_is_isolated(

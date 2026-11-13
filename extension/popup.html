@@ -19,6 +19,10 @@
     #server-status.ok { color: var(--ok); }
     #server-status.bad { color: var(--bad); }
     code { font-size: 12px; }
+    #review-status { margin: 0; white-space: pre-line; color: var(--muted); }
+    #review-status.bad { color: var(--bad); }
+    #review-count { font-weight: 600; }
+    #review-open { margin-left: auto; }
   </style>
 </head>
 <body>
@@ -32,6 +36,15 @@
     <label>Cỡ chữ <select id="fontScale"></select></label>
     <label><input type="checkbox" id="showTerms"> Khung thuật ngữ</label>
     <label><input type="checkbox" id="hideNative"> Ẩn phụ đề gốc của YouTube</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Kiểm tra bản dịch</legend>
+    <div class="row" id="review-row" hidden>
+      <span id="review-count"></span>
+      <button id="review-open" type="button">Kiểm tra</button>
+    </div>
+    <p id="review-status">Đang kiểm tra…</p>
   </fieldset>
 
   <fieldset>

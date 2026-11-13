@@ -43,6 +43,44 @@ def ends_sentence(text: str, next_text: str | None) -> bool:
     return True
 
 
+# Điểm tách bên trong mảnh (D25): dấu kết thúc câu + ký tự đóng, khoảng trắng, rồi chữ hoa,
+# chữ số hoặc ngoặc mở. Nhóm 1 kết thúc ngay sau ký tự đóng cuối cùng.
+_INNER_END_RE = re.compile(r"([.?!…][\"'”’)\]»]*)\s+(?=[A-Z0-9\"'“‘(\[«])")
+
+
+def split_segments(segments: Sequence[Segment]) -> list[Segment]:
+    """Tách mảnh tại dấu kết thúc câu nằm giữa mảnh (D25, nhánh transcription).
+
+    Điểm tách chỉ hợp lệ khi `ends_sentence(phần trước, phần sau)` (loại viết tắt, số thập phân).
+    Thời gian của mảnh chia cho các phần theo tỉ lệ số ký tự (không tính khoảng trắng ở mép);
+    phần cuối kết thúc đúng tại `end` của mảnh gốc.
+    """
+    result: list[Segment] = []
+    for seg in segments:
+        text = _normalize(seg.text)
+        pieces: list[str] = []
+        rest_start = 0
+        for m in _INNER_END_RE.finditer(text):
+            head = text[rest_start:m.end(1)]
+            tail = text[m.end():]
+            if ends_sentence(head, tail):
+                pieces.append(head.strip())
+                rest_start = m.end()
+        pieces.append(text[rest_start:].strip())
+        pieces = [p for p in pieces if p]
+        if len(pieces) <= 1:
+            result.append(seg)
+            continue
+        total = sum(len(p) for p in pieces)
+        duration = seg.end - seg.start
+        t = seg.start
+        for i, piece in enumerate(pieces):
+            end = seg.end if i == len(pieces) - 1 else t + duration * len(piece) / total
+            result.append(Segment(start=round(t, 3), end=round(end, 3), text=piece))
+            t = end
+    return result
+
+
 def _too_long(buf: Sequence[Segment], max_words: int, max_seconds: float) -> bool:
     words = sum(_word_count(s.text) for s in buf)
     return words > max_words or (buf[-1].end - buf[0].start) > max_seconds

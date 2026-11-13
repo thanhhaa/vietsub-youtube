@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from vietsub.models import Segment
 from vietsub.segment import build_sentences, ends_sentence
 
@@ -82,3 +84,40 @@ def test_whitespace_and_empty_segments() -> None:
     out = build_sentences([seg(0, 1, "  hello\n world "), seg(1, 1.5, "   "), seg(1.5, 2, "again.")])
     assert [s.text for s in out] == ["hello world again."]
     assert build_sentences([]) == []
+
+
+# --- add-translation-review 3.1: tách mảnh transcription (D25) ---------------------------
+
+from vietsub.segment import split_segments  # noqa: E402
+
+
+def test_split_segment_with_inner_sentence_boundary() -> None:
+    segs = [Segment(start=10.0, end=14.0, text="a conventional warehouse. So on wet days, we"),
+            Segment(start=14.0, end=16.0, text="store the bikes there.")]
+    parts = split_segments(segs)
+    assert [p.text for p in parts] == ["a conventional warehouse.", "So on wet days, we",
+                                       "store the bikes there."]
+    assert 10.0 < parts[0].end < 14.0
+    assert parts[0].end == pytest.approx(10.0 + 4.0 * 25 / 43, abs=1e-3)
+    assert parts[1].start == parts[0].end and parts[1].end == 14.0
+    sentences = build_sentences(parts)
+    assert [s.text for s in sentences] == ["a conventional warehouse.",
+                                           "So on wet days, we store the bikes there."]
+    assert sentences[0].start == 10.0 and 10.0 < sentences[0].end < 14.0
+    assert sentences[1].start == parts[0].end and sentences[1].end == 16.0
+
+
+def test_split_keeps_abbreviations_and_decimals() -> None:
+    seg = Segment(start=0.0, end=3.0, text="e.g. a value of 3.5 is fine")
+    assert split_segments([seg]) == [seg]
+    seg2 = Segment(start=0.0, end=3.0, text="As Dr. Smith said, use approx. 3. 5 units")
+    assert split_segments([seg2]) == [seg2]
+
+
+def test_split_multiple_points_preserves_duration() -> None:
+    seg = Segment(start=5.0, end=17.0, text='Right. Is it? "Yes!" (Okay.) 3 more to go')
+    parts = split_segments([seg])
+    assert [p.text for p in parts] == ["Right.", "Is it?", '"Yes!"', "(Okay.)", "3 more to go"]
+    assert parts[0].start == 5.0 and parts[-1].end == 17.0
+    assert all(a.end == b.start for a, b in zip(parts, parts[1:]))
+    assert sum(p.end - p.start for p in parts) == pytest.approx(12.0)

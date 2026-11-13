@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from vietsub.glossary import locate_terms
 from vietsub.llm import LLMClient, LLMError, Message
 from vietsub.models import GlossaryTerm, Sentence, Usage
-from vietsub.validate import check_chunk, missing_terms
+from vietsub.validate import check_chunk, foreign_script, missing_terms
 
 log = logging.getLogger(__name__)
 
@@ -89,13 +89,31 @@ def build_fixed_messages(summary: str, glossary: Sequence[GlossaryTerm]) -> list
     ]
 
 
+Notes = Mapping[int, Sequence[str]]
+
+
+def term_note(terms: Sequence[str]) -> str:
+    """Lời nhắc khi bản trước thiếu thuật ngữ override (D6)."""
+    return "bản dịch trước bị thiếu, lần này MUST giữ nguyên văn tiếng Anh " + ", ".join(
+        f'"{t}"' for t in terms)
+
+
+def script_note(runs: Sequence[str]) -> str:
+    """Lời nhắc khi bản trước lẫn chữ ngôn ngữ khác (D26)."""
+    return ("bản trước có chữ không phải tiếng Việt " + ", ".join(f"«{r}»" for r in runs)
+            + ", chỉ dùng chữ tiếng Việt và thuật ngữ tiếng Anh")
+
+
 def build_chunk_message(
     chunk: Sequence[Sentence],
     before: Sequence[Sentence],
     after: Sequence[Sentence],
     glossary: Sequence[GlossaryTerm],
-    reminders: Mapping[int, Sequence[str]] | None = None,
+    notes: Notes | None = None,
 ) -> Message:
+    """Message của một cụm. `notes`: các dòng nhắc tự do theo id câu (D26), hiện trong khối
+    "Lưu ý khi dịch lại" — dùng chung cho dịch lại thuật ngữ, chữ lạ và dịch lại theo yêu cầu."""
+
     def ctx(items: Sequence[Sentence]) -> str:
         return "\n".join(f"- {s.text}" for s in items) if items else "(không có)"
 
@@ -108,13 +126,9 @@ def build_chunk_message(
         "## Ngữ cảnh sau (chỉ đọc, không dịch)",
         ctx(after),
     ]
-    if reminders:
-        notes = "\n".join(
-            f"- id {i}: bản dịch trước bị thiếu, lần này MUST giữ nguyên văn tiếng Anh "
-            + ", ".join(f'"{t}"' for t in terms)
-            for i, terms in reminders.items()
-        )
-        parts += ["## Nhắc lại thuật ngữ bắt buộc", notes]
+    lines = [f"- id {i}: {line}" for i, items in (notes or {}).items() for line in items]
+    if lines:
+        parts += ["## Lưu ý khi dịch lại", "\n".join(lines)]
     return {"role": "user", "content": "\n\n".join(parts)}
 
 
@@ -158,22 +172,20 @@ class Translator:
         self._override_terms = [g for g in self.glossary if getattr(g, "source", None) == "override"]
         self._done = 0
 
-    def messages_for(
-        self, chunk: Sequence[Sentence], reminders: Mapping[int, Sequence[str]] | None = None
-    ) -> list[Message]:
+    def messages_for(self, chunk: Sequence[Sentence], notes: Notes | None = None) -> list[Message]:
         first = self._index[chunk[0].id]
         last = self._index[chunk[-1].id]
         before = self.sentences[max(0, first - self.config.context_before) : first]
         after = self.sentences[last + 1 : last + 1 + self.config.context_after]
-        return [*self._fixed, build_chunk_message(chunk, before, after, self.glossary, reminders)]
+        return [*self._fixed, build_chunk_message(chunk, before, after, self.glossary, notes)]
 
     def _call(
-        self, chunk: Sequence[Sentence], reminders: Mapping[int, Sequence[str]] | None = None
+        self, chunk: Sequence[Sentence], notes: Notes | None = None
     ) -> tuple[dict[int, str] | None, str]:
         try:
             out, usage = self.client.parse(
                 model=self.config.model,
-                messages=self.messages_for(chunk, reminders),
+                messages=self.messages_for(chunk, notes),
                 schema=TranslationOut,
                 reasoning_effort=self.config.reasoning_effort,
                 cache_key=self.config.cache_key,
@@ -188,10 +200,12 @@ class Translator:
             return None, "; ".join(problems)
         return {i: vi.strip() for i, vi in pairs}, ""
 
-    def _translate_chunk(self, chunk: list[Sentence]) -> None:
+    def _translate_chunk(self, chunk: list[Sentence], notes: Notes | None = None) -> None:
+        """Dịch một cụm (thử lại, chia đôi khi lỗi — D6). `notes`: lời nhắc theo id (D33)."""
         reason = ""
+        chunk_notes = {s.id: notes[s.id] for s in chunk if notes and s.id in notes} or None
         for attempt in range(1 + self.config.max_retries):
-            result, reason = self._call(chunk)
+            result, reason = self._call(chunk, chunk_notes)
             if result is None:
                 log.warning(
                     "Cụm câu %d–%d bị từ chối (lần %d): %s",
@@ -199,6 +213,7 @@ class Translator:
                 )
             if result is not None:
                 result = self._retry_missing_terms(chunk, result)
+                result = self._retry_foreign_script(chunk, result)
                 self.on_chunk(result)
                 self._done += len(chunk)
                 if self.on_progress:
@@ -206,8 +221,8 @@ class Translator:
                 return
         if len(chunk) >= 2 * self.config.min_split_size:
             mid = len(chunk) // 2
-            self._translate_chunk(chunk[:mid])
-            self._translate_chunk(chunk[mid:])
+            self._translate_chunk(chunk[:mid], notes)
+            self._translate_chunk(chunk[mid:], notes)
             return
         raise TranslationError(chunk, reason)
 
@@ -228,7 +243,7 @@ class Translator:
             if not missing:
                 break
             retry = [by_id[i] for i in sorted(missing, key=lambda i: self._index[i])]
-            again, reason = self._call(retry, reminders=missing)
+            again, reason = self._call(retry, {i: [term_note(t)] for i, t in missing.items()})
             if again is None:
                 log.warning("Dịch lại thuật ngữ cho câu %s bị từ chối: %s", sorted(missing), reason)
                 continue
@@ -236,6 +251,37 @@ class Translator:
                 if len(self._missing_override(by_id[i], vi)) <= len(missing[i]):
                     best[i] = vi
         return best
+
+    def _retry_foreign_script(self, chunk: list[Sentence], result: dict[int, str]) -> dict[int, str]:
+        """Gửi lại đúng một lần các câu của cụm lẫn chữ ngôn ngữ khác (D26).
+
+        Giữ bản ít ký tự lạ hơn (hoà → bản đầu). Lần gửi lại lỗi thì bỏ qua — không làm job thất bại.
+        Token tính vào cùng bước với cụm (`on_usage`).
+        """
+        by_id = {s.id: s for s in chunk}
+        runs = {i: foreign_script(by_id[i].text, vi) for i, vi in result.items()}
+        runs = {i: r for i, r in runs.items() if r}
+        if not runs:
+            return result
+        retry = [by_id[i] for i in sorted(runs, key=lambda i: self._index[i])]
+        again, reason = self._call(retry, {i: [script_note(r)] for i, r in runs.items()})
+        if again is None:
+            log.warning("Dịch lại câu %s lẫn chữ ngôn ngữ khác bị từ chối: %s", sorted(runs), reason)
+            return result
+        best = dict(result)
+        for i, vi in again.items():
+            before = sum(len(r) for r in runs[i])
+            after = sum(len(r) for r in foreign_script(by_id[i].text, vi))
+            if after < before:
+                best[i] = vi
+        return best
+
+    def translate_selected(self, selected: Sequence[Sentence], notes: Notes | None = None) -> None:
+        """Dịch lại riêng các câu được chọn (D33): ngữ cảnh trước/sau lấy từ toàn bộ `sentences`,
+        chia theo `chunk_size`, kèm lời nhắc theo id. Cụm nhỏ nhất lỗi → `TranslationError`."""
+        order = sorted(selected, key=lambda s: self._index[s.id])
+        for chunk in make_chunks(order, self.config.chunk_size):
+            self._translate_chunk(chunk, notes)
 
     def run(self, existing: Mapping[int, str]) -> None:
         """Dịch mọi câu chưa có trong `existing`; cụm đã dịch đủ được bỏ qua."""

@@ -303,7 +303,7 @@ def make_g(fake: FakeLLM, sents: list[Sentence], glossary: list, term_retries: i
 
 def test_override_term_missing_is_retranslated() -> None:
     def respond(call: LLMCall) -> dict:
-        retry = "## Nhắc lại thuật ngữ bắt buộc" in call.messages[-1]["content"]
+        retry = "## Lưu ý khi dịch lại" in call.messages[-1]["content"]
         return {"items": [{"id": p["id"], "vi": f"Câu {p['id']} giảm loss bằng "
                            + ("gradient descent." if retry or p["id"] % 2 else "phương pháp hạ dốc.")}
                           for p in payload(call)]}
@@ -368,3 +368,70 @@ def test_invalid_retry_response_keeps_original() -> None:
     tr, saved = make_g(fake, sentences(2), [GD_OVERRIDE])
     tr.run({})
     assert saved == {1: "Câu 1 giảm loss bằng phương pháp hạ dốc.", 2: "Câu 2 giảm loss bằng phương pháp hạ dốc."}
+
+
+# --- add-translation-review 4.1, 4.2: lời nhắc chung, tự dịch lại chữ lạ (D26) -------------
+
+from vietsub.translate import build_chunk_message  # noqa: E402
+
+
+def test_notes_block_replaces_term_reminder_block() -> None:
+    s = sentences(2)
+    msg = build_chunk_message(s, [], [], GLOSSARY, {2: ["lưu ý A", "lưu ý B"]})["content"]
+    assert "## Lưu ý khi dịch lại\n\n- id 2: lưu ý A\n- id 2: lưu ý B" in msg
+    assert "Nhắc lại thuật ngữ bắt buộc" not in msg
+    assert "Lưu ý khi dịch lại" not in build_chunk_message(s, [], [], GLOSSARY)["content"]
+
+
+def _script_case(retry_vi: str | None) -> tuple[FakeLLM, dict[int, str], list[Usage]]:
+    sents = [Sentence(id=1, start=0, end=2, text="Does that make sense?"),
+             Sentence(id=2, start=2, end=4, text="Yes, it does make sense.")]
+
+    def respond(call: LLMCall) -> dict:
+        ids = [p["id"] for p in payload(call)]
+        if "Lưu ý khi dịch lại" in call.messages[-1]["content"]:
+            if retry_vi is None:
+                raise LLMError("hỏng", Usage(tokens_in=7))
+            return {"items": [{"id": 1, "vi": retry_vi}]}
+        return {"items": [{"id": i, "vi": "Như vậy có منط?" if i == 1 else "Đúng, hợp lý."}
+                          for i in ids]}
+
+    fake = FakeLLM(respond)
+    tr, saved, usages = make(fake, sents)
+    tr.run({})
+    return fake, saved, usages
+
+
+def test_foreign_script_retried_once_and_fixed() -> None:
+    fake, saved, usages = _script_case("Như vậy có hợp lý không?")
+    assert len(fake.calls) == 2
+    retry = fake.calls[1]
+    assert [p["id"] for p in payload(retry)] == [1]
+    assert "«منط»" in retry.messages[-1]["content"]
+    assert retry.messages[:2] == fake.calls[0].messages[:2]
+    assert saved[1] == "Như vậy có hợp lý không?" and saved[2] == "Đúng, hợp lý."
+    assert len(usages) == 2  # token lần dịch lại cộng vào cùng bước
+    sents = [Sentence(id=1, start=0, end=2, text="Does that make sense?")]
+    assert not [w for w in compute_warnings(sents, saved, [], 0.6) if w.type == "foreign_script"]
+
+
+def test_foreign_script_still_present_keeps_fewer_and_warns() -> None:
+    fake, saved, _ = _script_case("Như vậy có смысл không?")  # nhiều chữ lạ hơn bản đầu
+    assert len(fake.calls) == 2  # không có lần thứ hai
+    assert saved[1] == "Như vậy có منط?"
+    sents = [Sentence(id=1, start=0, end=2, text="Does that make sense?")]
+    w = [x for x in compute_warnings(sents, saved, [], 0.6) if x.type == "foreign_script"]
+    assert [(x.id, x.words) for x in w] == [(1, ["منط"])]
+
+
+def test_foreign_script_retry_failure_is_ignored() -> None:
+    fake, saved, usages = _script_case(None)
+    assert len(fake.calls) == 2 and saved[1] == "Như vậy có منط?"
+    assert usages[-1].tokens_in == 7
+
+
+def test_no_foreign_script_no_retry() -> None:
+    fake = FakeLLM(good)
+    tr, saved, _ = make(fake, sentences(5))
+    tr.run({})
+    assert len(fake.calls) == 1
