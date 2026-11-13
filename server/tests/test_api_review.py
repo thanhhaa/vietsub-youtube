@@ -178,6 +178,34 @@ def test_glossary_endpoint_writes_and_reglossaries(api: Any) -> None:
     assert "parameters" in cue["terms"]
 
 
+def test_exclude_term_clears_its_missing_term_issues(api: Any) -> None:
+    """D37: loại trừ thuật ngữ từ mục "thiếu thuật ngữ" → hết báo thiếu thuật ngữ đó ở mọi câu."""
+    client, s, _ = api()
+    sent_path = s.cache_dir / VID / "sentences.json"
+    sents = json.loads(sent_path.read_text())
+    # chỉ sửa câu EN (bản dịch giả không chứa "go"/"softmax") — cues vẫn khớp bản dịch để reglossary chạy được
+    for idx, en in enumerate(["Line 0: let's go to the next part.", "Line 1: what goes on? We go on.",
+                              "Line 2: the softmax output is ready."]):
+        sents[idx]["text"] = en
+    sent_path.write_text(json.dumps(sents))
+    s.overrides_path.write_text("Go: cờ vây, trò chơi AlphaGo chơi\nsoftmax: hàm chuẩn hoá thành xác suất\n", encoding="utf-8")
+
+    def missing(body: dict) -> dict[int, list]:
+        return {r["id"]: [i["terms"][0] for i in r["issues"] if i["type"] == "missing_term"]
+                for r in body["sentences"]}
+
+    before = missing(client.get(f"/subs/{VID}/review").json())
+    assert before[sents[0]["id"]] == ["Go"] and before[sents[1]["id"]] == ["Go"]
+    assert before[sents[2]["id"]] == ["softmax"]
+    r = client.post(f"/subs/{VID}/review/glossary", json={"terms": [], "exclude": ["Go"]})
+    assert r.status_code == 200, r.text
+    after = missing(r.json())
+    assert all("Go" not in terms for terms in after.values())
+    assert after[sents[2]["id"]] == ["softmax"]  # thuật ngữ khác giữ nguyên
+    assert s.overrides_path.read_text(encoding="utf-8") == "Go: ~\nsoftmax: hàm chuẩn hoá thành xác suất\n"
+    assert "Go" not in {g["en"] for g in client.get(f"/subs/{VID}").json()["glossary"]}
+
+
 @pytest.mark.parametrize("body", [
     {"terms": [{"en": "a", "vi": " "}]}, {"terms": [], "exclude": []}, {"exclude": [""]},
     {"terms": [{"en": "a", "vi": "b"}], "exclude": ["A"]},

@@ -395,7 +395,7 @@ Tất cả nằm trên server local. Ràng buộc chung với D14: chỉ loopbac
 - **Mục câu:**
   - checkbox; nút mốc thời gian (`video.currentTime = start`); badge loại;
   - câu EN; câu VI có `<mark>`;
-  - các nút "Dịch lại", "Thêm vào glossary" (cụm `english_word`), "Luôn cho phép", "Bỏ qua".
+  - các nút "Dịch lại", "Thêm vào glossary" (cụm `english_word`), "Luôn cho phép", "Loại trừ thuật ngữ" (vấn đề `missing_term`, D37), "Bỏ qua".
 - **Mục glossary:** thuật ngữ, nghĩa hiện tại trong `<textarea>`, lý do, các nút "Gợi ý nghĩa (tốn phí)", "Lưu nghĩa", "Bỏ qua".
 - **Thanh hành động** ở đáy khi có lựa chọn: "Dịch lại k câu".
 
@@ -433,6 +433,29 @@ Tất cả nằm trên server local. Ràng buộc chung với D14: chỉ loopbac
 - Tăng `PIPELINE_VERSION` sẽ đổi khoá của mọi bước, kể cả `source`, nên mọi video phải chạy lại từ đầu.
 - Các thay đổi đầu ra đã được khoanh vùng bằng cấu hình bước (D25), hoặc chỉ áp cho bản dịch mới (D26).
 - Bộ phát hiện tính lại từ cache khi cần (D20).
+
+### D37. Loại trừ thuật ngữ ngay từ mục "thiếu thuật ngữ"
+
+Bổ sung khi nghiệm thu 9.1–9.2 (2026-11-14). Karpathy sau `--force glossary`: glossary mô hình tạo có `Go` (cờ vây),
+`system`, `accuracy` → 40 câu báo `missing_term` nhầm ("go" là động từ, "file system" dịch đúng là "hệ thống tệp").
+Nút "Loại trừ" của D35 chỉ có ở mục glossary, mà mục glossary chỉ hiện khi nghĩa có vấn đề (D24) — các thuật ngữ này
+nghĩa không sai nên không hiện. Panel chỉ còn "Bỏ qua" từng câu (40 lần, và câu mới có thuật ngữ đó lại bị báo).
+
+- Mỗi vấn đề `missing_term` (một thuật ngữ, D27) có thêm nút **"Loại trừ thuật ngữ"**.
+- Bấm → thanh xác nhận (D35): "Loại “Go” khỏi glossary — N câu đang báo thiếu thuật ngữ này". N = số câu có vấn đề
+  `missing_term` chưa bỏ qua với thuật ngữ đó (so không phân biệt hoa thường), tính bằng hàm thuần
+  `termIssueCount(report, term)` trong `review.js`.
+- Accept → `saveGlossary(videoId, [], [term])` — cùng đường ghi `từ: ~` của "Loại trừ"/"Luôn dịch" (D30, D31), $0,
+  rồi `onChanged()` như mọi lần ghi glossary. Server không đổi: thuật ngữ bị loại khỏi glossary hiện hành nên mọi
+  vấn đề `missing_term` của nó biến mất khi tính lại báo cáo (D20); bản dịch không cần dịch lại.
+- Thuật ngữ đến từ file ghi đè (mục người dùng tự thêm) cũng loại được — `overrides_writer` thay value bằng `~` (D30).
+  Báo cáo chỉ có nguồn (`model`/`override`) của mục glossary có vấn đề nghĩa, nên thanh xác nhận không nêu nguồn mà
+  luôn ghi: "nếu file ghi đè đã có nghĩa của thuật ngữ này, nghĩa đó bị thay bằng `~`" — không đổi API (D31).
+- *Thay thế đã cân nhắc:* liệt kê mọi thuật ngữ glossary trong tab Glossary (không chỉ mục có vấn đề).
+  - Bị loại: tab thành danh sách 70–90 mục không có vấn đề, lệch khỏi vai trò "danh sách việc cần xem" (D20);
+    người dùng vẫn phải tự đoán thuật ngữ nào gây báo nhầm.
+- *Thay thế đã cân nhắc:* tự loại thuật ngữ khi tỉ lệ câu báo thiếu cao.
+  - Bị loại: trái nguyên tắc mọi thay đổi glossary chỉ chạy khi bấm Accept.
 
 ## Risks / Trade-offs
 

@@ -46,6 +46,11 @@ Extension MUST NOT gửi yêu cầu dịch lại, gợi ý nghĩa, ghi glossary,
 - **WHEN** người dùng bấm "Dịch lại" rồi bấm Huỷ ở bước xác nhận
 - **THEN** không có request nào tới server và danh sách giữ nguyên
 
+#### Scenario: Loại trừ thuật ngữ từ mục thiếu thuật ngữ
+- **WHEN** glossary của video có "Go" và 26 câu có vấn đề "thiếu thuật ngữ" "Go", người dùng bấm "Loại trừ thuật ngữ" ở một câu
+- **THEN** bảng hiện xác nhận loại "Go" khỏi glossary kèm số câu bị ảnh hưởng là 26, chưa có request nào tới server
+- **AND** chỉ khi bấm Accept, file ghi đè mới có `Go: ~`, và sau khi tải lại không còn câu nào có vấn đề "thiếu thuật ngữ" "Go"
+
 ### Requirement: Số vấn đề và nút Kiểm tra trong popup
 Khi tab đang mở là trang xem một video đã dịch, popup SHALL hiện số mục (câu, thuật ngữ) còn vấn đề chưa bỏ qua của video đó và nút "Kiểm tra" mở bảng Kiểm tra trên trang. Khi tab đang mở không phải trang xem video đã dịch, popup SHALL nêu rõ điều đó và không hiện nút.
 

@@ -207,9 +207,16 @@ Lệnh test:
 
   Xác minh: `node --test tests/` đạt toàn bộ; README liệt kê đúng tên nút như trên giao diện.
 
+- [x] 8.7 Nút "Loại trừ thuật ngữ" cho vấn đề `missing_term` (D37, bổ sung 2026-11-14):
+  - `review.js`: `termIssueCount(report, term)` — số câu có `missing_term` chưa bỏ qua với thuật ngữ đó, không phân biệt hoa thường.
+  - `panel.js`: nút trên mỗi vấn đề `missing_term` → thanh xác nhận nêu thuật ngữ, số câu và việc nghĩa ghi đè (nếu có) bị thay bằng `~` → Accept gửi `saveGlossary` với `exclude: [term]`.
+  - `extension/README.md`: thêm nút vào bảng thao tác.
+
+  Xác minh: `tests/review.test.js` (đếm đúng, khác hoa thường, bỏ qua mục đã bỏ qua); `test_api_review.py` (loại trừ thuật ngữ → báo cáo hết `missing_term` của nó, câu khác giữ nguyên); thủ công scenario "Loại trừ thuật ngữ từ mục thiếu thuật ngữ" trên Karpathy với `Go`.
+
 ## 9. Nghiệm thu
 
-- [ ] 9.1 Chạy thật trên Lec 02 (`vidCX_dMCu0`, tốn phí nhỏ, ghi chi phí):
+- [x] 9.1 Chạy thật trên Lec 02 (`vidCX_dMCu0`, tốn phí nhỏ, ghi chi phí):
   - Dịch lại 5 câu `english_word` qua panel; ghi số câu hết vấn đề.
   - Gợi ý nghĩa cho 2 cụm (vd. "linear layer", "hidden layer"), sửa một gợi ý rồi Accept.
   - Loại trừ một từ; bỏ qua một mục; luôn cho phép một từ.

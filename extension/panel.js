@@ -342,13 +342,14 @@ input[type=checkbox] { margin: 0; }
       });
     }
 
-    function doSaveGlossary(entries, exclude, what) {
+    function doSaveGlossary(entries, exclude, what, note) {
       const payload = R.glossaryPayload(entries, exclude);
       if (!payload.terms.length && !payload.exclude.length) return setStatus("Nghĩa đang trống.", "err");
       const lines = [
         ...payload.terms.map((t) => `${t.en} — ${t.vi}`),
         ...payload.exclude.map((w) => `${w}: ~ (luôn dịch sang tiếng Việt)`),
       ];
+      if (note) lines.push(note);
       ask(what, `${lines.join("\n")}\nGhi vào glossary_overrides.yaml (có bản .bak) rồi áp lại glossary — không tốn phí.`, null, async () => {
         const report = await write({ type: "saveGlossary", videoId: st.videoId, ...payload }, "Đang ghi glossary…");
         if (!report) return;
@@ -362,6 +363,13 @@ input[type=checkbox] { margin: 0; }
         setStatus("Đã ghi glossary.", "ok");
         await changed();
       });
+    }
+
+    /** "Loại trừ thuật ngữ" từ vấn đề `missing_term` (D37): ghi `term: ~`, hết báo thiếu ở mọi câu. */
+    function doExcludeTerm(term) {
+      const n = R.termIssueCount(st.report, term);
+      doSaveGlossary([], [term], `Loại “${term}” khỏi glossary — ${n} câu đang báo thiếu thuật ngữ này`,
+        "Nếu file ghi đè đã có nghĩa của thuật ngữ này, nghĩa đó bị thay bằng ~.");
     }
 
     function doIgnore(issue, ignored) {
@@ -469,6 +477,10 @@ input[type=checkbox] { margin: 0; }
             buttons.push(button("btn", "Luôn dịch", () => doSaveGlossary([], [phrase], `Luôn dịch “${phrase}” sang tiếng Việt`), "Ghi `từ: ~` vào file ghi đè — sau đó dịch lại câu"));
             buttons.push(button("btn", "Luôn cho phép", () => doAllow(phrase)));
           }
+        }
+        if (issue.type === "missing_term") {
+          const term = (issue.terms || [])[0];
+          if (term) buttons.push(button("btn", "Loại trừ thuật ngữ", () => doExcludeTerm(term), "Không còn là thuật ngữ của glossary — hết báo thiếu ở mọi câu"));
         }
         buttons.push(button("btn", "Bỏ qua", () => doIgnore(issue, true)));
       }

@@ -117,3 +117,23 @@ test("describeIssue bằng tiếng Việt và badge", () => {
   assert.equal(R.badgeText(250), "99+");
   assert.deepEqual(R.sentenceMarks(REPORT.sentences[1]), ["منط"]);
 });
+
+test("termIssueCount: đếm câu còn báo thiếu thuật ngữ (D37), khác hoa thường, bỏ qua mục đã bỏ qua", () => {
+  const mt = (id, term, ignored = false) => ({ key: `missing_term:${id}:${term.toLowerCase()}`, type: "missing_term", terms: [term], ignored });
+  const report = {
+    sentences: [
+      { id: 4, issues: [mt(4, "Go")] },
+      { id: 19, issues: [mt(19, "Go"), mt(19, "system")] },
+      { id: 70, issues: [mt(70, "go", true)] }, // đã bỏ qua → không tính
+      { id: 80, issues: [mt(80, "system")] },
+      { id: 90, issues: [{ key: "english_word:90:go", type: "english_word", words: ["go"], ignored: false }] },
+    ],
+    glossary: [],
+  };
+  assert.equal(R.termIssueCount(report, "Go"), 2);
+  assert.equal(R.termIssueCount(report, " GO "), 2);
+  assert.equal(R.termIssueCount(report, "system"), 2);
+  assert.equal(R.termIssueCount(report, "accuracy"), 0);
+  assert.equal(R.termIssueCount(report, ""), 0);
+  assert.equal(R.termIssueCount(null, "Go"), 0);
+});

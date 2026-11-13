@@ -499,11 +499,20 @@ Bằng chứng lấy từ dữ liệu thật trong `~/.vietsub` (người dùng 
 | Gợi ý nghĩa → sửa → Accept | 19 mục mới dưới `# --- Thêm từ bảng Kiểm tra (2026-11-14)` cho cả Lec 02 và Karpathy (vd. `vanishing gradient`, `exploding gradient`, `directed acyclic graph`, `psychedelic`); token bước `review` tăng |
 | Bỏ qua | `review_state.json`: 8 khoá (`english_word:26:data set`, `length_ratio:33`, `gloss:chameleon:english_word`…) |
 | Ghi glossary chỉ đổi đúng dòng | `diff glossary_overrides.yaml.bak glossary_overrides.yaml` kiểm 2 lần (00:33, 01:17): mỗi lần chỉ một dòng thêm (`> psychedelic: …`, `> backdark attacks: …`) |
-| Loại trừ | chưa thấy mục `từ: ~` mới trong phần "Thêm từ bảng Kiểm tra" |
-| Luôn cho phép | chưa có `~/.vietsub/english_allowlist.yaml` |
+| Loại trừ (**Luôn dịch** / **Loại trừ thuật ngữ**) | 8 dòng `từ: ~` mới trong phần "Thêm từ bảng Kiểm tra" (`Go`, `system`, `accuracy`, `audio`, `context window`, `jailbreak attack`, `minimum`, `partial`) |
+| Luôn cho phép | `~/.vietsub/english_allowlist.yaml` tạo lúc 01:48 kèm comment đầu, 34 từ (`minimum`, `data set`, `linear layer`, `parameters`…) |
 
 Chi phí thực (tính từ chênh lệch `step_usage` sau 00:33, giá `gpt-5.4-mini`; chưa gồm lần dịch lại lúc 00:32): dịch lại
 $0.0105, gợi ý $0.0089. Báo cáo hiện tại của Lec 02: 152 mục mở (`english_word` 152, `missing_term` 2), 8 đã bỏ qua.
+
+Kết quả sau khi người dùng làm nốt (2026-11-14, 01:38–01:48):
+- Lec 02: 152 → **74** mục mở (`english_word` 56, `missing_term` 18), 7 đã bỏ qua; `cost_usd` 0.24581 → 0.256697
+  (+$0.0109 cho các lần dịch lại/gợi ý thêm).
+- Karpathy (task 8.7, D37): **Loại trừ thuật ngữ** `Go`, `system`, `accuracy` → `missing_term` 40 → **0**; còn 92 mục mở
+  (`english_word`). `cost_usd` 0.542884 → 0.546765.
+- `diff glossary_overrides.yaml.bak glossary_overrides.yaml` lần ghi cuối (01:48): chỉ một dòng thêm (`> transpose: …`).
+- Ghi nhận: một số từ vừa nằm trong danh sách cho phép vừa có `từ: ~` trong file ghi đè (`model`, `layer`, `parameters`,
+  `minimum`). Danh sách cho phép thắng (D21 quy tắc 7) nên các từ đó không còn bị báo dù file ghi đè yêu cầu luôn dịch.
 
 ## add-translation-review — checklist scenario (task 9.3, 2026-11-13)
 
@@ -587,9 +596,10 @@ Huỷ không gửi request; không request ghi nào trước Accept; dịch lạ
 - [x] Thêm cụm vào glossary với gợi ý của mô hình — thủ công 8.4, 9.1
 - [x] Tự viết nghĩa không cần gợi ý — thủ công 8.4
 - [x] Huỷ trước khi Accept — thủ công 8.4
+- [x] Loại trừ thuật ngữ từ mục thiếu thuật ngữ — `review.test.js` (termIssueCount), `test_api_review.py::test_exclude_term_clears_its_missing_term_issues`; thủ công 8.7 (Karpathy: `Go`/`system`/`accuracy`, `missing_term` 40 → 0)
 - [x] Mở popup trên video có vấn đề — thủ công 8.5
 - [x] Mở popup ngoài trang video — thủ công 8.5
 - [x] Dịch lại xong (tải lại phụ đề) — thủ công 8.4, 9.1
 - [x] Ghi glossary xong (tải lại phụ đề) — thủ công 8.4, 9.1
 
-**Tổng:** 64/64 scenario có bằng chứng: 51 tự động, 13 giao diện kiểm tay trong Chrome (2026-11-14). Scenario "Đếm theo mục" bổ sung khi verify (2026-11-14) — test đã có, checklist trước sót.
+**Tổng:** 65/65 scenario có bằng chứng: 52 tự động, 13 giao diện kiểm tay trong Chrome (2026-11-14); scenario "Loại trừ thuật ngữ từ mục thiếu thuật ngữ" (D37) có cả test và kiểm thủ công. Scenario "Đếm theo mục" bổ sung khi verify (test đã có, checklist trước sót).

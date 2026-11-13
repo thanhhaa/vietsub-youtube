@@ -176,6 +176,19 @@
   }
 
   /** Nhãn trên badge của trigger: "" khi không có vấn đề, "99+" khi quá nhiều. */
+  /**
+   * Số câu có vấn đề `missing_term` CHƯA bỏ qua với thuật ngữ `term` (không phân biệt hoa thường) —
+   * phạm vi của thao tác "Loại trừ thuật ngữ" (D37).
+   */
+  function termIssueCount(report, term) {
+    const want = String(term || "").trim().toLowerCase();
+    if (!want) return 0;
+    const sentences = (report && report.sentences) || [];
+    return sentences.filter((row) =>
+      openIssues(row).some((i) => i.type === "missing_term" && (i.terms || []).some((t) => String(t).trim().toLowerCase() === want)),
+    ).length;
+  }
+
   function badgeText(open) {
     const n = Number(open) || 0;
     if (n <= 0) return "";
@@ -197,6 +210,7 @@
     formatTime,
     countGroups,
     visibleItems,
+    termIssueCount,
     badgeText,
   };
 

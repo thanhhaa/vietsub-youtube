@@ -48,6 +48,7 @@ nhận** ở đáy bảng (nêu thao tác, phạm vi, chi phí ước tính); **
 | **Thêm vào glossary** → tự gõ nghĩa → **Lưu vào glossary** | ghi `cụm: nghĩa` vào file ghi đè rồi áp lại glossary | $0 |
 | **Lưu nghĩa** (tab Glossary) | sửa nghĩa của thuật ngữ trong file ghi đè | $0 |
 | **Luôn dịch** / **Loại trừ** | ghi `từ: ~` — không còn là thuật ngữ, luôn dịch sang tiếng Việt (câu đã dịch cần **Dịch lại**) | $0 |
+| **Loại trừ thuật ngữ** (mục "Thiếu thuật ngữ") | ghi `thuật ngữ: ~` — bỏ thuật ngữ glossary bị báo nhầm (vd. `Go` khớp động từ "go"); xác nhận nêu số câu đang báo thiếu, mọi câu đó hết báo; nghĩa ghi đè cũ (nếu có) bị thay | $0 |
 | **Bỏ qua** / **Khôi phục** | ẩn/hiện lại một vấn đề cho riêng video này | $0 |
 | **Luôn cho phép** | không báo từ tiếng Anh này cho mọi video (`~/.vietsub/english_allowlist.yaml`) | $0 |
 
