@@ -487,3 +487,7 @@ nghĩa không sai nên không hiện. Panel chỉ còn "Bỏ qua" từng câu (4
 ## Open Questions
 
 - ~~Danh sách từ vay mượn có sẵn (`BUILTIN_ALLOW`, D29) chốt sau task hiệu chỉnh trên 3 video.~~ Đã chốt ở task 2.7 (xem D29 và `docs/eval-notes.md`).
+- Xung đột danh sách cho phép với `từ: ~` (phát hiện khi nghiệm thu 9.1, 2026-11-14): `model`, `layer`, `parameters`,
+  `minimum` vừa trong `english_allowlist.yaml` vừa có `từ: ~` trong file ghi đè. Danh sách cho phép thắng (D21 quy tắc 7)
+  nên các từ đó không còn bị báo dù file ghi đè yêu cầu luôn dịch. Quyết định archive rồi xử lý ở change sau:
+  panel cảnh báo khi "Luôn cho phép" một từ đã có `từ: ~` và ngược lại.
