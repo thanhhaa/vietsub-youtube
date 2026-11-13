@@ -7,7 +7,7 @@ Biến transcript tiếng Anh thành phụ đề tiếng Việt sát nghĩa, gi�
 ## Requirements
 
 ### Requirement: Ghép mảnh transcript thành câu
-Trước khi dịch, hệ thống SHALL ghép các mảnh transcript liên tiếp thành câu hoàn chỉnh, mỗi câu giữ thời điểm bắt đầu và kết thúc lấy từ các mảnh tạo nên nó.
+Trước khi dịch, hệ thống SHALL ghép các mảnh transcript liên tiếp thành câu hoàn chỉnh, mỗi câu giữ thời điểm bắt đầu và kết thúc lấy từ các mảnh tạo nên nó. Với transcript từ dịch vụ transcription, trước khi ghép, mỗi mảnh chứa dấu kết thúc câu ở giữa SHALL được tách tại đó (trừ viết tắt và số thập phân), thời gian của mảnh chia cho các phần theo tỉ lệ số ký tự; việc này MUST NOT gọi lại dịch vụ transcription.
 
 #### Scenario: Câu bị cắt qua nhiều mảnh
 - **WHEN** transcript có các mảnh "We minimize the" (1.0–2.0s) và "loss with gradient descent." (2.0–3.5s)
@@ -16,6 +16,19 @@ Trước khi dịch, hệ thống SHALL ghép các mảnh transcript liên tiế
 #### Scenario: Transcript thiếu dấu câu
 - **WHEN** một chuỗi mảnh liên tiếp không có dấu kết thúc câu và vượt độ dài câu tối đa cấu hình
 - **THEN** câu được ngắt tại ranh giới mảnh gần nhất trước giới hạn, ưu tiên chỗ có khoảng lặng dài nhất
+
+#### Scenario: Mảnh transcription chứa ranh giới câu
+- **WHEN** transcript có nguồn transcription, gồm mảnh "a conventional warehouse. So on wet days, we" (10.0–14.0s) rồi mảnh "store the bikes there." (14.0–16.0s)
+- **THEN** một câu kết thúc bằng "a conventional warehouse." và kết thúc trong khoảng 10.0–14.0s theo tỉ lệ ký tự
+- **AND** câu kế tiếp là "So on wet days, we store the bikes there." bắt đầu đúng tại điểm tách và kết thúc lúc 16.0s
+
+#### Scenario: Viết tắt và số thập phân bên trong mảnh
+- **WHEN** transcript có nguồn transcription, gồm mảnh "e.g. a value of 3.5 is fine" không có dấu kết thúc câu nào khác
+- **THEN** mảnh không bị tách
+
+#### Scenario: Phụ đề tác giả không bị tách bên trong mảnh
+- **WHEN** transcript có nguồn phụ đề tác giả, gồm mảnh "Right. So let's begin" (5.0–7.0s)
+- **THEN** mảnh không bị tách bên trong và các câu được ghép như trước thay đổi này
 
 ### Requirement: Dịch sát nghĩa
 Mỗi câu tiếng Việt MUST truyền đạt đầy đủ ý của câu tiếng Anh tương ứng: không tóm tắt, không thêm ý, không bỏ ý; giữ nguyên tên riêng, số liệu, đơn vị, code và công thức. Từ đệm của văn nói không mang nội dung (ví dụ "so", "basically", "actually", "you know") MAY được lược hoặc diễn đạt lại để câu tiếng Việt tự nhiên; điều này không áp dụng cho từ mang nội dung (ví dụ "so" chỉ quan hệ nhân quả).
@@ -101,3 +114,28 @@ Hệ thống SHALL xuất được phụ đề tiếng Anh và tiếng Việt th
 #### Scenario: Xuất SRT sau khi dịch xong
 - **WHEN** một video được dịch xong
 - **THEN** cache của video có `en.srt` và `vi.srt` với số thứ tự cue tăng dần và timestamp định dạng `HH:MM:SS,mmm`
+
+### Requirement: Tự dịch lại câu lẫn chữ ngôn ngữ khác
+Trong job dịch, khi bản dịch đã hợp lệ của một câu chứa chữ ngôn ngữ khác (theo quy tắc của capability `translation-review`), hệ thống SHALL tự gửi dịch lại riêng các câu đó đúng một lần, kèm nhắc rõ đoạn chữ lạ. Bản không còn chữ lạ được dùng; nếu vẫn còn, giữ bản có ít chữ lạ hơn (hoà thì bản đầu) và ghi cảnh báo. Lần dịch lại lỗi không làm job thất bại.
+
+#### Scenario: Dịch lại thành công
+- **WHEN** bản dịch đầu của câu "Does that make sense?" là "Như vậy có منط?"
+- **THEN** câu đó được gửi dịch lại một lần trong request có nhắc đoạn "منط"
+- **AND** nếu bản sau không còn chữ lạ thì bản đó được dùng và metadata không có cảnh báo chữ ngôn ngữ khác cho câu đó
+
+#### Scenario: Vẫn còn chữ lạ sau khi dịch lại
+- **WHEN** bản dịch lại của câu vẫn chứa chữ Cyrillic không có trong câu gốc
+- **THEN** không có lần dịch lại thứ hai cho câu đó
+- **AND** job hoàn tất với trạng thái `done` và metadata có cảnh báo chữ ngôn ngữ khác kèm id câu
+
+#### Scenario: Không có chữ lạ
+- **WHEN** mọi bản dịch của một cụm chỉ chứa chữ Latin
+- **THEN** không có request dịch lại nào vì chữ ngôn ngữ khác cho cụm đó
+
+### Requirement: Ghi vấn đề kiểm tra bản dịch vào cảnh báo
+Cùng cơ chế cảnh báo dịch (không chặn kết quả), hệ thống SHALL ghi các vấn đề do capability `translation-review` phát hiện: từ tiếng Anh ngoài glossary, chữ ngôn ngữ khác còn sót sau khi tự dịch lại, mất nhãn người nói.
+
+#### Scenario: Câu mất nhãn người nói
+- **WHEN** câu gốc là "SARA BEERY: Yes, exactly." và bản dịch là "Đúng vậy."
+- **THEN** job vẫn hoàn tất với trạng thái `done`
+- **AND** metadata kết quả có cảnh báo mất nhãn người nói kèm id câu đó

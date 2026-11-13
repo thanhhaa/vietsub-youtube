@@ -26,23 +26,6 @@ Trước khi dịch, hệ thống SHALL ghép các mảnh transcript liên tiế
 - **WHEN** transcript có nguồn phụ đề tác giả, gồm mảnh "Right. So let's begin" (5.0–7.0s)
 - **THEN** mảnh không bị tách bên trong và các câu được ghép như trước thay đổi này
 
-### Requirement: Cảnh báo dịch thiếu thuật ngữ hoặc rút gọn
-Hệ thống SHALL ghi cảnh báo, không chặn kết quả, khi một câu tiếng Việt thiếu thuật ngữ glossary có trong câu gốc (thuật ngữ `override`: sau khi đã hết số lần dịch lại; thuật ngữ `llm`: ngay lần đầu), hoặc có độ dài bất thường so với câu gốc. Khi vẫn thiếu thuật ngữ, hệ thống SHALL giữ bản dịch thiếu ít thuật ngữ nhất trong các lần thử. Cùng cơ chế cảnh báo này SHALL ghi các vấn đề do capability `translation-review` phát hiện: từ tiếng Anh ngoài glossary, chữ ngôn ngữ khác còn sót sau khi tự dịch lại, mất nhãn người nói.
-
-#### Scenario: Câu dịch quá ngắn
-- **WHEN** độ dài câu tiếng Việt nhỏ hơn ngưỡng tỉ lệ tối thiểu so với câu gốc
-- **THEN** metadata kết quả có cảnh báo kèm id câu đó
-
-#### Scenario: Vẫn thiếu thuật ngữ sau khi hết lượt dịch lại
-- **WHEN** một câu vẫn thiếu thuật ngữ glossary sau số lần dịch lại tối đa
-- **THEN** job vẫn hoàn tất với trạng thái `done`
-- **AND** metadata kết quả có cảnh báo kèm id câu và các thuật ngữ bị thiếu
-
-#### Scenario: Câu mất nhãn người nói
-- **WHEN** câu gốc là "SARA BEERY: Yes, exactly." và bản dịch là "Đúng vậy."
-- **THEN** job vẫn hoàn tất với trạng thái `done`
-- **AND** metadata kết quả có cảnh báo mất nhãn người nói kèm id câu đó
-
 ## ADDED Requirements
 
 ### Requirement: Tự dịch lại câu lẫn chữ ngôn ngữ khác
@@ -61,3 +44,11 @@ Trong job dịch, khi bản dịch đã hợp lệ của một câu chứa chữ
 #### Scenario: Không có chữ lạ
 - **WHEN** mọi bản dịch của một cụm chỉ chứa chữ Latin
 - **THEN** không có request dịch lại nào vì chữ ngôn ngữ khác cho cụm đó
+
+### Requirement: Ghi vấn đề kiểm tra bản dịch vào cảnh báo
+Cùng cơ chế cảnh báo dịch (không chặn kết quả), hệ thống SHALL ghi các vấn đề do capability `translation-review` phát hiện: từ tiếng Anh ngoài glossary, chữ ngôn ngữ khác còn sót sau khi tự dịch lại, mất nhãn người nói.
+
+#### Scenario: Câu mất nhãn người nói
+- **WHEN** câu gốc là "SARA BEERY: Yes, exactly." và bản dịch là "Đúng vậy."
+- **THEN** job vẫn hoàn tất với trạng thái `done`
+- **AND** metadata kết quả có cảnh báo mất nhãn người nói kèm id câu đó
