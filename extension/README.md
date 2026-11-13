@@ -43,7 +43,7 @@ nhận** ở đáy bảng (nêu thao tác, phạm vi, chi phí ước tính); **
 
 | Nút | Thao tác | Chi phí |
 |---|---|---|
-| **Dịch lại câu này** / chọn nhiều câu → **Dịch lại k câu** | dịch lại các câu đã chọn (job, hiện tiến độ; xong thì hiện chi phí thực) | **tốn phí** (ước tính ~2× chi phí dịch trung bình mỗi câu) |
+| **Dịch lại câu này** / chọn nhiều câu → **Dịch lại k câu** (**Bỏ chọn** để xoá lựa chọn) | dịch lại các câu đã chọn (job, hiện tiến độ; xong thì hiện chi phí thực) | **tốn phí** (ước tính ~2× chi phí dịch trung bình mỗi câu) |
 | **Thêm vào glossary** → **Gợi ý nghĩa (tốn phí)** | mô hình gợi ý nghĩa, hiện trong ô sửa được; chưa ghi gì | **tốn phí** (nhỏ) |
 | **Thêm vào glossary** → tự gõ nghĩa → **Lưu vào glossary** | ghi `cụm: nghĩa` vào file ghi đè rồi áp lại glossary | $0 |
 | **Lưu nghĩa** (tab Glossary) | sửa nghĩa của thuật ngữ trong file ghi đè | $0 |

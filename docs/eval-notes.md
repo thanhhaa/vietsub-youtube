@@ -555,6 +555,7 @@ kiểm trong Chrome / chạy thật — `[ ]` = chờ xác nhận).
 - [x] Xem danh sách không tốn phí — `test_api_review.py::test_review_list_costs_nothing`, `test_review_actions.py::test_report_and_estimate_read_only`
 - [x] Sửa file ghi đè thấy ngay trong danh sách — `test_api_review.py::test_override_change_visible_immediately`
 - [x] Video chưa dịch — `test_api_review.py::test_review_404_and_missing_allowlist`
+- [x] Đếm theo mục — `test_validate.py::test_counts_are_per_item`
 - [x] Job xong có vấn đề mới — `test_pipeline.py::test_job_done_records_new_issue_types`
 - [x] Phát hiện nhiều vấn đề sau job — `test_pipeline.py::test_detected_issues_cause_no_extra_calls`
 - [x] Dịch lại câu giữ từ tiếng Anh — `test_review_actions.py::test_retranslate_sentence_with_english_word`, `test_api_review.py::test_retranslate_endpoint`
@@ -591,4 +592,4 @@ Huỷ không gửi request; không request ghi nào trước Accept; dịch lạ
 - [x] Dịch lại xong (tải lại phụ đề) — thủ công 8.4, 9.1
 - [x] Ghi glossary xong (tải lại phụ đề) — thủ công 8.4, 9.1
 
-**Tổng:** 63/63 scenario có bằng chứng: 50 tự động, 13 giao diện kiểm tay trong Chrome (2026-11-14).
+**Tổng:** 64/64 scenario có bằng chứng: 51 tự động, 13 giao diện kiểm tay trong Chrome (2026-11-14). Scenario "Đếm theo mục" bổ sung khi verify (2026-11-14) — test đã có, checklist trước sót.
