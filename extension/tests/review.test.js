@@ -137,3 +137,79 @@ test("termIssueCount: đếm câu còn báo thiếu thuật ngữ (D37), khác h
   assert.equal(R.termIssueCount(report, ""), 0);
   assert.equal(R.termIssueCount(null, "Go"), 0);
 });
+
+
+// ---------------------------------------------------------------- improve-extension-ux 2.4 (D44)
+
+test("sameWord: bảng ca dùng chung với server (_forms)", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const file = path.join(__dirname, "..", "..", "server", "tests", "fixtures", "word_forms_cases.json");
+  const { cases } = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.ok(cases.length >= 8);
+  for (const [a, b, match] of cases) {
+    assert.equal(R.sameWord(a, b), match, `${a} / ${b}`);
+    assert.equal(R.sameWord(b, a), match, `${b} / ${a}`);
+  }
+});
+
+test("wordForms: dạng gốc như _forms", () => {
+  assert.deepEqual([...R.wordForms("Classes")].sort(), ["class", "classe", "classes"]);
+  assert.deepEqual([...R.wordForms("model's")], ["model"]);
+  assert.deepEqual([...R.wordForms("as")], ["as"]);
+});
+
+test("conflictFor: trả các từ khớp trong danh sách", () => {
+  assert.deepEqual(R.conflictFor("parameters", ["layer", "parameter", "data set"]), ["parameter"]);
+  assert.deepEqual(R.conflictFor("Data Set", ["data set", "data sets", "dataset"]), ["data set", "data sets"]);
+  assert.deepEqual(R.conflictFor("pixel", ["layer"]), []);
+  assert.deepEqual(R.conflictFor("", ["a"]), []);
+  assert.deepEqual(R.conflictFor("layer", undefined), []);
+});
+
+
+// ---------------------------------------------------------------- improve-extension-ux 8.1 (D44)
+
+const CONFLICT_REPORT = {
+  allowlist: ["data set", "input"],
+  builtin_allow: ["video", "internet"],
+  excluded: ["layer", "parameter"],
+  conflicts: [],
+};
+
+test("allowConflict: Luôn cho phép một từ đang luôn dịch", () => {
+  const r = R.allowConflict("layer", CONFLICT_REPORT);
+  assert.equal(r.resolve, true);
+  assert.equal(r.lines.length, 1);
+  assert.match(r.lines[0], /“layer” đang được đánh dấu luôn dịch \(`layer: ~`\)/);
+  assert.match(r.lines[0], /Accept sẽ gỡ/);
+});
+
+test("excludeConflicts: Luôn dịch một từ đang được cho phép", () => {
+  const r = R.excludeConflicts(["Data Set"], CONFLICT_REPORT);
+  assert.deepEqual(r.unallow, ["data set"]);
+  assert.equal(r.lines.length, 1);
+  assert.match(r.lines[0], /đang được cho phép/);
+  assert.match(r.lines[0], /gỡ nó khỏi danh sách cho phép/);
+});
+
+test("allowConflict: dạng số nhiều nêu xung đột với “parameter”", () => {
+  const r = R.allowConflict("parameters", CONFLICT_REPORT);
+  assert.equal(r.resolve, true);
+  assert.match(r.lines[0], /xung đột với “parameter”/);
+  assert.match(r.lines[0], /`parameter: ~`/);
+});
+
+test("excludeConflicts: từ có sẵn của hệ thống vẫn không bị báo, không gửi unallow", () => {
+  const r = R.excludeConflicts(["video"], CONFLICT_REPORT);
+  assert.deepEqual(r.unallow, []);
+  assert.deepEqual(r.lines, ["“video” thuộc danh sách có sẵn — vẫn không bị báo trong câu VI dù đã luôn dịch."]);
+});
+
+test("không có xung đột → thanh xác nhận như cũ", () => {
+  assert.deepEqual(R.allowConflict("pixel", CONFLICT_REPORT), { lines: [], resolve: false });
+  assert.deepEqual(R.excludeConflicts(["jailbreak"], CONFLICT_REPORT), { lines: [], unallow: [] });
+  // báo cáo cũ (server chưa cập nhật) không có các trường mới
+  assert.deepEqual(R.allowConflict("layer", { open: 1 }), { lines: [], resolve: false });
+  assert.deepEqual(R.excludeConflicts(["data set"], null), { lines: [], unallow: [] });
+});

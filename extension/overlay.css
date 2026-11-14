@@ -49,6 +49,8 @@
 .vietsub-root {
   --vietsub-base: 20px;
   --vietsub-scale: 1;
+  --vietsub-bottom: 4%; /* khoảng cách đáy, content.js đặt theo cài đặt bottomOffset (D43) */
+  --vietsub-bg: 0.75; /* độ đục nền chữ và khung thuật ngữ, theo bgOpacity (D43) */
   position: absolute;
   inset: 0;
   z-index: 40;
@@ -62,7 +64,9 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: max(13%, 64px);
+  /* thanh điều khiển đang hiện → không thấp hơn 13%/64px để không bị che; khi thanh ẩn, content.js
+   * sinh quy tắc hạ về đúng var(--vietsub-bottom) (D43) */
+  bottom: max(var(--vietsub-bottom), 13%, 64px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -79,7 +83,7 @@
   padding: 0.35em 0.65em;
   border-left: 3px solid #ffd54a;
   border-radius: 4px;
-  background: rgba(8, 8, 8, 0.78);
+  background: rgba(8, 8, 8, var(--vietsub-bg));
   color: #fff;
   font-size: 0.68em;
   line-height: 1.4;
@@ -93,7 +97,7 @@
 .vietsub-line { line-height: 1.4; }
 .vietsub-line span {
   padding: 0.08em 0.35em;
-  background: rgba(8, 8, 8, 0.75);
+  background: rgba(8, 8, 8, var(--vietsub-bg));
   color: #fff;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;

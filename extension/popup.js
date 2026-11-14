@@ -1,23 +1,39 @@
 /*
- * Popup: tuỳ chọn hiển thị (chrome.storage.sync — content script áp ngay qua onChanged)
- * và địa chỉ server (chrome.storage.local — mỗi máy một giá trị, design D15).
- * Kiểm tra kết nối qua background (message `health`), không tự gọi fetch.
- * Fieldset "Kiểm tra bản dịch" (D35): lấy tab đang mở bằng chrome.tabs.query (đọc được `tab.url`
- * nhờ host permission youtube.com, không cần quyền `tabs`), đếm vấn đề qua `getReview`, nút
- * "Kiểm tra" gửi `openReviewPanel` tới content script của tab rồi đóng popup.
+ * Popup (improve-extension-ux, design D38–D40):
+ * - Thẻ trạng thái video của tab đang mở: hỏi content script bằng `getStatus` lúc mở và mỗi 1 giây
+ *   (popup không tự suy luận lại từ server); nút Bật/Tắt (`setEnabled`); số mục cần xem + nút "Kiểm tra"
+ *   (D35) chỉ khi phụ đề lấy từ server local.
+ * - Khối "FILE .SRT" dưới thẻ (D40): chọn file EN/VI ngay trong popup; file chọn xong được đọc và lưu nháp
+ *   ngay (`storage.local["srtDraft"]`) nên popup có đóng cũng không mất. "Áp dụng" ghi `srt:<id>` (content
+ *   script nghe storage.onChanged và tự tải lại), "Bỏ chọn" xoá nháp, "Gỡ .srt" xoá `srt:<id>`.
+ * - Tuỳ chọn hiển thị (chrome.storage.sync — content script áp ngay qua onChanged); hai thanh kéo
+ *   ghi với throttle 100ms trong lúc kéo.
+ * - Địa chỉ server (chrome.storage.local — mỗi máy một giá trị, D15); kiểm tra kết nối qua
+ *   background (message `health`), không tự gọi fetch.
+ * Tab đang mở lấy bằng chrome.tabs.query (đọc được `tab.url` nhờ host permission youtube.com).
  */
 (() => {
   "use strict";
 
   const { normalizeServerUrl, DEFAULT_SERVER_URL } = self.VietsubApi;
-  const { normalizeSettings, FONT_SCALES, videoIdFromUrl } = self.VietsubCues;
-  const SERVER_HINT = "Khởi động server:\ncd vietsub-youtube/server && uv run vietsub serve";
+  const { normalizeSettings, FONT_SCALES, STAGE_LABELS, videoIdFromUrl, parseSrt, planSrtApply } = self.VietsubCues;
+  const SERVER_HINT = "Khởi động server: mở Terminal, chạy\ncd vietsub-youtube/server && uv run vietsub serve";
+  /** Nhãn nguồn phụ đề; add-cloud-sync thêm `cloud: "Cloud"`. */
+  const SOURCE_LABELS = { local: "Server local", file: "File .srt" };
+  const MODE_HINTS = {
+    en: "Chỉ dòng tiếng Anh.",
+    vi: "Chỉ dòng tiếng Việt.",
+    bilingual: "Tiếng Anh ở trên (nhỏ hơn), tiếng Việt ở dưới.",
+  };
+  const POLL_MS = 1000;
+  const SLIDER_THROTTLE_MS = 100;
+  const NEED_VIDEO = "Mở một video YouTube để xem trạng thái phụ đề, kiểm tra bản dịch hoặc nạp file .srt.";
 
   const $ = (id) => document.getElementById(id);
-  const fontSelect = $("fontScale");
-  const urlInput = $("serverUrl");
-  const status = $("server-status");
 
+  // ---------------------------------------------------------------- hiển thị
+
+  const fontSelect = $("fontScale");
   for (const scale of FONT_SCALES) {
     const opt = document.createElement("option");
     opt.value = String(scale);
@@ -25,40 +41,523 @@
     fontSelect.appendChild(opt);
   }
 
-  // ---------------------------------------------------------------- hiển thị
+  const save = (obj) => chrome.storage.sync.set(obj).catch(() => {}); // vượt hạn mức ghi → bỏ, lần sau ghi lại
 
   function renderSettings(settings) {
     for (const radio of document.querySelectorAll('input[name="mode"]')) radio.checked = radio.value === settings.mode;
+    $("mode-hint").textContent = MODE_HINTS[settings.mode];
     fontSelect.value = String(settings.fontScale);
     $("showTerms").checked = settings.showTerms;
     $("hideNative").checked = settings.hideNative;
+    for (const key of ["bottomOffset", "bgOpacity"]) {
+      $(key).value = String(settings[key]);
+      $(`${key}-out`).value = `${settings[key]}%`;
+      paintSlider($(key));
+    }
+  }
+
+  /** Phần đã kéo của thanh trượt tô màu nhấn (kiểu macOS) qua biến `--fill`. */
+  function paintSlider(input) {
+    const min = Number(input.min);
+    const pct = ((Number(input.value) - min) / (Number(input.max) - min)) * 100;
+    input.style.setProperty("--fill", `${pct}%`);
   }
 
   chrome.storage.sync.get(null, (raw) => renderSettings(normalizeSettings(raw)));
 
   for (const radio of document.querySelectorAll('input[name="mode"]')) {
-    radio.addEventListener("change", () => radio.checked && chrome.storage.sync.set({ mode: radio.value }));
+    radio.addEventListener("change", () => {
+      if (!radio.checked) return;
+      $("mode-hint").textContent = MODE_HINTS[radio.value];
+      save({ mode: radio.value });
+    });
   }
-  fontSelect.addEventListener("change", () => chrome.storage.sync.set({ fontScale: Number(fontSelect.value) }));
-  $("showTerms").addEventListener("change", (e) => chrome.storage.sync.set({ showTerms: e.target.checked }));
-  $("hideNative").addEventListener("change", (e) => chrome.storage.sync.set({ hideNative: e.target.checked }));
+  fontSelect.addEventListener("change", () => save({ fontScale: Number(fontSelect.value) }));
+  $("showTerms").addEventListener("change", (e) => save({ showTerms: e.target.checked }));
+  $("hideNative").addEventListener("change", (e) => save({ hideNative: e.target.checked }));
+
+  /** Thanh kéo (D39): `input` ghi tối đa mỗi 100ms (overlay đổi ngay khi kéo), `change` ghi giá trị cuối. */
+  function bindSlider(key) {
+    const input = $(key);
+    const out = $(`${key}-out`);
+    let last = 0;
+    let timer = 0;
+    const write = () => {
+      clearTimeout(timer);
+      timer = 0;
+      last = Date.now();
+      save({ [key]: Number(input.value) });
+    };
+    input.addEventListener("input", () => {
+      out.value = `${input.value}%`;
+      paintSlider(input);
+      const wait = last + SLIDER_THROTTLE_MS - Date.now();
+      if (wait <= 0) write();
+      else if (!timer) timer = setTimeout(write, wait);
+    });
+    input.addEventListener("change", write);
+  }
+  bindSlider("bottomOffset");
+  bindSlider("bgOpacity");
+
+  // ---------------------------------------------------------------- thẻ trạng thái (D38)
+
+  const card = {
+    state: $("card-state"),
+    stateText: $("card-state-text"),
+    toggle: $("toggle"),
+    meta: $("card-meta"),
+    video: $("card-video"),
+    sourceRow: $("card-source-row"),
+    source: $("card-source"),
+    progress: $("card-progress"),
+    detail: $("card-detail"),
+    actions: $("card-actions"),
+    reviewRow: $("review-row"),
+    reviewCount: $("review-count"),
+    reviewOpen: $("review-open"),
+    reviewStatus: $("review-status"),
+  };
+
+  function makeButton(text) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = text;
+    btn.hidden = true;
+    card.actions.appendChild(btn);
+    return btn;
+  }
+  const btnReload = makeButton("Tải lại trang");
+
+  let tab = null;
+  let current = null; // phản hồi getStatus gần nhất
+  let review = { videoId: null, text: "", cls: "", count: undefined };
+  let polling = false;
+
+  const fmtCount = (n) => `${Number(n || 0).toLocaleString("vi-VN")} cue`;
+
+  function sourceText(s) {
+    const label = SOURCE_LABELS[s.source] || s.source;
+    let files = "";
+    if (s.source === "file" && s.files) {
+      const names = [s.files.en && `EN: ${s.files.en}`, s.files.vi && `VI: ${s.files.vi}`].filter(Boolean);
+      if (names.length) files = ` (${names.join(", ")})`;
+    }
+    return `${label}${files} · ${fmtCount(s.cueCount)}`;
+  }
+
+  function setPill(text, tone) {
+    card.stateText.textContent = text;
+    card.state.dataset.tone = tone;
+  }
+
+  function setDetail(text, cls) {
+    card.detail.textContent = text || "";
+    card.detail.className = `hint ${cls || ""}`.trim();
+    card.detail.hidden = !text;
+  }
+
+  /** Trang không phải video (hoặc không có tab): chỉ dòng nhắc, không nút. */
+  function renderNoVideo() {
+    setPill("Chưa mở video", "idle");
+    card.meta.hidden = true;
+    card.toggle.hidden = true;
+    card.progress.hidden = true;
+    card.reviewRow.hidden = true;
+    card.reviewStatus.hidden = true;
+    btnReload.hidden = true;
+    $("srt-section").hidden = true;
+    setDetail(NEED_VIDEO);
+  }
+
+  /** Trang /watch nhưng không có content script (tab mở trước khi extension được tải lại). */
+  function renderNeedReload(videoId) {
+    setPill("Chưa sẵn sàng", "bad");
+    card.meta.hidden = false;
+    card.video.textContent = videoId;
+    card.sourceRow.hidden = true;
+    card.toggle.hidden = true;
+    card.progress.hidden = true;
+    card.reviewRow.hidden = true;
+    card.reviewStatus.hidden = true;
+    $("srt-section").hidden = true;
+    btnReload.hidden = false;
+    btnReload.className = "btn btn-primary";
+    setDetail("Tải lại trang video để dùng Vietsub.");
+  }
+
+  function render(s) {
+    current = s;
+    const hasSubs = s.status === "on" || s.status === "off";
+    card.meta.hidden = false;
+    card.video.textContent = s.videoId;
+    card.sourceRow.hidden = !(hasSubs && s.source);
+    if (hasSubs && s.source) card.source.textContent = sourceText(s);
+    card.progress.hidden = s.status !== "processing";
+    btnReload.hidden = true;
+
+    switch (s.status) {
+      case "checking":
+        setPill("Đang kiểm tra…", "idle");
+        setDetail("");
+        break;
+      case "no_subs":
+        setPill("Chưa có phụ đề", "idle");
+        setDetail("Bấm nút Vietsub trên player để dịch video này, hoặc chọn file .srt có sẵn ở bên dưới.");
+        break;
+      case "processing": {
+        const pct = Math.round((s.progress || 0) * 100);
+        setPill(`Đang xử lý — ${pct}%`, "busy");
+        setDetail(`Bước: ${STAGE_LABELS[s.stage] || "đang chờ"} (${pct}%)`);
+        card.progress.firstElementChild.style.width = `${pct}%`;
+        break;
+      }
+      case "on":
+        setPill("Đang bật", "on");
+        setDetail("");
+        break;
+      case "off":
+        setPill("Đang tắt", "idle");
+        setDetail("");
+        break;
+      case "error":
+        setPill("Lỗi", "bad");
+        setDetail(s.message || "lỗi không rõ", "bad");
+        break;
+      case "unreachable":
+        setPill("Không kết nối được server", "bad");
+        // lệnh khởi động server nằm ở khu Kết nối bên dưới (đã tự mở), không lặp lại ở đây
+        setDetail(`Server${s.serverUrl ? ` tại ${s.serverUrl}` : ""} không trả lời — xem mục Kết nối bên dưới, hoặc chọn file .srt.`);
+        break;
+      default:
+        setPill(String(s.status), "idle");
+        setDetail("");
+    }
+
+    // Bật/Tắt chỉ khi đã có phụ đề — popup không tạo job dịch
+    card.toggle.hidden = !hasSubs;
+    card.toggle.textContent = s.status === "on" ? "Tắt" : "Bật";
+    card.toggle.className = s.status === "off" ? "btn btn-primary" : "btn btn-secondary";
+
+    // Số mục cần xem: chỉ phụ đề từ server local (nguồn file/cloud không có báo cáo)
+    const showReview = hasSubs && s.source === "local";
+    if (showReview && review.videoId !== s.videoId) loadReview(s.videoId);
+    card.reviewRow.hidden = !(showReview && review.count !== undefined);
+    card.reviewStatus.hidden = !(showReview && review.text);
+    if (showReview) {
+      card.reviewCount.textContent = review.count === 0 ? "Không có mục nào cần xem" : `${review.count} mục cần xem`;
+      card.reviewOpen.className = s.status === "off" ? "btn btn-secondary" : "btn btn-primary";
+      card.reviewStatus.textContent = review.text;
+      card.reviewStatus.className = `hint ${review.cls}`.trim();
+    }
+
+    renderSrt();
+  }
+
+  function loadReview(videoId) {
+    review = { videoId, text: "Đang đếm mục cần xem…", cls: "", count: undefined };
+    chrome.runtime.sendMessage({ type: "getReview", videoId }, (res) => {
+      if (review.videoId !== videoId) return;
+      if (chrome.runtime.lastError || !res) review = { videoId, text: "Không liên lạc được với extension.", cls: "bad" };
+      else if (res.ok) review = { videoId, text: "", cls: "", count: res.result.open || 0 };
+      else if (res.error.kind === "unreachable") review = { videoId, text: "Không kết nối được server để đếm mục cần xem.", cls: "bad" };
+      else review = { videoId, text: `Không đếm được mục cần xem: ${res.error.message}`, cls: "bad" };
+      if (current) render(current);
+    });
+  }
+
+  function poll() {
+    if (!tab || polling) return;
+    polling = true;
+    chrome.tabs.sendMessage(tab.id, { type: "getStatus" }, (res) => {
+      polling = false;
+      const urlVideo = videoIdFromUrl(tab.url);
+      if (chrome.runtime.lastError || !res || !res.ok) return renderNeedReload(urlVideo);
+      if (!res.result.videoId) return renderNoVideo(); // đang chuyển trang
+      render(res.result);
+    });
+  }
+
+  card.toggle.addEventListener("click", () => {
+    if (!tab || !current) return;
+    chrome.tabs.sendMessage(tab.id, { type: "setEnabled", on: current.status === "off" }, (res) => {
+      if (chrome.runtime.lastError || !res || !res.ok) return;
+      render(res.result);
+    });
+  });
+
+  card.reviewOpen.addEventListener("click", () => {
+    if (!tab) return;
+    chrome.tabs.sendMessage(tab.id, { type: "openReviewPanel" }, (res) => {
+      if (chrome.runtime.lastError || !res || !res.ok) {
+        review.text = "Không mở được bảng trên trang — hãy tải lại trang video rồi thử lại.";
+        review.cls = "bad";
+        if (current) render(current);
+        return;
+      }
+      window.close();
+    });
+  });
+
+  // ---------------------------------------------------------------- file .srt (D40)
+
+  const DRAFT_KEY = "srtDraft";
+  const srtRows = {};
+  for (const row of document.querySelectorAll(".srt-row")) {
+    srtRows[row.dataset.lang] = {
+      name: row.querySelector(".srt-name"),
+      tag: row.querySelector(".tag"),
+      drop: row.querySelector(".drop"),
+      pick: row.querySelector(".pick"),
+      info: row.querySelector(".srt-info"),
+      meta: row.querySelector(".srt-meta"),
+      input: row.querySelector('input[type="file"]'),
+    };
+  }
+  let draft = null; // {videoId, en?: {name, cues, skipped}, vi?: {…}} — bản nháp duy nhất, có thể của video khác
+  const fileErrors = { en: null, vi: null }; // {name, message} — chỉ trong phiên popup này
+  let srtMessage = { text: "", cls: "" };
+  let srtBusy = false;
+
+  /** 3723.4 → "01:02:03". */
+  function hms(seconds) {
+    const t = Math.max(0, Math.floor(seconds));
+    const pad = (x) => String(x).padStart(2, "0");
+    return `${pad(Math.floor(t / 3600))}:${pad(Math.floor((t % 3600) / 60))}:${pad(t % 60)}`;
+  }
+
+  /** Bản nháp của video đang mở (nháp của video khác coi như không có). */
+  function currentDraft() {
+    return draft && current && draft.videoId === current.videoId && (draft.en || draft.vi) ? draft : null;
+  }
+
+  function setRow(lang, { name, empty, tag, tagKind, info, infoTitle, infoCls, canDrop }) {
+    const r = srtRows[lang];
+    r.name.textContent = name;
+    r.name.title = empty ? "" : name;
+    r.name.classList.toggle("empty", !!empty);
+    r.tag.hidden = !tag;
+    r.tag.textContent = tag || "";
+    r.tag.dataset.kind = tagKind || "";
+    r.drop.hidden = !canDrop;
+    r.pick.textContent = empty ? "Chọn file…" : "Đổi file…";
+    r.info.hidden = !info && !tag;
+    r.meta.textContent = info || "";
+    r.info.title = infoTitle || info || "";
+    r.info.className = `hint srt-info ${infoCls || ""}`.trim();
+  }
+
+  function renderSrt() {
+    if (!current) return;
+    $("srt-section").hidden = false;
+    const d = currentDraft();
+    const usingFile = (current.status === "on" || current.status === "off") && current.source === "file";
+    const usedFiles = (usingFile && current.files) || {};
+    for (const lang of ["en", "vi"]) {
+      const err = fileErrors[lang];
+      const track = d && d[lang];
+      if (err) {
+        setRow(lang, { name: err.name, tag: "lỗi", info: err.message, infoCls: "bad", canDrop: false });
+      } else if (track) {
+        const { cues, skipped } = track;
+        const head = cues.slice(0, 2).map((c) => c.text);
+        const meta = `${cues.length.toLocaleString("vi-VN")} cue · ${hms(cues[0].start)}–${hms(cues[cues.length - 1].end)}` +
+          (skipped ? ` · bỏ qua ${skipped} khối hỏng` : "");
+        // chữ cue đầu: chữ lỗi font nghĩa là file không phải UTF-8
+        setRow(lang, {
+          name: track.name,
+          tag: "chưa áp dụng",
+          tagKind: "draft",
+          info: `${meta} · “${head[0]}”`,
+          infoTitle: `${meta}\n${head.join("\n")}`,
+          canDrop: true,
+        });
+      } else if (usedFiles[lang]) {
+        setRow(lang, { name: usedFiles[lang], tag: "đang dùng", tagKind: "used", info: "đang hiển thị trên video" });
+      } else {
+        setRow(lang, { name: "Chưa chọn", empty: true });
+      }
+      srtRows[lang].pick.disabled = srtBusy;
+      srtRows[lang].drop.disabled = srtBusy;
+    }
+    $("srt-apply").hidden = $("srt-discard").hidden = !d;
+    $("srt-remove").hidden = !!d || !usingFile;
+    $("srt-apply").disabled = $("srt-discard").disabled = $("srt-remove").disabled = srtBusy;
+    $("srt-msg").hidden = !srtMessage.text;
+    $("srt-msg").textContent = srtMessage.text;
+    $("srt-msg").className = `hint ${srtMessage.cls}`.trim();
+    $("srt-msg").title = srtMessage.title || "";
+    $("srt-foot").hidden = $("srt-apply").hidden && $("srt-remove").hidden && !srtMessage.text;
+  }
+
+  async function storedVideos() {
+    try {
+      const all = await chrome.storage.local.get(null);
+      return Object.keys(all).filter((k) => k.startsWith("srt:")).map((k) => k.slice(4));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /** Thông báo hết dung lượng: ngắn gọn (popup không cuộn), danh sách video đang lưu nằm trong `title`. */
+  async function quotaMessage(prefix) {
+    const others = (await storedVideos()).filter((id) => !current || id !== current.videoId);
+    return {
+      text:
+        `${prefix}: hết dung lượng lưu trữ (~10 MB), phụ đề hiện tại giữ nguyên. ` +
+        `Gỡ .srt của video khác${others.length ? ` (đang lưu ${others.length} video)` : ""} rồi thử lại.`,
+      title: others.length ? `Video đang có phụ đề nạp tay:\n${others.join("\n")}` : "",
+    };
+  }
+
+  /** Ghi bản nháp mới (null = xoá). Trả false nếu ghi lỗi (đã hiện thông báo). */
+  async function saveDraft(next) {
+    try {
+      if (next && (next.en || next.vi)) await chrome.storage.local.set({ [DRAFT_KEY]: next });
+      else await chrome.storage.local.remove(DRAFT_KEY);
+    } catch (err) {
+      const text = String((err && err.message) || err);
+      if (/QUOTA/i.test(text)) srtMessage = { ...(await quotaMessage("Không lưu được file đã chọn")), cls: "bad" };
+      else srtMessage = { text: `Không lưu được file đã chọn: ${text}`, cls: "bad" };
+      renderSrt();
+      return false;
+    }
+    draft = next && (next.en || next.vi) ? next : null;
+    return true;
+  }
+
+  async function pickFile(lang, file) {
+    if (!file || !current || !current.videoId) return;
+    let track;
+    try {
+      track = parseSrt(await file.text());
+    } catch (err) {
+      // file lỗi không vào bản nháp; nháp của ngôn ngữ này giữ nguyên
+      fileErrors[lang] = { name: file.name, message: (err && err.message) || "File không đọc được." };
+      return renderSrt();
+    }
+    const base = currentDraft() || { videoId: current.videoId };
+    const next = { ...base, [lang]: { name: file.name, cues: track.cues, skipped: track.skipped } };
+    if (await saveDraft(next)) {
+      fileErrors[lang] = null;
+      srtMessage = { text: "", cls: "" };
+    }
+    renderSrt();
+  }
+
+  for (const lang of ["en", "vi"]) {
+    const r = srtRows[lang];
+    r.pick.addEventListener("click", () => r.input.click());
+    r.input.addEventListener("change", () => {
+      pickFile(lang, r.input.files && r.input.files[0]);
+      r.input.value = ""; // chọn lại cùng file vẫn có sự kiện change
+    });
+    r.drop.addEventListener("click", async () => {
+      fileErrors[lang] = null;
+      const d = currentDraft();
+      if (d && d[lang]) {
+        const next = { ...d };
+        delete next[lang];
+        await saveDraft(next);
+      }
+      renderSrt();
+    });
+  }
+
+  $("srt-discard").addEventListener("click", async () => {
+    fileErrors.en = fileErrors.vi = null;
+    srtMessage = { text: "", cls: "" };
+    await saveDraft(null);
+    renderSrt();
+  });
+
+  $("srt-apply").addEventListener("click", async () => {
+    const d = currentDraft();
+    if (!d || srtBusy) return;
+    const key = `srt:${d.videoId}`;
+    srtBusy = true;
+    renderSrt();
+    try {
+      const applied = (await chrome.storage.local.get(key))[key] || null;
+      const plan = planSrtApply(d, applied);
+      if (!plan) return;
+      await chrome.storage.local.set({ [key]: { v: 1, files: plan.files, cues: plan.cues, savedAt: Date.now() } });
+    } catch (err) {
+      const text = String((err && err.message) || err);
+      srtMessage = /QUOTA/i.test(text)
+        ? { ...(await quotaMessage("Chưa áp dụng")), cls: "bad" }
+        : { text: `Không lưu được: ${text}`, cls: "bad" };
+      return; // bản nháp giữ nguyên để thử lại
+    } finally {
+      srtBusy = false;
+      renderSrt();
+    }
+    // content script nghe storage.onChanged và tải lại phụ đề từ file
+    fileErrors.en = fileErrors.vi = null;
+    srtMessage = { text: "", cls: "" };
+    await saveDraft(null);
+    renderSrt();
+    poll();
+  });
+
+  $("srt-remove").addEventListener("click", () => {
+    if (!current || !current.videoId) return;
+    srtBusy = true;
+    renderSrt();
+    // content script nghe storage.onChanged và tải lại phụ đề theo server
+    chrome.storage.local.remove(`srt:${current.videoId}`).finally(() => {
+      srtBusy = false;
+      poll();
+    });
+  });
+
+  chrome.storage.local.get(DRAFT_KEY, (res) => {
+    const d = res && res[DRAFT_KEY];
+    draft = d && typeof d.videoId === "string" ? d : null;
+    if (current) renderSrt();
+  });
+
+  btnReload.addEventListener("click", () => {
+    if (!tab) return;
+    chrome.tabs.reload(tab.id);
+    window.close();
+  });
+
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    const t = tabs && tabs[0];
+    if (!t || !t.url || !videoIdFromUrl(t.url)) return renderNoVideo();
+    tab = t;
+    poll();
+    setInterval(poll, POLL_MS);
+  });
 
   // ---------------------------------------------------------------- server
 
-  function setStatus(text, cls) {
-    status.textContent = text;
-    status.className = cls || "";
+  const urlInput = $("serverUrl");
+  const serverBox = $("server");
+
+  function setServer(text, cls, summary) {
+    $("server-status").textContent = text;
+    $("server-status").className = `hint ${cls || ""}`.trim();
+    $("server-summary").textContent = summary || text;
+    $("server-summary").className = `hint ${cls || ""}`.trim();
+    $("server-dot").dataset.tone = cls === "ok" ? "on" : cls === "bad" ? "bad" : "idle";
+    if (cls === "ok") serverBox.open = false; // đã kết nối → thu gọn
+    else if (cls === "bad") serverBox.open = true; // đang kiểm tra → giữ nguyên
   }
 
   function checkHealth() {
-    setStatus("Đang kiểm tra…");
+    setServer("Đang kiểm tra…");
     chrome.runtime.sendMessage({ type: "health" }, (res) => {
-      if (chrome.runtime.lastError || !res) return setStatus("Không liên lạc được với extension.", "bad");
-      if (res.ok) return setStatus(`Đã kết nối — vietsub ${res.result.version || ""}`.trim(), "ok");
-      if (res.error.kind === "unreachable") {
-        return setStatus(`Không kết nối được server tại ${res.error.serverUrl}.\n${SERVER_HINT}`, "bad");
+      if (chrome.runtime.lastError || !res) return setServer("Không liên lạc được với extension.", "bad");
+      if (res.ok) {
+        const text = `Đã kết nối — vietsub ${res.result.version || ""}`.trim();
+        return setServer(text, "ok");
       }
-      setStatus(`Lỗi: ${res.error.message}`, "bad");
+      if (res.error.kind === "unreachable") {
+        return setServer(`Không kết nối được server tại ${res.error.serverUrl}.\n${SERVER_HINT}`, "bad", "Không kết nối được");
+      }
+      setServer(`Lỗi: ${res.error.message}`, "bad");
     });
   }
 
@@ -67,12 +566,12 @@
     checkHealth();
   });
 
-  function save() {
+  function saveServer() {
     let url;
     try {
       url = normalizeServerUrl(urlInput.value);
     } catch (err) {
-      return setStatus(err.message, "bad");
+      return setServer(err.message, "bad");
     }
     urlInput.value = url;
     const done = () => checkHealth();
@@ -80,47 +579,10 @@
     else chrome.storage.local.set({ serverUrl: url }, done);
   }
 
-  // ---------------------------------------------------------------- kiểm tra bản dịch
-
-  const reviewRow = $("review-row");
-  const reviewStatus = $("review-status");
-  const NEED_VIDEO = "Mở một video YouTube đã dịch (có phụ đề Vietsub) để kiểm tra bản dịch.";
-
-  function setReview(text, cls, count, tabId) {
-    reviewStatus.textContent = text;
-    reviewStatus.className = cls || "";
-    reviewStatus.hidden = !text;
-    reviewRow.hidden = count === undefined;
-    if (count !== undefined) {
-      $("review-count").textContent = count === 0 ? "Không có mục nào cần xem" : `${count} mục cần xem`;
-      $("review-open").onclick = () => {
-        chrome.tabs.sendMessage(tabId, { type: "openReviewPanel" }, (res) => {
-          if (chrome.runtime.lastError || !res || !res.ok) {
-            return setReview("Không mở được bảng trên trang — hãy tải lại trang video rồi thử lại.", "bad", count, tabId);
-          }
-          window.close();
-        });
-      };
-    }
-  }
-
-  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    const tab = tabs && tabs[0];
-    const videoId = tab && tab.url ? videoIdFromUrl(tab.url) : null;
-    if (!videoId) return setReview(NEED_VIDEO);
-    chrome.runtime.sendMessage({ type: "getReview", videoId }, (res) => {
-      if (chrome.runtime.lastError || !res) return setReview("Không liên lạc được với extension.", "bad");
-      if (res.ok) return setReview("", "", res.result.open || 0, tab.id);
-      if (res.error.kind === "http" && res.error.status === 404) return setReview(`Video này chưa có phụ đề Vietsub.\n${NEED_VIDEO}`);
-      if (res.error.kind === "unreachable") return setReview("Không kết nối được server — xem mục Server bên dưới.", "bad");
-      setReview(`Lỗi: ${res.error.message}`, "bad");
-    });
-  });
-
-  $("saveServer").addEventListener("click", save);
-  urlInput.addEventListener("keydown", (e) => e.key === "Enter" && save());
+  $("saveServer").addEventListener("click", saveServer);
+  urlInput.addEventListener("keydown", (e) => e.key === "Enter" && saveServer());
   $("resetServer").addEventListener("click", () => {
     urlInput.value = DEFAULT_SERVER_URL;
-    save();
+    saveServer();
   });
 })();

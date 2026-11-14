@@ -12,6 +12,11 @@
  *
  * Mọi thao tác tốn phí hoặc sửa dữ liệu đi qua thanh xác nhận trong panel và CHỈ gửi request khi
  * bấm Accept (không dùng confirm()/alert()). Dữ liệu từ server chỉ được gán qua textContent.
+ *
+ * Xung đột cho phép/luôn dịch (improve-extension-ux, D44): thanh xác nhận của "Luôn cho phép",
+ * "Luôn dịch", "Loại trừ", "Loại trừ thuật ngữ" nêu xung đột theo `report.excluded`/`allowlist`/
+ * `builtin_allow` (so ở client, không gọi mạng); xung đột có sẵn trong file hiện thành dải cảnh báo
+ * dưới header (không tính vào số đếm), mỗi dòng có "Giữ luôn dịch" / "Giữ cho phép".
  */
 (function (root) {
   "use strict";
@@ -82,6 +87,13 @@ textarea { width: 100%; min-height: 48px; margin-top: 4px; resize: vertical; fon
 .confirm .cost { color: #f5c518; font-size: 12px; margin-top: 2px; }
 .accept { background: #f5c518; color: #111; border: 0; border-radius: 5px; padding: 4px 12px; font-weight: 600; cursor: pointer; }
 .status { padding: 6px 12px; font-size: 12px; color: #ccc; border-top: 1px solid #333; white-space: pre-line; }
+.conflicts { padding: 6px 12px; border-bottom: 1px solid #5c4600; background: rgba(247,178,103,.08); }
+.conflict { padding: 4px 0; }
+.conflict + .conflict { border-top: 1px dashed #4a3a10; }
+.conflict .why { color: #f7b267; font-size: 12px; }
+.btn-main { border: 0; border-radius: 5px; padding: 3px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+  background: #f5c518; color: #111; }
+.btn-main:disabled { opacity: .45; cursor: default; }
 .status.err { color: #f28b82; }
 .status.ok { color: #81c995; }
 input[type=checkbox] { margin: 0; }
@@ -153,11 +165,13 @@ input[type=checkbox] { margin: 0; }
     const tabs = h("div", "tabs");
     const chips = h("div", "chips");
     header.append(titleRow, tabs, chips);
+    const conflictBar = h("div", "conflicts");
+    conflictBar.setAttribute("role", "alert");
     const list = h("div", "list");
     const actionBar = h("div", "bar");
     const confirmBar = h("div", "confirm");
     const statusLine = h("div", "status");
-    panel.append(header, list, actionBar, confirmBar, statusLine);
+    panel.append(header, conflictBar, list, actionBar, confirmBar, statusLine);
     shadow.append(trigger, panel);
 
     function attach() {
@@ -350,8 +364,14 @@ input[type=checkbox] { margin: 0; }
         ...payload.exclude.map((w) => `${w}: ~ (luôn dịch sang tiếng Việt)`),
       ];
       if (note) lines.push(note);
-      ask(what, `${lines.join("\n")}\nGhi vào glossary_overrides.yaml (có bản .bak) rồi áp lại glossary — không tốn phí.`, null, async () => {
-        const report = await write({ type: "saveGlossary", videoId: st.videoId, ...payload }, "Đang ghi glossary…");
+      // D44: từ luôn dịch đang được cho phép → Accept gỡ khỏi danh sách cho phép (`unallow`)
+      const clash = R.excludeConflicts(payload.exclude, st.report);
+      lines.push(...clash.lines);
+      const msg = { type: "saveGlossary", videoId: st.videoId, ...payload };
+      if (clash.unallow.length) msg.unallow = clash.unallow;
+      const files = clash.unallow.length ? "glossary_overrides.yaml và english_allowlist.yaml (có bản .bak)" : "glossary_overrides.yaml (có bản .bak)";
+      ask(what, `${lines.join("\n")}\nGhi vào ${files} rồi áp lại glossary — không tốn phí.`, null, async () => {
+        const report = await write(msg, "Đang ghi glossary…");
         if (!report) return;
         for (const t of payload.terms) {
           st.adding.delete(t.en);
@@ -381,13 +401,41 @@ input[type=checkbox] { margin: 0; }
       });
     }
 
-    function doAllow(word) {
-      ask(`Luôn cho phép “${word}”`, "Không báo từ này cho MỌI video (ghi vào english_allowlist.yaml) — không tốn phí.", null, async () => {
-        const res = await write({ type: "allowWord", word }, "Đang ghi danh sách cho phép…");
+    function doAllow(word, what) {
+      // D44: từ đang `từ: ~` → nêu xung đột, Accept gỡ luôn mục đó (resolve) rồi áp lại glossary
+      const clash = R.allowConflict(word, st.report);
+      const scope = ["Không báo từ này cho MỌI video (ghi vào english_allowlist.yaml) — không tốn phí.", ...clash.lines];
+      const msg = clash.resolve ? { type: "allowWord", word, resolve: true, videoId: st.videoId } : { type: "allowWord", word };
+      ask(what || `Luôn cho phép “${word}”`, scope.join("\n"), null, async () => {
+        const res = await write(msg, "Đang ghi danh sách cho phép…");
         if (!res) return;
-        setStatus(res.added ? `Đã cho phép “${word}”.` : `“${word}” đã có trong danh sách.`, "ok");
-        await load();
+        const removed = res.unexcluded || [];
+        const done = res.added ? `Đã cho phép “${word}”.` : `“${word}” đã có trong danh sách.`;
+        setStatus(removed.length ? `${done} Đã gỡ ${removed.map((x) => `“${x}: ~”`).join(", ")} khỏi file ghi đè.` : done, "ok");
+        if (removed.length) await changed(); // glossary đã được áp lại → tải lại phụ đề
+        else await load();
       });
+    }
+
+    /** Dải cảnh báo xung đột có sẵn trong file (D44): không đổi số đếm, hiện ở mọi tab. */
+    function renderConflicts() {
+      conflictBar.replaceChildren();
+      const conflicts = (st.report && st.report.conflicts) || [];
+      conflictBar.hidden = conflicts.length === 0;
+      for (const c of conflicts) {
+        const row = h("div", "conflict");
+        const same = c.allow === c.excluded;
+        row.appendChild(h("div", "why", same
+          ? `“${c.allow}” vừa được cho phép vừa được đánh dấu luôn dịch (\`${c.excluded}: ~\`) — hiện danh sách cho phép đang thắng.`
+          : `“${c.allow}” (được cho phép) trùng “${c.excluded}: ~” (luôn dịch) — hiện danh sách cho phép đang thắng.`));
+        row.appendChild(btnRow(
+          button("btn-main", "Giữ luôn dịch", () => doSaveGlossary([], [c.excluded], `Giữ luôn dịch “${c.excluded}”`),
+            "Gỡ khỏi danh sách cho phép, giữ mục `từ: ~`"),
+          button("btn", "Giữ cho phép", () => doAllow(c.allow, `Giữ cho phép “${c.allow}”`),
+            "Gỡ mục `từ: ~` khỏi file ghi đè, giữ trong danh sách cho phép"),
+        ));
+        conflictBar.appendChild(row);
+      }
     }
 
     function seek(start) {
@@ -622,6 +670,7 @@ input[type=checkbox] { margin: 0; }
       total.textContent = st.report ? `${counts.open} mục` : "";
       total.title = "Số câu và thuật ngữ còn vấn đề chưa bỏ qua";
       renderTabs(counts);
+      renderConflicts();
       renderList();
       renderBars();
     }

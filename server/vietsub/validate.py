@@ -26,6 +26,7 @@ from vietsub.models import (
     GlossaryTerm,
     GlossaryWarning,
     GlossReason,
+    ReviewConflict,
     ReviewGlossaryItem,
     ReviewIssue,
     ReviewReport,
@@ -148,6 +149,20 @@ def _forms(word: str) -> set[str]:
     if w.endswith("s") and len(w) > 2:
         forms.add(w[:-1])
     return forms
+
+
+def forms_overlap(a: str, b: str) -> bool:
+    """Hai từ/cụm là cùng một từ theo quy tắc `_forms` (D21 quy tắc 7, D44): hoa thường,
+    số nhiều `s`/`es`, sở hữu `'s`. Khoảng trắng thừa được gộp."""
+    return bool(_forms(" ".join(a.split())) & _forms(" ".join(b.split())))
+
+
+def find_conflicts(allowlist: Collection[str], excluded: Collection[str]) -> list[ReviewConflict]:
+    """Cặp (từ cho phép của người dùng, mục `từ: ~`) cùng một từ theo `forms_overlap` (D44).
+    Không tính `BUILTIN_ALLOW` — truyền vào chỉ danh sách của người dùng."""
+    allow = sorted({" ".join(a.split()).lower() for a in allowlist})
+    banned = sorted({" ".join(e.split()).lower() for e in excluded})
+    return [ReviewConflict(allow=a, excluded=e) for a in allow for e in banned if forms_overlap(a, e)]
 
 
 def _in_words(word: str, words: Collection[str]) -> bool:

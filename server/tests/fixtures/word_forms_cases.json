@@ -1,0 +1,23 @@
+{
+  "_doc": "Bảng ca so khớp dạng từ dùng chung cho validate._forms (pytest) và review.js sameWord (node --test), design D44. Mỗi ca: [a, b, khớp?].",
+  "cases": [
+    ["parameters", "parameter", true],
+    ["parameter", "parameters", true],
+    ["classes", "class", true],
+    ["Data Set", "data set", true],
+    ["data  set", "Data Set", true],
+    ["model's", "model", true],
+    ["model’s", "models", true],
+    ["layer", "layers", true],
+    ["cost", "costs", true],
+    ["boxes", "box", true],
+    ["bus", "bu", true],
+    ["as", "a", false],
+    ["is", "i", false],
+    ["layer", "player", false],
+    ["data set", "data sets", true],
+    ["data set", "dataset", false],
+    ["glass", "glas", true],
+    ["loss", "lost", false]
+  ]
+}

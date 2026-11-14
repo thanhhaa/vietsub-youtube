@@ -603,3 +603,98 @@ Huỷ không gửi request; không request ghi nào trước Accept; dịch lạ
 - [x] Ghi glossary xong (tải lại phụ đề) — thủ công 8.4, 9.1
 
 **Tổng:** 65/65 scenario có bằng chứng: 52 tự động, 13 giao diện kiểm tay trong Chrome (2026-11-14); scenario "Loại trừ thuật ngữ từ mục thiếu thuật ngữ" (D37) có cả test và kiểm thủ công. Scenario "Đếm theo mục" bổ sung khi verify (test đã có, checklist trước sót).
+
+## improve-extension-ux — test tự động (task 9.1, 2026-11-14)
+
+- `cd server && uv run pytest` → **409 passed** (trước change: 364; thêm 45 — gỡ từ khỏi hai file, báo cáo xung đột,
+  API `resolve`/`unallow`, bảng ca so khớp dạng từ `tests/fixtures/word_forms_cases.json`).
+- `cd extension && node --test tests/` → **75 pass** (trước change: 53; thêm 22 — cài đặt `bottomOffset`/`bgOpacity`,
+  `parseSrt`, `mergeTracks`, nguồn đọc `file`, payload `resolve`/`unallow`, `sameWord` dùng chung bảng ca với server,
+  nội dung thanh xác nhận khi xung đột, `splitTrack`/`planSrtApply` cho khối File .srt).
+- Fixture `.srt`: `extension/tests/fixtures/pipeline_{en,vi}.srt` = 60 cue đầu của `6FkRvTtUc-o` sinh bằng
+  `server/vietsub/srt.py::to_srt` (có xuống dòng theo `wrap`); `pipeline_cues.json` là cue gốc.
+- Ghi chú khi làm: `_forms("bus")` cho `{bus, bu}` nên `bus`/`bu` **khớp**; ca không khớp vì độ dài ≤ 2 là `as`/`a`
+  (đã sửa câu ghi chú trong design D44, quy tắc D21 không đổi).
+- Ghi chú khi làm: nguồn `file` trả "không có" không được tính là "đã có nguồn trả lời", nếu không, server tắt + video
+  chưa nạp tay sẽ ra "chưa có phụ đề" thay vì "không kết nối được" (scenario "Gỡ khi server không chạy").
+  `createFileSource` đặt `quietMiss: true`, `readSubs` bỏ qua câu trả lời rỗng của nguồn đó; có test.
+
+Đã xem thử popup và `srt.html` ngoài extension (Playwright, API `chrome` giả lập): bố cục 380px không cuộn ngang ở
+sáng/tối; thẻ đúng nội dung ở 8 trạng thái (bật/local, bật/file, tắt, đang xử lý 42% bước "dịch", không kết nối
+được, không có content script, trang chủ); thanh kéo ghi ~10 lần/giây và giá trị cuối khi `change`; cửa sổ nạp
+`.srt` hiện số cue/khoảng thời gian/2 dòng đầu, báo lỗi file `.txt`, lỗi quota không đóng cửa sổ, thiếu `?v=` thì
+khoá Áp dụng. Đây **không** thay cho kiểm tra trong Chrome thật bên dưới.
+
+Sửa ngày 2026-11-14 theo kết quả dùng thử:
+- Lần 1 (D39): popup 760px hai cột kiểu macOS — đã kiểm, giao diện ổn.
+- Lần 2 (D40): bỏ tab `srt.html`, chọn file `.srt` ngay trong popup (khối FILE .SRT dưới thẻ video), lưu nháp
+  `srtDraft` ngay khi chọn. Thử Subtitle Overlay: huỷ hộp chọn file thì popup đóng, chọn file thì không.
+
+Xem lại lần 2 bằng Playwright (API `chrome` giả lập, storage giả lập giữ qua tải lại trang): popup cao ≤ 595px ở mọi
+trạng thái (cao nhất: không kết nối + khu Kết nối mở + nháp hai file; lỗi quota 587px); chọn `vi.srt`, tải lại trang
+(giả lập popup đóng) thì nháp còn với nhãn "chưa áp dụng"; file `.txt` báo lỗi ở dòng đó, nháp không đổi; quota giả
+lập giữ nháp; Áp dụng ghi `srt:zjkBMFhNj_g` 1.158 cue rồi xoá nháp; đổi riêng VI giữ EN `en.srt`; trang chủ ẩn khối.
+Vẫn **không** thay cho kiểm tra trong Chrome thật.
+
+## improve-extension-ux — checklist scenario (task 9.2, chờ thử tay phần thủ công)
+
+### subtitle-file-import
+
+- [x] Nạp cả hai file — thủ công 5.2, 6.2 — **thử tay trên Mac: đạt 2026-11-15**
+- [ ] Chỉ nạp file tiếng Việt — `cues.test.js` (mergeTracks: chỉ EN hoặc chỉ VI); thủ công 6.2
+- [x] Đổi riêng một file — `cues.test.js` (planSrtApply: VI mới, EN giữ), xem thử popup; thủ công 5.2 — **thử tay trên Mac: đạt 2026-11-15**
+- [x] Popup ngoài trang video — xem thử popup (không có khối File .srt); thủ công 5.2, 7.2 — **thử tay trên Mac: đạt 2026-11-15**
+- [x] Popup đóng giữa chừng — xem thử popup (nháp còn sau khi tải lại); thủ công 5.2 — **thử tay trên Mac: đạt 2026-11-15**; máy Windows kiểm ở 9.3
+- [x] Bỏ chọn — xem thử popup; thủ công 5.2 — **thử tay trên Mac: đạt 2026-11-15**
+- [x] File do pipeline xuất ra — `cues.test.js` (parseSrt: file do pipeline xuất ra)
+- [x] Cue nhiều dòng có thẻ in nghiêng — `cues.test.js` (parseSrt: cue nhiều dòng có thẻ in nghiêng)
+- [x] File không phải .srt — `cues.test.js` (ném lỗi tiếng Việt), xem thử popup; thủ công 5.2 — **thử tay trên Mac: đạt 2026-11-15**
+- [x] Hai file cùng thời gian — `cues.test.js` (mergeTracks: hai file cùng thời gian)
+- [x] Hai file lệch ranh giới — `cues.test.js` (mergeTracks: hai file lệch ranh giới)
+- [ ] Mở lại video đã nạp tay — `api.test.js` (server không chạy nhưng có bản nạp tay); thủ công 6.2, 9.3
+- [ ] Server cũng có phụ đề — `api.test.js` (có bản nạp tay → không gọi server); thủ công 6.2
+- [ ] Video khác không bị ảnh hưởng — `api.test.js` (không có bản nạp tay → gọi server); thủ công 6.2
+- [ ] Không có khung thuật ngữ — thủ công 6.2
+- [ ] Không có bảng Kiểm tra — thủ công 6.2, 7.2
+- [ ] Gỡ khi server có phụ đề — thủ công 7.2
+- [ ] Gỡ khi server không chạy — `api.test.js` (không bản nạp tay + server tắt → unreachable); thủ công 7.2
+- [x] Hết dung lượng — xem thử popup (quota giả lập) — **kiểm bằng Playwright, 2026-11-15**
+
+### translation-review
+
+- [x] Có xung đột — `test_review_actions.py::test_report_conflict_data_set`
+- [x] Dạng số nhiều (báo cáo) — `test_review_actions.py::test_report_conflict_plural`
+- [x] Không có xung đột — `test_review_actions.py::test_report_no_conflict_and_builtin_not_counted`, `test_report_counts_same_with_or_without_conflict`
+- [x] Luôn cho phép một từ — `test_api_review.py::test_allowlist_on_two_videos`
+- [x] File danh sách chưa tồn tại — `test_api_review.py::test_review_404_and_missing_allowlist`
+- [x] Cho phép kèm giải quyết xung đột — `test_api_review.py::test_allow_with_resolve`
+- [x] Cho phép không kèm giải quyết xung đột — `test_api_review.py::test_allow_without_resolve_keeps_overrides`
+- [x] Gỡ từ khỏi danh sách cho phép — `test_overrides_writer.py::test_remove_allowed_word_scenario`
+- [x] Thêm thuật ngữ mới / Sửa nghĩa / Chọn dịch / Nghĩa rỗng — giữ nguyên test của add-translation-review
+- [x] Luôn dịch kèm gỡ khỏi danh sách cho phép — `test_api_review.py::test_exclude_with_unallow`
+- [x] File ghi đè hỏng khi có yêu cầu gỡ — `test_api_review.py::test_unallow_broken_overrides_both_untouched`
+
+### youtube-overlay (mới)
+
+- [ ] Video đã dịch từ server — xem thử popup; thủ công 7.2
+- [ ] Video đang dịch — xem thử popup (42%, bước "dịch"); thủ công 7.2 (đổi bước khi popup mở)
+- [ ] Video dùng phụ đề nạp tay — xem thử popup; thủ công 7.2
+- [ ] Server không chạy — xem thử popup; thủ công 7.2
+- [ ] Trang không phải video — xem thử popup; thủ công 7.2
+- [ ] Tắt từ popup — thủ công 6.1, 7.2
+- [ ] Video chưa có phụ đề (không có nút bật/tắt, không có nút dịch) — thủ công 7.2
+- [ ] Đẩy phụ đề lên cao — thủ công 3.1, 7.3
+- [ ] Thanh điều khiển hiện ra — thủ công 3.1, 7.3
+- [ ] Toàn màn hình — thủ công 7.3
+- [ ] Bỏ nền — thủ công 3.1, 7.3
+- [ ] Ghi nhớ — `cues.test.js` (normalizeSettings); thủ công 7.3
+- [ ] Luôn cho phép một từ đang luôn dịch — `review.test.js` (allowConflict); thủ công 8.1
+- [x] Luôn dịch một từ đang được cho phép — `review.test.js` (excludeConflicts), `test_api_review.py::test_exclude_with_unallow`
+- [x] Dạng số nhiều (thanh xác nhận) — `review.test.js` (allowConflict: dạng số nhiều)
+- [x] Từ có sẵn của hệ thống — `review.test.js` (excludeConflicts: từ có sẵn)
+- [x] Không có xung đột — `review.test.js` (không có xung đột → thanh xác nhận như cũ)
+- [ ] Xung đột do sửa tay (`data set`) — thủ công 8.2
+- [ ] Giữ luôn dịch — `test_api_review.py::test_keep_excluded_for_existing_conflict`; thủ công 8.2
+
+Hồi quy `youtube-overlay` cũ (nút đủ trạng thái, chuyển video, ba chế độ, khung thuật ngữ, tua/quảng cáo/toàn màn
+hình, ẩn phụ đề gốc, bảng Kiểm tra mở từ popup): chờ kiểm trong Chrome.

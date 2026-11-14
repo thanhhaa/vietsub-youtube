@@ -199,6 +199,13 @@ class ReviewEstimate(BaseModel):
     suggest_per_phrase_usd: float
 
 
+class ReviewConflict(BaseModel):
+    """Một từ vừa trong danh sách cho phép của người dùng vừa có `từ: ~` (D44)."""
+
+    allow: str
+    excluded: str
+
+
 class ReviewReport(BaseModel):
     video_id: str
     counts: dict[str, int]  # số MỤC (câu/thuật ngữ) có vấn đề loại đó chưa bỏ qua (D27)
@@ -207,3 +214,8 @@ class ReviewReport(BaseModel):
     sentences: list[ReviewSentence]
     glossary: list[ReviewGlossaryItem]
     estimate: ReviewEstimate | None = None
+    # D44 — chữ thường, sắp xếp; xung đột không phải vấn đề, không tính vào `counts`/`open`
+    allowlist: list[str] = Field(default_factory=list)  # file người dùng, không gồm BUILTIN_ALLOW
+    builtin_allow: list[str] = Field(default_factory=list)
+    excluded: list[str] = Field(default_factory=list)
+    conflicts: list[ReviewConflict] = Field(default_factory=list)

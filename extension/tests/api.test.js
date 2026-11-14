@@ -1,7 +1,7 @@
 // Chạy: cd extension && node --test
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { normalizeServerUrl, createClient, handleMessage, readSubs, ApiError, DEFAULT_SERVER_URL } = require("../api.js");
+const { normalizeServerUrl, createClient, createFileSource, handleMessage, readSubs, ApiError, DEFAULT_SERVER_URL } = require("../api.js");
 
 const VID = "6FkRvTtUc-o";
 
@@ -257,6 +257,142 @@ test("saveGlossary dùng timeout 30 giây, các message khác 5 giây", async ()
     const c = client(fetch);
     await c.saveGlossary(VID, [{ en: "a b", vi: "c" }], []);
     await c.getReview(VID);
+  } finally {
+    global.setTimeout = realSetTimeout;
+  }
+  assert.deepEqual(seen, [30000, 5000]);
+});
+
+
+// --- improve-extension-ux 4.1: nguồn đọc "file" (D42) ----------------------------------------
+
+const SRT_VALUE = {
+  v: 1,
+  files: { en: "en.srt", vi: "vi.srt" },
+  cues: [{ start: 1, end: 2, en: "Hello", vi: "Xin chào", terms: [] }],
+  savedAt: 1,
+};
+
+function fileClient(fetch, store) {
+  const asked = [];
+  const getItem = async (key) => (asked.push(key), store[key]);
+  const c = client(fetch, DEFAULT_SERVER_URL, { firstReadSources: [createFileSource({ getItem })] });
+  return { c, asked };
+}
+
+test("nguồn file: có bản nạp tay → source file, không gọi server", async () => {
+  const fetch = fakeFetch({ [`GET /subs/${VID}`]: () => jsonResponse(200, { cues: [{ start: 9, end: 10 }] }) });
+  const { c, asked } = fileClient(fetch, { [`srt:${VID}`]: SRT_VALUE });
+  const res = await handleMessage(c, { type: "getSubs", videoId: VID });
+  assert.deepEqual(res, {
+    ok: true,
+    result: { status: "found", source: "file", data: { cues: SRT_VALUE.cues, glossary: [], files: SRT_VALUE.files } },
+  });
+  assert.deepEqual(asked, [`srt:${VID}`]);
+  assert.equal(fetch.calls.length, 0);
+});
+
+test("nguồn file: không có bản nạp tay → gọi server như cũ", async () => {
+  const cues = { cues: [{ start: 9, end: 10 }], glossary: [] };
+  const fetch = fakeFetch({ [`GET /subs/${VID}`]: () => jsonResponse(200, cues) });
+  const { c } = fileClient(fetch, { "srt:zzzzzzzzzzz": SRT_VALUE });
+  const res = await handleMessage(c, { type: "getSubs", videoId: VID });
+  assert.deepEqual(res.result, { status: "found", source: "local", data: cues });
+  assert.equal(fetch.calls.length, 1);
+  const missing = await handleMessage(client(fakeFetch({}), DEFAULT_SERVER_URL, {
+    firstReadSources: [createFileSource({ getItem: async () => undefined })],
+  }), { type: "getSubs", videoId: VID });
+  assert.deepEqual(missing.result, { status: "not_found" });
+});
+
+test("nguồn file: server không chạy nhưng có bản nạp tay → found, không unreachable", async () => {
+  const { c } = fileClient(networkDown, { [`srt:${VID}`]: SRT_VALUE });
+  const res = await handleMessage(c, { type: "getSubs", videoId: VID });
+  assert.equal(res.ok, true);
+  assert.equal(res.result.status, "found");
+  assert.equal(res.result.source, "file");
+  const none = fileClient(networkDown, {});
+  const down = await handleMessage(none.c, { type: "getSubs", videoId: VID });
+  assert.equal(down.ok, false);
+  assert.equal(down.error.kind, "unreachable");
+});
+
+test("nguồn file: dữ liệu hỏng hoặc storage lỗi → đi tiếp tới server", async () => {
+  const cues = { cues: [], glossary: [] };
+  for (const bad of [{ v: 1, cues: "x" }, { v: 1 }, "chuỗi", null]) {
+    const fetch = fakeFetch({ [`GET /subs/${VID}`]: () => jsonResponse(200, cues) });
+    const { c } = fileClient(fetch, { [`srt:${VID}`]: bad });
+    const res = await handleMessage(c, { type: "getSubs", videoId: VID });
+    assert.equal(res.result.source, "local", JSON.stringify(bad));
+  }
+  const fetch = fakeFetch({ [`GET /subs/${VID}`]: () => jsonResponse(200, cues) });
+  const broken = client(fetch, DEFAULT_SERVER_URL, {
+    firstReadSources: [createFileSource({ getItem: async () => { throw new Error("storage hỏng"); } })],
+  });
+  assert.equal((await handleMessage(broken, { type: "getSubs", videoId: VID })).result.source, "local");
+});
+
+test("nguồn file thiếu `files` → files rỗng", async () => {
+  const src = createFileSource({ getItem: async () => ({ cues: [] }) });
+  assert.deepEqual(await src.getSubs(VID), { cues: [], glossary: [], files: {} });
+});
+
+// --- improve-extension-ux 4.2: resolve / unallow (D45) ---------------------------------------
+
+test("allowWord kèm resolve/videoId và saveGlossary kèm unallow: body đúng tên trường", async () => {
+  const ok = () => jsonResponse(200, { ok: true });
+  const fetch = fakeFetch({ "POST /review/allowlist": ok, [`POST /subs/${VID}/review/glossary`]: ok });
+  const c = client(fetch);
+  const msgs = [
+    { type: "allowWord", word: "layer", resolve: true, videoId: VID },
+    { type: "allowWord", word: "pixel", resolve: false },
+    { type: "allowWord", word: "cluster" },
+    { type: "saveGlossary", videoId: VID, terms: [], exclude: ["data set"], unallow: [" data set "] },
+    { type: "saveGlossary", videoId: VID, terms: [], exclude: ["jailbreak"], unallow: [] },
+  ];
+  for (const m of msgs) assert.equal((await handleMessage(c, m)).ok, true, JSON.stringify(m));
+  assert.deepEqual(fetch.calls.map((x) => x.body), [
+    { word: "layer", resolve: true, video_id: VID },
+    { word: "pixel", resolve: false },
+    { word: "cluster" },
+    { terms: [], exclude: ["data set"], unallow: ["data set"] },
+    { terms: [], exclude: ["jailbreak"] },
+  ]);
+});
+
+test("resolve/unallow sai → invalid, không gọi fetch", async () => {
+  const fetch = fakeFetch({});
+  const c = client(fetch);
+  const many = Array.from({ length: 21 }, (_, i) => `w${i}`);
+  const twenty = Array.from({ length: 20 }, (_, i) => `w${i}`);
+  for (const msg of [
+    { type: "allowWord", word: "layer", resolve: "yes" },
+    { type: "allowWord", word: "layer", resolve: 1 },
+    { type: "allowWord", word: "layer", resolve: true, videoId: "bad" },
+    { type: "saveGlossary", videoId: VID, exclude: ["a"], unallow: "a" },
+    { type: "saveGlossary", videoId: VID, exclude: ["a"], unallow: [""] },
+    { type: "saveGlossary", videoId: VID, exclude: ["a"], unallow: [" "] },
+    { type: "saveGlossary", videoId: VID, exclude: ["a"], unallow: [3] },
+    { type: "saveGlossary", videoId: VID, exclude: ["a"], unallow: many },
+    { type: "saveGlossary", videoId: VID, exclude: many, unallow: ["a"] },
+    { type: "saveGlossary", videoId: VID, terms: [{ en: "x", vi: "y" }], exclude: twenty, unallow: ["a"] },
+  ]) {
+    const res = await handleMessage(c, msg);
+    assert.equal(res.ok, false, JSON.stringify(msg));
+    assert.equal(res.error.kind, "invalid", JSON.stringify(msg));
+  }
+  assert.equal(fetch.calls.length, 0);
+});
+
+test("allowWord kèm resolve dùng timeout 30 giây (có reglossary)", async () => {
+  const seen = [];
+  const realSetTimeout = global.setTimeout;
+  global.setTimeout = (fn, ms) => (seen.push(ms), realSetTimeout(fn, 2 ** 30));
+  try {
+    const fetch = fakeFetch({ "POST /review/allowlist": () => jsonResponse(200, {}) });
+    const c = client(fetch);
+    await c.allowWord("layer", true, VID);
+    await c.allowWord("pixel");
   } finally {
     global.setTimeout = realSetTimeout;
   }

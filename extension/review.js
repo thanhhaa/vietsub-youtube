@@ -189,6 +189,78 @@
     ).length;
   }
 
+  // ---------------------------------------------------------------- xung đột cho phép/luôn dịch (D44)
+
+  /**
+   * Bản JS của `validate._forms` (server): dạng gốc có thể của một từ/cụm — chữ thường, khoảng
+   * trắng gộp, bỏ sở hữu `'s`, bỏ `es` (dài > 3) và `s` (dài > 2). Hai phía dùng chung bảng ca
+   * `server/tests/fixtures/word_forms_cases.json`.
+   */
+  function wordForms(word) {
+    let w = String(word == null ? "" : word).replace(/\s+/g, " ").trim().toLowerCase().replace(/’/g, "'");
+    if (w.endsWith("'s")) w = w.slice(0, -2);
+    const forms = new Set([w]);
+    const len = [...w].length;
+    if (w.endsWith("es") && len > 3) forms.add(w.slice(0, -2));
+    if (w.endsWith("s") && len > 2) forms.add(w.slice(0, -1));
+    return forms;
+  }
+
+  /** Hai từ là cùng một từ theo quy tắc số nhiều/sở hữu của D21 quy tắc 7. */
+  function sameWord(a, b) {
+    const fa = wordForms(a);
+    for (const f of wordForms(b)) if (fa.has(f)) return true;
+    return false;
+  }
+
+  /** Các từ trong `list` trùng `word` theo `sameWord` (giữ thứ tự, không trùng lặp). */
+  function conflictFor(word, list) {
+    if (!String(word || "").trim()) return [];
+    return [...new Set((list || []).filter((x) => typeof x === "string" && x.trim() && sameWord(word, x)))];
+  }
+
+  /**
+   * "Luôn cho phép" `word` (D44): mục `từ: ~` trùng trong `report.excluded` → dòng nêu xung đột và
+   * `resolve: true` (Accept gỡ luôn mục đó khỏi file ghi đè). Không trùng → `{lines: [], resolve: false}`.
+   */
+  function allowConflict(word, report) {
+    const hits = conflictFor(word, report && report.excluded);
+    if (!hits.length) return { lines: [], resolve: false };
+    const lines = hits.map((x) =>
+      R_sameText(x, word)
+        ? `“${word}” đang được đánh dấu luôn dịch (\`${x}: ~\`). Accept sẽ gỡ mục đó khỏi file ghi đè (áp dụng cho mọi video).`
+        : `“${word}” xung đột với “${x}” đang được đánh dấu luôn dịch (\`${x}: ~\`). Accept sẽ gỡ mục đó khỏi file ghi đè (áp dụng cho mọi video).`,
+    );
+    return { lines, resolve: true };
+  }
+
+  /**
+   * "Luôn dịch" / "Loại trừ" / "Loại trừ thuật ngữ" các từ `words` (D44): từ trùng trong
+   * `report.allowlist` (file người dùng) → dòng nêu xung đột và vào `unallow`; trùng
+   * `report.builtin_allow` (có sẵn, không gỡ được) → dòng nêu từ vẫn không bị báo.
+   */
+  function excludeConflicts(words, report) {
+    const lines = [];
+    const unallow = [];
+    for (const word of words || []) {
+      for (const x of conflictFor(word, report && report.allowlist)) {
+        if (!unallow.includes(x)) unallow.push(x);
+        lines.push(
+          R_sameText(x, word)
+            ? `“${word}” đang được cho phép (english_allowlist.yaml). Accept sẽ gỡ nó khỏi danh sách cho phép.`
+            : `“${word}” xung đột với “${x}” đang được cho phép (english_allowlist.yaml). Accept sẽ gỡ “${x}” khỏi danh sách cho phép.`,
+        );
+      }
+      const builtin = conflictFor(word, report && report.builtin_allow);
+      if (builtin.length) {
+        lines.push(`“${builtin[0]}” thuộc danh sách có sẵn — vẫn không bị báo trong câu VI dù đã luôn dịch.`);
+      }
+    }
+    return { lines, unallow };
+  }
+
+  const R_sameText = (a, b) => String(a).replace(/\s+/g, " ").trim().toLowerCase() === String(b).replace(/\s+/g, " ").trim().toLowerCase();
+
   function badgeText(open) {
     const n = Number(open) || 0;
     if (n <= 0) return "";
@@ -212,6 +284,11 @@
     visibleItems,
     termIssueCount,
     badgeText,
+    wordForms,
+    sameWord,
+    conflictFor,
+    allowConflict,
+    excludeConflicts,
   };
 
   if (typeof module === "object" && module.exports) module.exports = api;

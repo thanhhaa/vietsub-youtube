@@ -166,3 +166,45 @@ def test_report_and_estimate_read_only(settings: Settings, translated: VideoCach
     assert row.issues[0].key == "english_word:5:parameters" and row.start == 12.0
     assert report.estimate is not None and report.estimate.retranslate_per_sentence_usd > 0
     assert report.estimate.suggest_base_usd > 0
+
+
+# --- improve-extension-ux 1.3: báo cáo nêu xung đột (D44) -----------------------------------
+
+
+def test_report_conflict_data_set(settings: Settings, translated: VideoCache) -> None:
+    before = build_report(settings, VID)
+    assert before.conflicts == [] and before.allowlist == [] and before.excluded == []
+    assert "video" in before.builtin_allow and before.builtin_allow == sorted(before.builtin_allow)
+
+    settings.allowlist_path.write_text("- input\n- Data Set\n- video\n", encoding="utf-8")
+    settings.overrides_path.write_text("data set: ~\nLayer: ~\nloss: hàm mất mát\n", encoding="utf-8")
+    report = build_report(settings, VID)
+    assert report.allowlist == ["data set", "input", "video"]
+    assert report.excluded == ["data set", "layer"]
+    assert [c.model_dump() for c in report.conflicts] == [{"allow": "data set", "excluded": "data set"}]
+    assert report.counts == before.counts and report.open == before.open
+
+
+def test_report_conflict_plural(settings: Settings, translated: VideoCache) -> None:
+    settings.allowlist_path.write_text("- parameters\n", encoding="utf-8")
+    settings.overrides_path.write_text("parameter: ~\n", encoding="utf-8")
+    report = build_report(settings, VID)
+    assert [(c.allow, c.excluded) for c in report.conflicts] == [("parameters", "parameter")]
+
+
+def test_report_no_conflict_and_builtin_not_counted(settings: Settings, translated: VideoCache) -> None:
+    settings.allowlist_path.write_text("- input\n", encoding="utf-8")
+    settings.overrides_path.write_text("video: ~\nlayer: ~\n", encoding="utf-8")  # "video" là BUILTIN_ALLOW
+    report = build_report(settings, VID)
+    assert report.conflicts == []
+
+
+def test_report_counts_same_with_or_without_conflict(settings: Settings, translated: VideoCache) -> None:
+    settings.overrides_path.write_text("cluster: ~\n", encoding="utf-8")
+    settings.allowlist_path.write_text("- input\n", encoding="utf-8")
+    plain = build_report(settings, VID)
+    settings.allowlist_path.write_text("- input\n- clusters\n", encoding="utf-8")
+    clash = build_report(settings, VID)
+    assert len(clash.conflicts) == 1 and plain.conflicts == []
+    assert (clash.counts, clash.open, clash.ignored) == (plain.counts, plain.open, plain.ignored)
+    assert clash.sentences == plain.sentences and clash.glossary == plain.glossary

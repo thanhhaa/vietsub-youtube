@@ -5,7 +5,7 @@
  */
 importScripts("api.js");
 
-const { createClient, handleMessage, normalizeServerUrl, DEFAULT_SERVER_URL } = self.VietsubApi;
+const { createClient, createFileSource, handleMessage, normalizeServerUrl, DEFAULT_SERVER_URL } = self.VietsubApi;
 
 async function getServerUrl() {
   const { serverUrl } = await chrome.storage.local.get("serverUrl");
@@ -20,6 +20,8 @@ async function getServerUrl() {
 const client = createClient({
   fetch: (...args) => fetch(...args),
   getServerUrl,
+  // phụ đề nạp tay (popup ghi `srt:<id>` khi bấm Áp dụng) đứng trước server local (D42)
+  firstReadSources: [createFileSource({ getItem: async (key) => (await chrome.storage.local.get(key))[key] })],
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {

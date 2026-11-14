@@ -35,7 +35,14 @@ from vietsub.models import (
 from vietsub.pipeline import load_translation, translate_config, update_review_meta, write_outputs
 from vietsub.resegment import CueLayout, build_cues
 from vietsub.translate import Notes, TranslationError, Translator, script_note
-from vietsub.validate import allowed_words, compute_review, compute_warnings, gloss_issues
+from vietsub.validate import (
+    BUILTIN_ALLOW,
+    compute_review,
+    compute_warnings,
+    find_conflicts,
+    gloss_issues,
+    load_allowlist,
+)
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 SUGGEST_PROMPT = PROMPTS_DIR / "suggest_meaning.md"
@@ -55,7 +62,8 @@ class VideoContext:
     glossary: list[GlossaryEntry]
     summary: str
     overrides: Overrides
-    allow: frozenset[str]
+    allow: frozenset[str]  # BUILTIN_ALLOW ∪ file người dùng
+    user_allow: frozenset[str] = frozenset()  # chỉ file người dùng (D44)
 
 
 def load_context(settings: Settings, video_id: str) -> VideoContext:
@@ -66,13 +74,13 @@ def load_context(settings: Settings, video_id: str) -> VideoContext:
     if not cache.step_path("cues").exists():
         raise NotTranslated(f"Video {video_id} chưa có phụ đề")
     overrides = load_overrides(settings.overrides_path)
-    allow = allowed_words(settings.allowlist_path)
+    user_allow = load_allowlist(settings.allowlist_path)
     sentences = [Sentence.model_validate(x) for x in cache.read_step("sentences")]
     llm = GlossaryLLMResult.model_validate(cache.read_step("glossary_llm"))
     glossary = merge_glossary(llm.terms, overrides.terms, texts=[s.text for s in sentences],
                               excluded=overrides.excluded)
     return VideoContext(cache, sentences, load_translation(cache), glossary, llm.summary,
-                        overrides, allow)
+                        overrides, BUILTIN_ALLOW | user_allow, user_allow)
 
 
 # ---------------------------------------------------------------------------
@@ -105,9 +113,16 @@ def report_from_context(settings: Settings, video_id: str, ctx: VideoContext) ->
     warnings = compute_warnings(ctx.sentences, ctx.translations, ctx.glossary,
                                 settings.min_length_ratio, allow=ctx.allow,
                                 excluded=ctx.overrides.excluded)
-    return compute_review(video_id, ctx.sentences, ctx.translations, ctx.glossary,
-                          warnings=warnings, glossary_warnings=gloss_issues(ctx.glossary, ctx.allow),
-                          ignored=ctx.cache.load_ignored())
+    report = compute_review(video_id, ctx.sentences, ctx.translations, ctx.glossary,
+                            warnings=warnings,
+                            glossary_warnings=gloss_issues(ctx.glossary, ctx.allow),
+                            ignored=ctx.cache.load_ignored())
+    excluded = {" ".join(e.split()).lower() for e in ctx.overrides.excluded}
+    report.allowlist = sorted(ctx.user_allow)
+    report.builtin_allow = sorted(BUILTIN_ALLOW)
+    report.excluded = sorted(excluded)
+    report.conflicts = find_conflicts(ctx.user_allow, excluded)
+    return report
 
 
 def build_report(settings: Settings, video_id: str, pricing: Pricing | None = None) -> ReviewReport:

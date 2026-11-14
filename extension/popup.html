@@ -3,59 +3,250 @@
 <head>
   <meta charset="utf-8">
   <title>Vietsub</title>
+  <link rel="stylesheet" href="ui.css">
   <style>
-    :root { color-scheme: light dark; --muted: #666; --ok: #1b7f3b; --bad: #b3261e; --border: #ccc; }
-    @media (prefers-color-scheme: dark) { :root { --muted: #aaa; --ok: #6fcf8f; --bad: #f28b82; --border: #555; } }
-    body { width: 300px; margin: 0; padding: 12px 14px; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-    h1 { font-size: 15px; margin: 0 0 10px; }
-    fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 0 0 10px; padding: 8px 10px; }
-    legend { padding: 0 4px; font-weight: 600; }
-    label { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
-    select { margin-left: auto; }
-    .row { display: flex; gap: 6px; margin-top: 4px; }
-    input[type="text"] { flex: 1; min-width: 0; font: inherit; padding: 3px 5px; }
-    button { font: inherit; }
-    #server-status { margin: 6px 0 0; white-space: pre-line; color: var(--muted); }
-    #server-status.ok { color: var(--ok); }
-    #server-status.bad { color: var(--bad); }
-    code { font-size: 12px; }
-    #review-status { margin: 0; white-space: pre-line; color: var(--muted); }
-    #review-status.bad { color: var(--bad); }
-    #review-count { font-weight: 600; }
-    #review-open { margin-left: auto; }
+    /* Popup hai cột 760px, cao < 600px (giới hạn popup của Chrome 800×600) — hiện đủ, không cuộn (D39). */
+    html, body { overflow: hidden; }
+    body { width: 760px; padding: 0 0 14px; }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 18px;
+      border-bottom: 0.5px solid var(--separator);
+      background: var(--group);
+    }
+    .app-icon {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: linear-gradient(160deg, #4facfe, #0060df);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), inset 0 0 0 0.5px rgba(255, 255, 255, 0.25);
+      color: #fff;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: -0.02em;
+    }
+    h1 { margin: 0; font-size: 14px; font-weight: 600; }
+    header .hint { margin: 0; }
+    .header-text { line-height: 1.25; }
+
+    main { display: grid; grid-template-columns: 330px 1fr; gap: 16px; padding: 12px 16px 0; align-items: start; }
+    .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+    /* ---------- thẻ video (D38) ---------- */
+    .card { padding: 12px 14px; }
+    .card-head { display: flex; align-items: center; gap: 10px; min-height: 26px; }
+    .status { display: inline-flex; align-items: center; gap: 9px; flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
+    .status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .meta { margin: 10px 0 0; padding: 0; list-style: none; border-top: 0.5px solid var(--separator); }
+    .meta li { display: flex; gap: 10px; min-width: 0; padding: 6px 0; border-bottom: 0.5px solid var(--separator); }
+    .meta .k { flex: 0 0 52px; color: var(--muted); }
+    .meta .v { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .progress { height: 5px; margin-top: 10px; border-radius: 3px; background: var(--track); overflow: hidden; }
+    .progress span { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width 0.3s; }
+    #card-detail { margin: 8px 0 0; white-space: pre-line; }
+    .review {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+    }
+    .review span { flex: 1; font-weight: 600; }
+    .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .card-actions:not(:has(> :not([hidden]))) { display: none; }
+
+    /* ---------- file .srt (D40) ---------- */
+    .srt-row .row-main { gap: 8px; }
+    .srt-lang { flex: 0 0 66px; font-weight: 500; }
+    .srt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+    .srt-name.empty { color: var(--muted); font-weight: 400; }
+    .srt-info { display: flex; align-items: center; gap: 6px; margin: 3px 0 0 74px; min-width: 0; }
+    .srt-meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tag { flex: none; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 600; background: var(--track); color: var(--muted); }
+    .tag[data-kind="draft"] { background: rgba(255, 159, 10, 0.16); color: var(--warn); }
+    .tag[data-kind="used"] { background: rgba(52, 199, 89, 0.16); color: var(--ok); }
+    .btn-icon {
+      flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+      background: var(--track); color: var(--muted); font: 600 13px/20px inherit; cursor: pointer;
+    }
+    .btn-icon:hover { color: var(--fg); }
+    .srt-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    #srt-msg { flex: 1 0 100%; margin: 0; white-space: pre-line; }
+    .srt-buttons { display: flex; gap: 8px; margin-left: auto; }
+
+    /* ---------- tuỳ chọn hiển thị ---------- */
+    .row .segmented { margin-top: 0; }
+    .range { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+    .range .slider { flex: 1; min-width: 0; }
+    .range output {
+      flex: 0 0 42px;
+      padding: 1px 0;
+      border-radius: 5px;
+      background: var(--track);
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    /* ---------- server ---------- */
+    details.group { padding: 0; }
+    summary { display: flex; align-items: center; gap: 9px; padding: 10px 12px; cursor: pointer; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: ""; width: 6px; height: 6px; margin: 0 2px 0 auto; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform 0.15s; }
+    details[open] summary::after { transform: rotate(45deg); }
+    summary b { font-weight: 600; }
+    #server-summary { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .server-body { padding: 0 12px 10px; }
+    .server-row { display: flex; gap: 6px; }
+    .server-row .field { flex: 1; min-width: 0; }
+    #server-status { margin: 6px 0 0; white-space: pre-line; }
   </style>
 </head>
 <body>
-  <h1>Vietsub</h1>
-
-  <fieldset>
-    <legend>Hiển thị</legend>
-    <label><input type="radio" name="mode" value="en"> Chỉ tiếng Anh</label>
-    <label><input type="radio" name="mode" value="vi"> Chỉ tiếng Việt</label>
-    <label><input type="radio" name="mode" value="bilingual"> Song ngữ (EN trên, VI dưới)</label>
-    <label>Cỡ chữ <select id="fontScale"></select></label>
-    <label><input type="checkbox" id="showTerms"> Khung thuật ngữ</label>
-    <label><input type="checkbox" id="hideNative"> Ẩn phụ đề gốc của YouTube</label>
-  </fieldset>
-
-  <fieldset>
-    <legend>Kiểm tra bản dịch</legend>
-    <div class="row" id="review-row" hidden>
-      <span id="review-count"></span>
-      <button id="review-open" type="button">Kiểm tra</button>
+  <header>
+    <span class="app-icon" aria-hidden="true">Vi</span>
+    <div class="header-text">
+      <h1>Vietsub</h1>
+      <p class="hint">Phụ đề tiếng Việt và khung thuật ngữ cho YouTube</p>
     </div>
-    <p id="review-status">Đang kiểm tra…</p>
-  </fieldset>
+  </header>
 
-  <fieldset>
-    <legend>Server</legend>
-    <div class="row">
-      <input type="text" id="serverUrl" spellcheck="false" aria-label="Địa chỉ server">
-      <button id="saveServer" type="button">Lưu</button>
-      <button id="resetServer" type="button" title="Về mặc định">↺</button>
+  <main>
+    <!-- Cột trái: video đang mở + server -->
+    <div class="col">
+      <section>
+        <h2 class="group-title">VIDEO ĐANG MỞ</h2>
+        <!-- Thẻ trạng thái video của tab đang mở (D38) -->
+        <div id="card" class="group card" aria-live="polite">
+          <div class="card-head">
+            <span class="status" id="card-state" data-tone="idle"><span class="dot"></span><span class="status-text" id="card-state-text">Đang kiểm tra…</span></span>
+            <button class="btn btn-secondary" id="toggle" type="button" hidden>Tắt</button>
+          </div>
+          <ul class="meta" id="card-meta" hidden>
+            <li><span class="k">Video</span><code class="v" id="card-video"></code></li>
+            <li id="card-source-row" hidden><span class="k">Nguồn</span><span class="v" id="card-source"></span></li>
+          </ul>
+          <div class="progress" id="card-progress" hidden><span></span></div>
+          <p class="hint" id="card-detail" hidden></p>
+          <div class="review" id="review-row" hidden>
+            <span id="review-count"></span>
+            <button class="btn btn-primary" id="review-open" type="button">Kiểm tra</button>
+          </div>
+          <p class="hint" id="review-status" hidden></p>
+          <div class="card-actions" id="card-actions"></div>
+        </div>
+      </section>
+
+      <!-- Chọn file .srt ngay trong popup; file chọn xong lưu nháp ngay nên popup đóng cũng không mất (D40) -->
+      <section id="srt-section" hidden>
+        <h2 class="group-title">FILE .SRT</h2>
+        <div class="group" id="srt">
+          <div class="row srt-row" data-lang="en">
+            <div class="row-main">
+              <span class="srt-lang">Tiếng Anh</span>
+              <span class="srt-name"></span>
+              <button class="btn-icon drop" type="button" title="Bỏ file này" aria-label="Bỏ file tiếng Anh" hidden>×</button>
+              <button class="btn btn-secondary pick" type="button">Chọn file…</button>
+            </div>
+            <p class="hint srt-info" hidden><span class="tag" hidden></span><span class="srt-meta"></span></p>
+            <input type="file" accept=".srt,application/x-subrip,text/plain" hidden>
+          </div>
+          <div class="row srt-row" data-lang="vi">
+            <div class="row-main">
+              <span class="srt-lang">Tiếng Việt</span>
+              <span class="srt-name"></span>
+              <button class="btn-icon drop" type="button" title="Bỏ file này" aria-label="Bỏ file tiếng Việt" hidden>×</button>
+              <button class="btn btn-secondary pick" type="button">Chọn file…</button>
+            </div>
+            <p class="hint srt-info" hidden><span class="tag" hidden></span><span class="srt-meta"></span></p>
+            <input type="file" accept=".srt,application/x-subrip,text/plain" hidden>
+          </div>
+          <div class="row srt-foot" id="srt-foot" hidden>
+            <p class="hint" id="srt-msg" hidden></p>
+            <div class="srt-buttons">
+              <button class="btn btn-danger" id="srt-remove" type="button" hidden>Gỡ .srt</button>
+              <button class="btn btn-secondary" id="srt-discard" type="button" hidden>Bỏ chọn</button>
+              <button class="btn btn-primary" id="srt-apply" type="button" hidden>Áp dụng</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="group-title">KẾT NỐI</h2>
+        <details id="server" class="group">
+          <summary><span class="dot" id="server-dot"></span><b>Server</b><span class="hint" id="server-summary">Đang kiểm tra…</span></summary>
+          <div class="server-body">
+            <div class="server-row">
+              <input class="field" type="text" id="serverUrl" spellcheck="false" aria-label="Địa chỉ server">
+              <button class="btn btn-primary" id="saveServer" type="button">Lưu</button>
+              <button class="btn btn-secondary" id="resetServer" type="button" title="Về mặc định">↺</button>
+            </div>
+            <p class="hint" id="server-status">Đang kiểm tra…</p>
+          </div>
+        </details>
+      </section>
     </div>
-    <p id="server-status">Đang kiểm tra…</p>
-  </fieldset>
+
+    <!-- Cột phải: tuỳ chọn hiển thị -->
+    <div class="col">
+      <section>
+        <h2 class="group-title">HIỂN THỊ</h2>
+        <div class="group">
+          <div class="row">
+            <div class="segmented" role="radiogroup" aria-label="Chế độ hiển thị">
+              <label><input type="radio" name="mode" value="en"><span>EN</span></label>
+              <label><input type="radio" name="mode" value="vi"><span>VI</span></label>
+              <label><input type="radio" name="mode" value="bilingual"><span>Song ngữ</span></label>
+            </div>
+            <p class="hint" id="mode-hint"></p>
+          </div>
+          <div class="row">
+            <div class="row-main"><label class="label" for="fontScale">Cỡ chữ</label><select class="popup-select" id="fontScale"></select></div>
+            <p class="hint">Theo % cỡ chữ mặc định, tự co giãn theo kích thước player.</p>
+          </div>
+          <div class="row">
+            <div class="row-main"><label class="label" for="showTerms">Khung thuật ngữ</label><input class="switch" type="checkbox" id="showTerms"></div>
+            <p class="hint">Nghĩa tiếng Việt của thuật ngữ, góc trái phía trên phụ đề.</p>
+          </div>
+          <div class="row">
+            <div class="row-main"><label class="label" for="hideNative">Ẩn phụ đề gốc của YouTube</label><input class="switch" type="checkbox" id="hideNative"></div>
+            <p class="hint">Khi Vietsub đang bật, phụ đề CC của YouTube không chồng lên.</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="group-title">VỊ TRÍ VÀ NỀN</h2>
+        <div class="group">
+          <div class="row">
+            <div class="row-main"><label class="label" for="bottomOffset">Khoảng cách đáy</label></div>
+            <div class="range">
+              <input class="slider" type="range" id="bottomOffset" min="2" max="40" step="1">
+              <output for="bottomOffset" id="bottomOffset-out"></output>
+            </div>
+            <p class="hint">Theo % chiều cao player. Thanh điều khiển YouTube hiện ra thì phụ đề tự tránh lên trên.</p>
+          </div>
+          <div class="row">
+            <div class="row-main"><label class="label" for="bgOpacity">Độ mờ nền</label></div>
+            <div class="range">
+              <input class="slider" type="range" id="bgOpacity" min="0" max="100" step="5">
+              <output for="bgOpacity" id="bgOpacity-out"></output>
+            </div>
+            <p class="hint">Nền sau chữ phụ đề và khung thuật ngữ: 0% là không nền, 100% là nền đặc.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
 
   <script src="api.js"></script>
   <script src="cues.js"></script>

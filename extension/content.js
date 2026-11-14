@@ -4,6 +4,8 @@
  * background (api.js) bằng message theo ý nghĩa.
  * Bảng "Kiểm tra bản dịch" (panel.js, D35) có khi video có phụ đề từ server local; sau thao tác
  * làm đổi bản dịch/glossary, phụ đề được tải lại tại chỗ (không tải lại trang).
+ * Popup hỏi trạng thái qua message `getStatus` và bật/tắt qua `setEnabled` (D38). Phụ đề nạp tay
+ * (`srt:<id>` trong storage.local, D42) đổi thì tải lại phụ đề của video đang xem.
  */
 (() => {
   "use strict";
@@ -14,15 +16,7 @@
   const NOTICE_MS = 9000;
   const SERVER_HINT = "Khởi động server: mở Terminal, chạy\n  cd vietsub-youtube/server && uv run vietsub serve";
 
-  const STAGE_LABELS = {
-    overrides: "đọc glossary ghi đè",
-    source: "lấy transcript",
-    sentences: "ghép câu",
-    glossary: "tạo glossary",
-    translation: "dịch",
-    cues: "chia cue",
-    done: "xong",
-  };
+  const STAGE_LABELS = C.STAGE_LABELS;
 
   /** Trạng thái nút: checking | no_subs | processing | on | off | error | unreachable */
   const state = {
@@ -35,6 +29,8 @@
     progress: 0,
     message: "",
     serverUrl: null,
+    source: null, // nguồn đọc của phụ đề đang dùng: "file" | "local" | … (D38)
+    files: null, // {en?, vi?} tên file khi source === "file"
     retry: null,
     pollTimer: 0,
     rafId: 0,
@@ -67,7 +63,7 @@
     style.id = "vietsub-dynamic-style";
     style.textContent = [
       `${SEL.player}.vietsub-hide-native ${SEL.nativeCaptions} { display: none !important; }`,
-      `${SEL.player}.${SEL.autohideClass} .vietsub-stack { bottom: 4%; }`,
+      `${SEL.player}.${SEL.autohideClass} .vietsub-stack { bottom: var(--vietsub-bottom); }`,
     ].join("\n");
     (document.head || document.documentElement).appendChild(style);
   }
@@ -104,13 +100,42 @@
     const data = res.result.data || {};
     state.cues = Array.isArray(data.cues) ? data.cues : [];
     state.glossaryMap = C.buildGlossaryMap(data.glossary);
+    rememberSource(res.result);
     state.lastIdx = -2;
     state.dirty = true;
   }
 
+  function rememberSource(result) {
+    state.source = result.source || null;
+    state.files = result.source === "file" ? (result.data && result.data.files) || {} : null;
+  }
+
+  /** Trạng thái cho thẻ trong popup (D38) — đúng những gì nút trên player đang thể hiện. */
+  function statusSnapshot() {
+    const hasSubs = state.status === "on" || state.status === "off";
+    return {
+      videoId: state.videoId,
+      status: state.status,
+      stage: state.stage,
+      progress: state.progress || 0,
+      message: state.message || "",
+      serverUrl: state.serverUrl,
+      source: hasSubs ? state.source : null,
+      cueCount: hasSubs ? state.cues.length : 0,
+      files: hasSubs ? state.files : null,
+    };
+  }
+
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (msg && msg.type === "openReviewPanel") {
+    if (!msg) return;
+    if (msg.type === "openReviewPanel") {
       sendResponse({ ok: panel.open() });
+    } else if (msg.type === "getStatus") {
+      sendResponse({ ok: true, result: statusSnapshot() });
+    } else if (msg.type === "setEnabled") {
+      // như bấm nút Vietsub, nhưng chỉ khi đã có phụ đề — popup không tạo job dịch
+      if (state.status === "on" || state.status === "off") setStatus(msg.on ? "on" : "off");
+      sendResponse({ ok: true, result: statusSnapshot() });
     }
   });
 
@@ -317,6 +342,8 @@
     if (ui.root) {
       ui.root.dataset.mode = settings.mode;
       ui.root.style.setProperty("--vietsub-scale", String(settings.fontScale / 100));
+      ui.root.style.setProperty("--vietsub-bottom", `${settings.bottomOffset}%`);
+      ui.root.style.setProperty("--vietsub-bg", String(settings.bgOpacity / 100));
     }
     applyHideNative();
     state.dirty = true;
@@ -367,8 +394,9 @@
     const data = res.result.data || {};
     state.cues = Array.isArray(data.cues) ? data.cues : [];
     state.glossaryMap = C.buildGlossaryMap(data.glossary);
+    rememberSource(res.result);
     setStatus("on"); // video đã dịch → hiện ngay, không phải bấm
-    panel.setVideo(res.result.source === "local" ? videoId : null); // nguồn cloud không có báo cáo
+    panel.setVideo(res.result.source === "local" ? videoId : null); // nguồn file/cloud không có báo cáo
   }
 
   async function startJob() {
@@ -407,6 +435,8 @@
     hideNotice();
     state.cues = [];
     state.glossaryMap = new Map();
+    state.source = null;
+    state.files = null;
     state.retry = null;
     setStatus("checking", { stage: null, progress: 0, message: "" });
   }
@@ -450,6 +480,10 @@
     } else if (area === "local" && changes.serverUrl && state.videoId) {
       teardown(); // đổi địa chỉ server → tải lại phụ đề theo địa chỉ mới
       ensureUi();
+      loadSubs();
+    } else if (area === "local" && state.videoId && changes[`srt:${state.videoId}`]) {
+      // nạp hoặc gỡ .srt của video đang xem (D42) → tải lại theo thứ tự nguồn đọc
+      panel.setVideo(null);
       loadSubs();
     }
   });

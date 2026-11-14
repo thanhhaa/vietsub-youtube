@@ -232,7 +232,7 @@ def test_allowlist_on_two_videos(api: Any) -> None:
     client, s, _ = api(videos=(VID, VID_B))
     assert client.get(f"/subs/{VID}/review").json()["open"] == 1
     r = client.post("/review/allowlist", json={"word": "parameters"})
-    assert r.json() == {"ok": True, "added": True}
+    assert r.json() == {"ok": True, "added": True, "unexcluded": []}
     assert client.post("/review/allowlist", json={"word": "Parameters"}).json()["added"] is False
     for vid in (VID, VID_B):
         assert client.get(f"/subs/{vid}/review").json()["open"] == 0
@@ -283,3 +283,175 @@ def test_review_runner_unused_in_get(api: Any) -> None:
     manager.review_runner = review
     client.get(f"/subs/{VID}/review")
     assert review.specs == []
+
+
+# --- improve-extension-ux 1.4: giải quyết xung đột cho phép/luôn dịch (D45) -----------------
+
+OVR_LAYER = "# nhóm luôn dịch\nmodel: ~   # mô hình\nlayer: ~   # lớp\nloss: hàm mất mát\n"
+
+
+@pytest.fixture
+def reglossary_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    import vietsub.api
+
+    calls: list[str] = []
+    real = vietsub.api.reglossary
+
+    def spy(settings: Any, video_id: str) -> Any:
+        calls.append(video_id)
+        return real(settings, video_id)
+
+    monkeypatch.setattr(vietsub.api, "reglossary", spy)
+    return calls
+
+
+def test_allow_with_resolve(api: Any, reglossary_calls: list[str]) -> None:
+    """Scenario "Cho phép kèm giải quyết xung đột"."""
+    client, s, _ = api()
+    s.overrides_path.write_text(OVR_LAYER, encoding="utf-8")
+    r = client.post("/review/allowlist", json={"word": "layer", "resolve": True, "video_id": VID})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"ok": True, "added": True, "unexcluded": ["layer"]}
+    assert "- layer\n" in s.allowlist_path.read_text(encoding="utf-8")
+    assert s.overrides_path.read_text(encoding="utf-8") == (
+        "# nhóm luôn dịch\nmodel: ~   # mô hình\nloss: hàm mất mát\n")
+    assert (s.overrides_path.parent / (s.overrides_path.name + ".bak")).read_text(encoding="utf-8") == OVR_LAYER
+    assert reglossary_calls == [VID]
+
+
+def test_allow_without_resolve_keeps_overrides(api: Any, reglossary_calls: list[str]) -> None:
+    """Scenario "Cho phép không kèm giải quyết xung đột" — cũng là request kiểu cũ."""
+    client, s, _ = api()
+    s.overrides_path.write_text(OVR_LAYER, encoding="utf-8")
+    r = client.post("/review/allowlist", json={"word": "layer"})
+    assert r.json() == {"ok": True, "added": True, "unexcluded": []}
+    assert s.overrides_path.read_text(encoding="utf-8") == OVR_LAYER
+    assert reglossary_calls == []
+    report = client.get(f"/subs/{VID}/review").json()
+    assert report["conflicts"] == [{"allow": "layer", "excluded": "layer"}]
+
+
+def test_allow_resolve_plural_and_nothing_to_remove(api: Any, reglossary_calls: list[str]) -> None:
+    client, s, _ = api()
+    s.overrides_path.write_text("parameter: ~\n", encoding="utf-8")
+    r = client.post("/review/allowlist", json={"word": "parameters", "resolve": True, "video_id": VID})
+    assert r.json()["unexcluded"] == ["parameter"] and s.overrides_path.read_text(encoding="utf-8") == ""
+    r = client.post("/review/allowlist", json={"word": "pixel", "resolve": True, "video_id": VID})
+    assert r.json() == {"ok": True, "added": True, "unexcluded": []}
+    assert reglossary_calls == [VID]  # lần 2 không gỡ gì → không áp lại glossary
+
+
+def test_allow_resolve_broken_overrides_untouched(api: Any) -> None:
+    client, s, _ = api()
+    s.allowlist_path.write_text("- input\n", encoding="utf-8")
+    s.overrides_path.write_text("layer: ~\nbad: [oops\n", encoding="utf-8")
+    r = client.post("/review/allowlist", json={"word": "layer", "resolve": True, "video_id": VID})
+    assert r.status_code == 500 and re.search(r":\d+:\d+", r.json()["detail"])
+    assert s.allowlist_path.read_bytes() == b"- input\n"
+    assert s.overrides_path.read_bytes() == b"layer: ~\nbad: [oops\n"
+
+
+def test_allow_resolve_second_file_fails_restores_allowlist(api: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    import vietsub.overrides_writer as ow
+    from vietsub.glossary import OverridesError
+
+    client, s, _ = api()
+    s.allowlist_path.write_text("# đầu\n- input\n", encoding="utf-8")
+    s.overrides_path.write_text(OVR_LAYER, encoding="utf-8")
+
+    def boom(path: Path, words: Any) -> list[str]:
+        raise OverridesError(path, "giả lập lỗi ghi", None, None)
+
+    monkeypatch.setattr(ow, "remove_excluded", boom)
+    r = client.post("/review/allowlist", json={"word": "layer", "resolve": True, "video_id": VID})
+    assert r.status_code == 500
+    assert s.allowlist_path.read_bytes() == "# đầu\n- input\n".encode()
+    assert s.overrides_path.read_text(encoding="utf-8") == OVR_LAYER
+
+
+def test_allow_unknown_video_and_bad_id(api: Any) -> None:
+    client, s, _ = api()
+    assert client.post("/review/allowlist", json={"word": "x", "resolve": True,
+                                                  "video_id": VID_B}).status_code == 404
+    assert client.post("/review/allowlist", json={"word": "x", "video_id": "bad"}).status_code == 422
+    assert not s.allowlist_path.exists()
+
+
+def test_exclude_with_unallow(api: Any) -> None:
+    """Scenario "Luôn dịch kèm gỡ khỏi danh sách cho phép"."""
+    client, s, _ = api()
+    s.allowlist_path.write_text("# đầu\n- input\n- data set\n", encoding="utf-8")
+    s.overrides_path.write_text("loss: hàm mất mát\n", encoding="utf-8")
+    assert client.get(f"/subs/{VID}/review").json()["conflicts"] == []
+    r = client.post(f"/subs/{VID}/review/glossary", json={"exclude": ["data set"], "unallow": ["data set"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["conflicts"] == [] and r.json()["allowlist"] == ["input"]
+    assert "data set: ~" in s.overrides_path.read_text(encoding="utf-8")
+    assert s.allowlist_path.read_text(encoding="utf-8") == "# đầu\n- input\n"
+
+
+def test_keep_excluded_for_existing_conflict(api: Any) -> None:
+    """"Giữ luôn dịch": `exclude` đã có là no-op, chỉ gỡ khỏi danh sách cho phép."""
+    client, s, _ = api()
+    s.allowlist_path.write_text("- data set\n", encoding="utf-8")
+    s.overrides_path.write_text("data set: ~\n", encoding="utf-8")
+    assert client.get(f"/subs/{VID}/review").json()["conflicts"] == [
+        {"allow": "data set", "excluded": "data set"}]
+    r = client.post(f"/subs/{VID}/review/glossary", json={"exclude": ["data set"], "unallow": ["data set"]})
+    assert r.status_code == 200 and r.json()["conflicts"] == []
+    assert s.overrides_path.read_text(encoding="utf-8") == "data set: ~\n"
+
+
+def test_unallow_broken_overrides_both_untouched(api: Any) -> None:
+    """Scenario "File ghi đè hỏng khi có yêu cầu gỡ"."""
+    client, s, _ = api()
+    s.allowlist_path.write_text("- data set\n", encoding="utf-8")
+    s.overrides_path.write_text("loss: [oops\n", encoding="utf-8")
+    r = client.post(f"/subs/{VID}/review/glossary", json={"exclude": ["data set"], "unallow": ["data set"]})
+    assert r.status_code == 500 and re.search(r":\d+:\d+", r.json()["detail"])
+    assert s.allowlist_path.read_bytes() == b"- data set\n"
+    assert s.overrides_path.read_bytes() == b"loss: [oops\n"
+    assert not (s.allowlist_path.parent / (s.allowlist_path.name + ".bak")).exists()
+
+
+def test_unallow_second_file_fails_restores_allowlist(api: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    import vietsub.overrides_writer as ow
+    from vietsub.glossary import OverridesError
+
+    client, s, _ = api()
+    s.allowlist_path.write_text("- data set\n", encoding="utf-8")
+
+    def boom(path: Path, *a: Any, **k: Any) -> None:
+        raise OverridesError(path, "giả lập lỗi ghi", None, None)
+
+    monkeypatch.setattr(ow, "apply_override_edits", boom)
+    r = client.post(f"/subs/{VID}/review/glossary", json={"exclude": ["data set"], "unallow": ["data set"]})
+    assert r.status_code == 500
+    assert s.allowlist_path.read_bytes() == b"- data set\n"
+
+
+@pytest.mark.parametrize("unallow", [[""], ["  "], [f"w{i}" for i in range(21)]])
+def test_unallow_422(api: Any, unallow: list[str]) -> None:
+    client, s, _ = api()
+    s.allowlist_path.write_text("- data set\n", encoding="utf-8")
+    r = client.post(f"/subs/{VID}/review/glossary", json={"exclude": ["data set"], "unallow": unallow})
+    assert r.status_code == 422
+    assert s.allowlist_path.read_bytes() == b"- data set\n"
+
+
+def test_resolve_endpoints_409_while_job_running(api: Any) -> None:
+    runner = ControlledRunner()
+    client, s, _ = api(runner=runner)
+    job = client.post("/jobs", json={"video_id": VID, "force": "cues"}).json()
+    assert runner.started.wait(5)
+    s.allowlist_path.write_text("- data set\n", encoding="utf-8")
+    s.overrides_path.write_text("layer: ~\n", encoding="utf-8")
+    calls = [
+        client.post("/review/allowlist", json={"word": "layer", "resolve": True, "video_id": VID}),
+        client.post(f"/subs/{VID}/review/glossary", json={"exclude": ["data set"], "unallow": ["data set"]}),
+    ]
+    assert [c.status_code for c in calls] == [409, 409]
+    assert s.allowlist_path.read_bytes() == b"- data set\n"
+    assert s.overrides_path.read_bytes() == b"layer: ~\n"
+    runner.release.set()
+    wait_status(client, job["job_id"], "done")

@@ -3,8 +3,9 @@
  *
  * - Content script và popup gửi message theo ý nghĩa (`health`, `getSubs`, `createJob`,
  *   `getJob`, `reglossary`) tới background; background chuyển cho `handleMessage`.
- * - `getSubs` đi qua danh sách nguồn đọc theo thứ tự ưu tiên. MVP chỉ có server local;
- *   change add-cloud-sync thêm nguồn cloud vào sau mà không đổi content script/popup.
+ * - `getSubs` đi qua danh sách nguồn đọc theo thứ tự ưu tiên: phụ đề nạp tay từ file `.srt`
+ *   (`createFileSource`, improve-extension-ux D42) → server local → nguồn phụ (add-cloud-sync
+ *   thêm nguồn cloud) mà không đổi content script/popup.
  * - Thao tác ghi (`createJob`, `getJob`, `reglossary`) chỉ đi tới server local.
  * - Bảng Kiểm tra bản dịch (add-translation-review, D35): `getReview`, `retranslate`, `suggest`,
  *   `saveGlossary`, `setIgnored`, `allowWord` — CHỈ tới server local, kể cả `getReview`
@@ -113,6 +114,39 @@
     if (!x.every(isText)) throw new ApiError("invalid", "Từ loại trừ không được rỗng.");
   }
 
+  /** `unallow` (D45): danh sách ≤ 20 từ không rỗng cần gỡ khỏi danh sách cho phép. */
+  function checkUnallow(unallow) {
+    if (unallow === undefined || unallow === null) return;
+    if (!Array.isArray(unallow) || unallow.length > MAX_PHRASES || !unallow.every(isText)) {
+      throw new ApiError("invalid", `unallow phải là danh sách tối đa ${MAX_PHRASES} từ không rỗng.`);
+    }
+  }
+
+  /**
+   * Nguồn đọc phụ đề nạp tay (D42): khoá `srt:<id>` trong `chrome.storage.local`, giá trị
+   * `{v, files: {en?, vi?}, cues, savedAt}`. Dữ liệu hỏng (không có mảng `cues`) coi như không có.
+   * @param {{getItem: (key: string) => Promise<any>}} deps
+   */
+  function createFileSource(deps) {
+    return {
+      name: "file",
+      // "không có bản nạp tay" chỉ là tra storage trên máy, không phải câu trả lời của một server:
+      // không được che lỗi kết nối của server local (`readSubs`)
+      quietMiss: true,
+      async getSubs(videoId) {
+        let value;
+        try {
+          value = await deps.getItem(`srt:${videoId}`);
+        } catch (_) {
+          return null; // không đọc được storage → để server trả lời
+        }
+        if (!value || typeof value !== "object" || !Array.isArray(value.cues)) return null;
+        const files = value.files && typeof value.files === "object" ? value.files : {};
+        return { cues: value.cues, glossary: [], files };
+      },
+    };
+  }
+
   /**
    * Nguồn server local: đọc lẫn ghi.
    * @param {{fetch: Function, getServerUrl: () => Promise<string>, timeoutMs?: number}} deps
@@ -174,15 +208,21 @@
         request(`/subs/${encodeURIComponent(videoId)}/review/retranslate`, { method: "POST", body: { ids } }),
       suggest: (videoId, phrases) =>
         request(`/subs/${encodeURIComponent(videoId)}/review/suggest`, { method: "POST", body: { phrases } }),
-      saveGlossary: (videoId, terms, exclude) =>
+      saveGlossary: (videoId, terms, exclude, unallow) =>
         request(`/subs/${encodeURIComponent(videoId)}/review/glossary`, {
           method: "POST",
-          body: { terms, exclude },
+          body: unallow && unallow.length ? { terms, exclude, unallow } : { terms, exclude },
           timeout: SAVE_GLOSSARY_TIMEOUT_MS,
         }),
       setIgnored: (videoId, key, ignored) =>
         request(`/subs/${encodeURIComponent(videoId)}/review/ignore`, { method: "POST", body: { key, ignored } }),
-      allowWord: (word) => request("/review/allowlist", { method: "POST", body: { word } }),
+      /** `resolve` (D45): đồng thời gỡ mục `từ: ~` khớp; `videoId`: áp lại glossary của video đó. */
+      allowWord(word, resolve, videoId) {
+        const body = { word };
+        if (resolve !== undefined) body.resolve = resolve;
+        if (videoId) body.video_id = videoId;
+        return request("/review/allowlist", { method: "POST", body, timeout: resolve ? SAVE_GLOSSARY_TIMEOUT_MS : undefined });
+      },
     };
   }
 
@@ -190,7 +230,8 @@
    * Đọc phụ đề qua danh sách nguồn theo thứ tự ưu tiên.
    * Nguồn đầu tiên có phụ đề thắng; không nguồn nào có → not_found,
    * trừ khi mọi nguồn đều lỗi kết nối → ném ApiError("unreachable") của nguồn đầu.
-   * @param {Array<{name: string, getSubs: (id: string) => Promise<object|null>}>} sources
+   * Nguồn có `quietMiss` (phụ đề nạp tay) trả `null` thì không tính là đã trả lời.
+   * @param {Array<{name: string, quietMiss?: boolean, getSubs: (id: string) => Promise<object|null>}>} sources
    */
   async function readSubs(sources, videoId) {
     const unreachable = [];
@@ -199,8 +240,8 @@
     for (const source of sources) {
       try {
         const data = await source.getSubs(videoId);
-        anyAnswered = true;
         if (data) return { status: "found", source: source.name, data };
+        if (!source.quietMiss) anyAnswered = true;
       } catch (err) {
         if (err instanceof ApiError && err.kind === "unreachable") unreachable.push(err);
         else if (!otherError) otherError = err;
@@ -213,12 +254,14 @@
   }
 
   /**
+   * Nguồn đọc theo thứ tự `[...firstReadSources, local, ...extraReadSources]` (D42).
    * @param {{fetch: Function, getServerUrl: () => Promise<string>, timeoutMs?: number,
+   *          firstReadSources?: Array<{name: string, getSubs: Function}>,
    *          extraReadSources?: Array<{name: string, getSubs: Function}>}} deps
    */
   function createClient(deps) {
     const local = createLocalServer(deps);
-    const readSources = [local, ...(deps.extraReadSources || [])];
+    const readSources = [...(deps.firstReadSources || []), local, ...(deps.extraReadSources || [])];
     return {
       health: () => local.health(),
       getSubs(videoId) {
@@ -254,19 +297,22 @@
         checkPhrases(phrases);
         return local.suggest(videoId, phrases);
       },
-      saveGlossary(videoId, terms, exclude) {
+      saveGlossary(videoId, terms, exclude, unallow) {
         checkVideoId(videoId);
         checkGlossaryEdit(terms, exclude);
-        return local.saveGlossary(videoId, terms || [], exclude || []);
+        checkUnallow(unallow);
+        return local.saveGlossary(videoId, terms || [], exclude || [], (unallow || []).map((w) => w.trim()));
       },
       setIgnored(videoId, key, ignored) {
         checkVideoId(videoId);
         if (!isText(key) || typeof ignored !== "boolean") throw new ApiError("invalid", "Khoá vấn đề hoặc trạng thái bỏ qua không hợp lệ.");
         return local.setIgnored(videoId, key, ignored);
       },
-      allowWord(word) {
+      allowWord(word, resolve, videoId) {
         if (!isText(word) || word.length > 100) throw new ApiError("invalid", "Từ không hợp lệ.");
-        return local.allowWord(word.trim());
+        if (resolve !== undefined && typeof resolve !== "boolean") throw new ApiError("invalid", "resolve phải là true/false.");
+        if (videoId !== undefined && videoId !== null) checkVideoId(videoId);
+        return local.allowWord(word.trim(), resolve, videoId || undefined);
       },
     };
   }
@@ -302,13 +348,13 @@
           result = await client.suggest(msg.videoId, msg.phrases);
           break;
         case "saveGlossary":
-          result = await client.saveGlossary(msg.videoId, msg.terms, msg.exclude);
+          result = await client.saveGlossary(msg.videoId, msg.terms, msg.exclude, msg.unallow);
           break;
         case "setIgnored":
           result = await client.setIgnored(msg.videoId, msg.key, msg.ignored);
           break;
         case "allowWord":
-          result = await client.allowWord(msg.word);
+          result = await client.allowWord(msg.word, msg.resolve, msg.videoId);
           break;
         default:
           throw new ApiError("invalid", `Message không hỗ trợ: ${msg.type}`);
@@ -326,6 +372,7 @@
     ApiError,
     normalizeServerUrl,
     createLocalServer,
+    createFileSource,
     readSubs,
     createClient,
     handleMessage,

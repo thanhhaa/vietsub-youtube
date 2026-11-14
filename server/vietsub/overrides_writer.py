@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import shutil
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import yaml
@@ -18,7 +18,7 @@ import yaml
 from vietsub.cache import atomic_write_text
 from vietsub.glossary import OverridesError, load_overrides
 from vietsub.models import GlossaryTerm
-from vietsub.validate import load_allowlist
+from vietsub.validate import AllowlistError, forms_overlap, load_allowlist
 
 _NULL_TAG = "tag:yaml.org,2002:null"
 
@@ -177,3 +177,124 @@ def add_allowed_word(path: Path, word: str) -> bool:
         text += "\n"
     atomic_write_text(path, text + f"- {format_scalar(w, in_list=True)}\n")
     return True
+
+
+# ---------------------------------------------------------------------------
+# Gỡ từ khỏi danh sách cho phép / mục `từ: ~` khỏi file ghi đè (D45)
+# ---------------------------------------------------------------------------
+
+
+def _line_span(text: str, start: int, end: int) -> tuple[int, int]:
+    """Trọn các dòng chứa đoạn `[start, end)`: từ đầu dòng tới hết `\n` (gồm comment cuối dòng)."""
+    begin = text.rfind("\n", 0, start) + 1
+    stop = text.find("\n", end)
+    return begin, (len(text) if stop < 0 else stop + 1)
+
+
+def _cut(text: str, spans: Sequence[tuple[int, int]]) -> str:
+    for begin, stop in sorted(spans, reverse=True):  # từ cuối lên để vị trí không lệch
+        text = text[:begin] + text[stop:]
+    return text
+
+
+def _norm(word: str) -> str:
+    return " ".join(word.split()).lower()
+
+
+def _write_checked(path: Path, old: str, new: str, check: Callable[[], None]) -> None:
+    """Chép `.bak`, ghi nguyên tử, đọc lại bằng `check`; lỗi thì khôi phục bản cũ rồi raise."""
+    shutil.copy2(path, path.with_name(path.name + ".bak"))
+    atomic_write_text(path, new)
+    try:
+        check()
+    except Exception:
+        atomic_write_text(path, old)
+        raise
+
+
+def remove_allowed_words(path: Path, words: Sequence[str]) -> list[str]:
+    """Gỡ khỏi danh sách cho phép mọi phần tử khớp một trong `words` (so `_forms`: hoa thường,
+    số nhiều, sở hữu). Xoá trọn dòng của phần tử, giữ mọi dòng khác và comment (D45).
+
+    Trả các từ đã gỡ (chữ thường). Không có gì để gỡ → không ghi, không tạo `.bak`.
+    File sai cú pháp → `AllowlistError`, không ghi."""
+    targets = [_norm(w) for w in words if w.strip()]
+    load_allowlist(path)  # kiểm tra cú pháp/cấu trúc trước khi đụng vào file
+    if not targets or not path.exists():
+        return []
+    old = path.read_text(encoding="utf-8")
+    root = yaml.compose(old, Loader=yaml.SafeLoader)
+    if not isinstance(root, yaml.SequenceNode):  # file rỗng
+        return []
+    if root.flow_style:
+        m = root.start_mark
+        raise AllowlistError(path, "chỉ gỡ được từ khi mỗi dòng một mục `- từ`", m.line + 1,
+                             m.column + 1)
+    removed: list[str] = []
+    spans: list[tuple[int, int]] = []
+    for node in root.value:
+        value = _norm(str(node.value))
+        if any(forms_overlap(value, t) for t in targets):
+            removed.append(value)
+            spans.append(_line_span(old, node.start_mark.index, _value_end(old, node)))
+    if not spans:
+        return []
+
+    def check() -> None:
+        left = load_allowlist(path)
+        if any(w in left for w in removed):
+            raise AllowlistError(path, "đọc lại vẫn thấy từ vừa gỡ", None, None)
+
+    _write_checked(path, old, _cut(old, spans), check)
+    return removed
+
+
+def remove_excluded(path: Path, words: Sequence[str]) -> list[str]:
+    """Gỡ khỏi file ghi đè các mục `từ: ~` khớp một trong `words` (so `_forms`). Mục có nghĩa
+    (chuỗi hoặc `{vi, aliases}`) không bị đụng tới. Xoá trọn dòng của cặp khoá/giá trị (D45).
+
+    Trả các từ đã gỡ (như viết trong file). Không có gì để gỡ → không ghi, không tạo `.bak`.
+    File sai cú pháp → `OverridesError`, không ghi."""
+    targets = [_norm(w) for w in words if w.strip()]
+    load_overrides(path)
+    if not targets or not path.exists():
+        return []
+    old = path.read_text(encoding="utf-8")
+    root = yaml.compose(old, Loader=yaml.SafeLoader)
+    if not isinstance(root, yaml.MappingNode):
+        return []
+    if root.flow_style:
+        m = root.start_mark
+        raise OverridesError(path, "chỉ gỡ được mục khi mỗi dòng một mục `từ: ~`", m.line + 1,
+                             m.column + 1)
+    removed: list[str] = []
+    spans: list[tuple[int, int]] = []
+    for key, value in root.value:
+        if not (isinstance(value, yaml.ScalarNode) and value.tag == _NULL_TAG):
+            continue
+        en = " ".join(str(key.value).split())
+        if any(forms_overlap(_norm(en), t) for t in targets):
+            removed.append(en)
+            spans.append(_line_span(old, key.start_mark.index, _value_end(old, value)))
+    if not spans:
+        return []
+
+    def check() -> None:
+        left = {e.lower() for e in load_overrides(path).excluded}
+        if any(w.lower() in left for w in removed):
+            raise OverridesError(path, "đọc lại vẫn thấy mục vừa gỡ", None, None)
+
+    _write_checked(path, old, _cut(old, spans), check)
+    return removed
+
+
+def snapshot(path: Path) -> str | None:
+    """Nội dung hiện tại của file (`None` khi chưa có) để `restore` khi bước sau lỗi (D45)."""
+    return path.read_text(encoding="utf-8") if path.exists() else None
+
+
+def restore(path: Path, old: str | None) -> None:
+    if old is None:
+        path.unlink(missing_ok=True)
+    else:
+        atomic_write_text(path, old)
