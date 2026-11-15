@@ -95,14 +95,14 @@ test("getSubs: server lỗi 500 → http, không coi là not_found", async () =>
 test("readSubs: nguồn sau thắng khi nguồn đầu không kết nối được", async () => {
   const cues = { video_id: VID, cues: [] };
   const c = client(networkDown, DEFAULT_SERVER_URL, {
-    extraReadSources: [{ name: "cloud", getSubs: async () => cues }],
+    extraReadSources: [{ name: "extra", getSubs: async () => cues }],
   });
-  assert.deepEqual(await c.getSubs(VID), { status: "found", source: "cloud", data: cues });
+  assert.deepEqual(await c.getSubs(VID), { status: "found", source: "extra", data: cues });
 });
 
 test("readSubs: nguồn đầu không kết nối được, nguồn sau trả 'không có' → not_found", async () => {
   const c = client(networkDown, DEFAULT_SERVER_URL, {
-    extraReadSources: [{ name: "cloud", getSubs: async () => null }],
+    extraReadSources: [{ name: "extra", getSubs: async () => null }],
   });
   assert.deepEqual(await c.getSubs(VID), { status: "not_found" });
 });
@@ -111,7 +111,7 @@ test("readSubs: nguồn đầu có phụ đề thì không hỏi nguồn sau", a
   let asked = false;
   const sources = [
     { name: "local", getSubs: async () => ({ cues: [1] }) },
-    { name: "cloud", getSubs: async () => ((asked = true), null) },
+    { name: "extra", getSubs: async () => ((asked = true), null) },
   ];
   const res = await readSubs(sources, VID);
   assert.equal(res.source, "local");
@@ -226,10 +226,10 @@ test("message kiểm tra: payload sai → invalid, không gọi fetch", async ()
   assert.equal(fetch.calls.length, 0);
 });
 
-test("getReview không đi qua nguồn đọc phụ (cloud)", async () => {
+test("getReview không đi qua nguồn đọc phụ", async () => {
   let asked = false;
   const c = client(networkDown, DEFAULT_SERVER_URL, {
-    extraReadSources: [{ name: "cloud", getSubs: async () => ((asked = true), { cues: [] }) }],
+    extraReadSources: [{ name: "extra", getSubs: async () => ((asked = true), { cues: [] }) }],
   });
   const res = await handleMessage(c, { type: "getReview", videoId: VID });
   assert.equal(res.ok, false);

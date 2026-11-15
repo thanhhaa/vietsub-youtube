@@ -10,8 +10,6 @@ Extension "Subtitle Overlay" có cách trình bày khoa học, dễ hiểu. Exte
 
 Ngoài ra còn một vấn đề mở từ `add-translation-review` (Open Questions của design đã archive), được xử lý ở change này. Một từ có thể vừa nằm trong danh sách cho phép vừa có `từ: ~` trong file ghi đè. Khi đó danh sách cho phép thắng (D21 quy tắc 7) và bảng Kiểm tra không cảnh báo gì. Hiện file của người dùng vẫn còn một xung đột như vậy: `data set`.
 
-Thứ tự đã chốt (2026-11-13) là add-translation-review → improve-extension-ux → add-cloud-sync. Làm change này trước cloud-sync để thẻ trạng thái chừa sẵn chỗ cho nguồn "cloud".
-
 ## What Changes
 
 **Thẻ trạng thái video trong popup**
@@ -23,7 +21,7 @@ Thứ tự đã chốt (2026-11-13) là add-translation-review → improve-exten
   - số mục cần xem kèm nút **Kiểm tra** (giữ hành vi cũ);
   - nút **Bật/Tắt** phụ đề;
   - ngay dưới thẻ: mục chọn file `.srt` (EN/VI) và nút **Gỡ .srt**.
-- Trường "nguồn phụ đề" nhận giá trị từ danh sách nguồn đọc. Change add-cloud-sync chỉ cần thêm giá trị "cloud".
+- Trường "nguồn phụ đề" nhận giá trị từ danh sách nguồn đọc (nhãn trong `SOURCE_LABELS`).
 - Popup rộng 760px, hai cột, hiện đủ nội dung không phải cuộn, phong cách macOS (sửa 2026-11-14, trước là 380px một cột), theo nguyên tắc thị giác:
   - một màu nhấn;
   - nút chính đặc màu, nút phụ có viền, nút gỡ/xoá nền đỏ nhạt;
@@ -51,7 +49,7 @@ Thứ tự đã chốt (2026-11-13) là add-translation-review → improve-exten
 
 - Phím tắt và bảng liệt kê phím tắt (đã bỏ).
 - Preset kiểu chữ, màu chữ, màu nền, font chữ.
-- Nguồn cloud, đồng bộ giữa các máy (change `add-cloud-sync`).
+- Đồng bộ phụ đề giữa các máy.
 - Chỉnh lệch thời gian (offset) cho phụ đề nạp tay; đổi tên hoặc quản lý danh sách các video đã nạp `.srt` ngoài video đang mở.
 - Nạp định dạng khác `.srt` (`.vtt`, `.ass`); nạp `cues.json` kèm glossary.
 - Kéo thả `.srt` trực tiếp lên player.

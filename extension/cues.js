@@ -242,8 +242,27 @@
     return v && /^[A-Za-z0-9_-]{11}$/.test(v) ? v : null;
   }
 
+  /**
+   * Ghi cài đặt, lỗi (vd. vượt hạn mức 120 lần/phút của storage.sync) thì thử lại sau `delayMs`,
+   * tối đa `retries` lần (D39, sửa 2026-11-15). Trả `true` khi ghi được, `false` khi hết lượt.
+   * `set` trả Promise; `wait(ms)` để test thay được đồng hồ.
+   */
+  async function saveWithRetry(set, value, { retries = 12, delayMs = 5000, wait } = {}) {
+    const sleep = wait || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await set(value);
+        return true;
+      } catch (_) {
+        if (attempt >= retries) return false;
+        await sleep(delayMs);
+      }
+    }
+  }
+
   const api = {
     MODES,
+    saveWithRetry,
     FONT_SCALES,
     DEFAULT_SETTINGS,
     STAGE_LABELS,
