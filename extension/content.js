@@ -405,7 +405,7 @@
     state.glossaryMap = C.buildGlossaryMap(data.glossary);
     rememberSource(res.result);
     setStatus("on"); // video đã dịch → hiện ngay, không phải bấm
-    panel.setVideo(res.result.source === "local" ? videoId : null); // nguồn file/cloud không có báo cáo
+    panel.setVideo(res.result.source === "local" ? videoId : null); // nguồn file không có báo cáo
   }
 
   async function startJob() {

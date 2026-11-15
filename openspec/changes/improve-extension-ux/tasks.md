@@ -259,7 +259,4 @@ Lệnh test:
 
 ## Workflow follow-up
 
-- Cập nhật memory kế hoạch `add-cloud-sync`:
-  - thẻ trạng thái đã có `SOURCE_LABELS`, chỉ cần thêm `cloud`;
-  - nguồn "file" đứng trước "local", nên cần chốt thứ tự với "cloud".
 - Archive change sau khi hoàn tất các task thủ công.

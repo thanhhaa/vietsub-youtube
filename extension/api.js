@@ -4,12 +4,12 @@
  * - Content script và popup gửi message theo ý nghĩa (`health`, `getSubs`, `createJob`,
  *   `getJob`, `reglossary`) tới background; background chuyển cho `handleMessage`.
  * - `getSubs` đi qua danh sách nguồn đọc theo thứ tự ưu tiên: phụ đề nạp tay từ file `.srt`
- *   (`createFileSource`, improve-extension-ux D42) → server local → nguồn phụ (add-cloud-sync
- *   thêm nguồn cloud) mà không đổi content script/popup.
+ *   (`createFileSource`, improve-extension-ux D42) → server local → nguồn phụ (`extraReadSources`),
+ *   thêm nguồn mới mà không đổi content script/popup.
  * - Thao tác ghi (`createJob`, `getJob`, `reglossary`) chỉ đi tới server local.
  * - Bảng Kiểm tra bản dịch (add-translation-review, D35): `getReview`, `retranslate`, `suggest`,
  *   `saveGlossary`, `setIgnored`, `allowWord` — CHỈ tới server local, kể cả `getReview`
- *   (nguồn cloud không có báo cáo). Payload được kiểm tra trước khi gọi mạng.
+ *   (nguồn khác không có báo cáo). Payload được kiểm tra trước khi gọi mạng.
  *
  * Script thường (không module): background nạp bằng `importScripts`, popup nạp bằng
  * thẻ <script>, unit test nạp bằng `require`.

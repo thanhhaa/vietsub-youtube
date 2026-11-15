@@ -19,7 +19,7 @@
   const { normalizeSettings, FONT_SCALES, STAGE_LABELS, videoIdFromUrl, parseSrt, planSrtApply, saveWithRetry } =
     self.VietsubCues;
   const SERVER_HINT = "Khởi động server: mở Terminal, chạy\ncd vietsub-youtube/server && uv run vietsub serve";
-  /** Nhãn nguồn phụ đề; add-cloud-sync thêm `cloud: "Cloud"`. */
+  /** Nhãn nguồn phụ đề. */
   const SOURCE_LABELS = { local: "Server local", file: "File .srt" };
   const MODE_HINTS = {
     en: "Chỉ dòng tiếng Anh.",
@@ -251,7 +251,7 @@
     card.toggle.textContent = s.status === "on" ? "Tắt" : "Bật";
     card.toggle.className = s.status === "off" ? "btn btn-primary" : "btn btn-secondary";
 
-    // Số mục cần xem: chỉ phụ đề từ server local (nguồn file/cloud không có báo cáo)
+    // Số mục cần xem: chỉ phụ đề từ server local (nguồn file không có báo cáo)
     const showReview = hasSubs && s.source === "local";
     if (showReview && review.videoId !== s.videoId) loadReview(s.videoId);
     card.reviewRow.hidden = !(showReview && review.count !== undefined);

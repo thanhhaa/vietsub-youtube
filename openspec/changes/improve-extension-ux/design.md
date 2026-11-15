@@ -44,7 +44,7 @@ Hiện trạng code liên quan (sau khi `add-translation-review` được archiv
 
 - Popup phản ánh đúng trạng thái mà content script đang giữ, không tự suy luận lại từ server.
 - Phụ đề nạp tay đi qua đúng con đường hiển thị sẵn có (cue → `findCueIndex` → overlay). Không thêm renderer thứ hai.
-- Nguồn "file" cắm vào danh sách nguồn đọc của `api.js` giống cách `add-cloud-sync` sẽ cắm nguồn "cloud".
+- Nguồn "file" cắm vào danh sách nguồn đọc của `api.js` (đứng trước server local).
 - Mọi hàm xử lý dữ liệu mới là hàm thuần có test: đọc `.srt`, ghép track, chuẩn hoá cài đặt, so khớp xung đột, ghi file.
 
 **Non-Goals:**
@@ -64,7 +64,7 @@ Hiện trạng code liên quan (sau khi `add-translation-review` được archiv
   - `files` là `{en, vi}`, tên file đã nạp, chỉ có khi `source === "file"`.
 - Popup gửi `chrome.tabs.sendMessage(tab.id, {type: "getStatus"})` khi mở, rồi lặp lại mỗi 1 giây cho tới khi popup đóng.
 - Nhãn hiển thị lấy từ bảng trong `popup.js`:
-  - `SOURCE_LABELS = {local: "Server local", file: "File .srt"}`. `add-cloud-sync` thêm `cloud: "Cloud"`.
+  - `SOURCE_LABELS = {local: "Server local", file: "File .srt"}`.
   - Tên bước dùng chung `STAGE_LABELS`. Bảng này chuyển từ `content.js` sang `cues.js`.
 - Tab không có content script trả lỗi `lastError`. Đó là trang không phải YouTube, hoặc tab mở trước khi extension được tải lại.
   - URL là trang xem video: thẻ báo "Tải lại trang video để dùng Vietsub".
@@ -228,9 +228,9 @@ Hiện trạng code liên quan (sau khi `add-translation-review` được archiv
 - Áp dụng cho cả nạp lẫn gỡ. "Gỡ .srt" trong popup chỉ cần `chrome.storage.local.remove`.
 
 - *Thay thế đã cân nhắc:* thêm quyền `unlimitedStorage`.
-  - Bị loại vì chưa cần: 20 video là đủ cho nhu cầu tạm trước `add-cloud-sync`, và không thêm quyền là một non-goal.
+  - Bị loại vì chưa cần: 20 video là đủ cho nhu cầu nạp tay, và không thêm quyền là một non-goal.
 - *Thay thế đã cân nhắc:* content script tự đọc storage trước khi gọi `getSubs`.
-  - Bị loại vì tách logic ưu tiên nguồn ra hai nơi. `add-cloud-sync` sẽ phải sửa cả hai.
+  - Bị loại vì tách logic ưu tiên nguồn ra hai nơi; thêm nguồn sau này phải sửa cả hai.
 - *Thay thế đã cân nhắc:* IndexedDB.
   - Bị loại vì mỗi origin (trang extension, background) phải mở DB riêng, và không có sự kiện thay đổi sẵn như `storage.onChanged`.
 
@@ -340,7 +340,7 @@ Hiện trạng code liên quan (sau khi `add-translation-review` được archiv
 ## Risks / Trade-offs
 
 - [Quy tắc `_forms` ở JS và Python lệch nhau] → Dùng chung bảng ca test hai phía (D44). Server vẫn là nơi tính `conflicts` cho dải cảnh báo.
-- [Hết hạn mức 10 MB khi nạp nhiều video] → Báo lỗi rõ theo spec. Gỡ từng video qua popup. `add-cloud-sync` sẽ thay phần lớn nhu cầu nạp tay.
+- [Hết hạn mức 10 MB khi nạp nhiều video] → Báo lỗi rõ theo spec. Gỡ từng video qua popup.
 - [File `.srt` không phải UTF-8 (UTF-16, Windows-1258)] → `File.text()` cho ra chữ lỗi. `parseSrt` vẫn đọc được timestamp nên khó phát hiện tự động. Popup hiện chữ của cue đầu tiên dưới tên file (đủ 2 dòng trong `title`) để người dùng tự nhận ra. File do pipeline xuất luôn là UTF-8.
 - [Tab mở trước khi extension được tải lại không có content script] → Thẻ trạng thái báo "Tải lại trang video" thay vì im lặng (D38).
 - [Ghi `storage.sync` liên tục khi kéo thanh trượt chạm hạn mức] → ~~Throttle 100ms~~ (kiểm thử 2026-11-15 cho thấy vẫn vượt hạn mức). Trong lúc kéo, popup chỉ gửi message xem trước tới content script. Chỉ `change` mới ghi storage (debounce 300ms, lỗi thì thử lại mỗi 5 giây, tối đa 12 lần), nên mỗi lần kéo chỉ tốn một lần ghi. Còn lại: nếu popup đóng trong lúc đang chờ thử lại thì overlay giữ giá trị xem trước, nhưng storage vẫn là giá trị cũ. Chỉ xảy ra khi đã có hơn 120 lần ghi trong phút đó.
