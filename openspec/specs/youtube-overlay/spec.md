@@ -175,7 +175,7 @@ Sau khi một thao tác từ bảng Kiểm tra làm đổi bản dịch hoặc g
 - **THEN** khung thuật ngữ hiện "linear layer — <nghĩa vừa ghi>" ở các cue có thuật ngữ đó mà không phải tải lại trang
 
 ### Requirement: Thẻ trạng thái video trong popup
-Khi tab đang mở là trang xem video YouTube, popup SHALL hiện ở đầu một thẻ trạng thái của video đó. Thẻ gồm ID video, trạng thái (giống trạng thái nút Vietsub, kèm bước và % khi đang xử lý), nguồn phụ đề và số cue khi đã có phụ đề. Nguồn phụ đề là "Server local" hoặc "File .srt" kèm tên file đã nạp. Thẻ tự cập nhật khi trạng thái đổi lúc popup đang mở.
+Khi tab đang mở là trang xem video YouTube, popup SHALL hiện ở đầu một thẻ trạng thái của video đó. Thẻ gồm ID video, trạng thái (giống trạng thái nút Vietsub, kèm bước và % khi đang xử lý), nguồn phụ đề và số cue khi đã có phụ đề. Nguồn phụ đề là "Server local", "File .srt" kèm tên file đã nạp, hoặc "File cues.json" kèm tên file đã nạp. Thẻ tự cập nhật khi trạng thái đổi lúc popup đang mở.
 
 #### Scenario: Video đã dịch từ server
 - **WHEN** tab đang mở là video đã dịch có 1.234 cue lấy từ server local và người dùng mở popup
@@ -189,6 +189,10 @@ Khi tab đang mở là trang xem video YouTube, popup SHALL hiện ở đầu m�
 #### Scenario: Video dùng phụ đề nạp tay
 - **WHEN** video đang dùng phụ đề nạp tay từ `en.srt` và `vi.srt`
 - **THEN** thẻ hiện nguồn "File .srt" kèm hai tên file và không hiện số mục cần xem hay nút "Kiểm tra"
+
+#### Scenario: Video dùng cues.json nạp tay
+- **WHEN** video đang dùng phụ đề nạp tay từ `cues.json` có 1.234 cue
+- **THEN** thẻ hiện nguồn "File cues.json" kèm tên file, "1.234 cue", và không hiện số mục cần xem hay nút "Kiểm tra"
 
 #### Scenario: Server không chạy
 - **WHEN** server local không chạy và video chưa có phụ đề nạp tay

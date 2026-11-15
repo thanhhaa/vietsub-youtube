@@ -77,6 +77,8 @@
       background: var(--track); color: var(--muted); font: 600 13px/20px inherit; cursor: pointer;
     }
     .btn-icon:hover { color: var(--fg); }
+    .srt-or { display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--muted); font-size: 11px; line-height: 1; }
+    .srt-or::before, .srt-or::after { content: ""; flex: 1; border-top: 0.5px solid var(--separator); }
     .srt-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     #srt-msg { flex: 1 0 100%; margin: 0; white-space: pre-line; }
     .srt-buttons { display: flex; gap: 8px; margin-left: auto; }
@@ -145,9 +147,9 @@
         </div>
       </section>
 
-      <!-- Chọn file .srt ngay trong popup; file chọn xong lưu nháp ngay nên popup đóng cũng không mất (D40) -->
+      <!-- Chọn file .srt / cues.json ngay trong popup; file chọn xong lưu nháp ngay nên popup đóng cũng không mất (D40) -->
       <section id="srt-section" hidden>
-        <h2 class="group-title">FILE .SRT</h2>
+        <h2 class="group-title">FILE PHỤ ĐỀ</h2>
         <div class="group" id="srt">
           <div class="row srt-row" data-lang="en">
             <div class="row-main">
@@ -169,10 +171,22 @@
             <p class="hint srt-info" hidden><span class="tag" hidden></span><span class="srt-meta"></span></p>
             <input type="file" accept=".srt,application/x-subrip,text/plain" hidden>
           </div>
+          <!-- cues.json của pipeline: EN + VI + thuật ngữ; loại trừ với hai dòng .srt (add-cues-json-import D49, D50) -->
+          <div class="srt-or" aria-hidden="true">hoặc</div>
+          <div class="row srt-row" data-lang="full">
+            <div class="row-main">
+              <span class="srt-lang">Đầy đủ</span>
+              <span class="srt-name"></span>
+              <button class="btn-icon drop" type="button" title="Bỏ file này" aria-label="Bỏ file cues.json" hidden>×</button>
+              <button class="btn btn-secondary pick" type="button" title="cues.json do pipeline xuất ra: phụ đề EN, VI và khung thuật ngữ">Chọn file…</button>
+            </div>
+            <p class="hint srt-info" hidden><span class="tag" hidden></span><span class="srt-meta"></span></p>
+            <input type="file" accept=".json,application/json" hidden>
+          </div>
           <div class="row srt-foot" id="srt-foot" hidden>
             <p class="hint" id="srt-msg" hidden></p>
             <div class="srt-buttons">
-              <button class="btn btn-danger" id="srt-remove" type="button" hidden>Gỡ .srt</button>
+              <button class="btn btn-danger" id="srt-remove" type="button" hidden>Gỡ file</button>
               <button class="btn btn-secondary" id="srt-discard" type="button" hidden>Bỏ chọn</button>
               <button class="btn btn-primary" id="srt-apply" type="button" hidden>Áp dụng</button>
             </div>

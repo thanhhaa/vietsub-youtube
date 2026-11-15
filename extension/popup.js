@@ -3,9 +3,11 @@
  * - Thẻ trạng thái video của tab đang mở: hỏi content script bằng `getStatus` lúc mở và mỗi 1 giây
  *   (popup không tự suy luận lại từ server); nút Bật/Tắt (`setEnabled`); số mục cần xem + nút "Kiểm tra"
  *   (D35) chỉ khi phụ đề lấy từ server local.
- * - Khối "FILE .SRT" dưới thẻ (D40): chọn file EN/VI ngay trong popup; file chọn xong được đọc và lưu nháp
- *   ngay (`storage.local["srtDraft"]`) nên popup có đóng cũng không mất. "Áp dụng" ghi `srt:<id>` (content
- *   script nghe storage.onChanged và tự tải lại), "Bỏ chọn" xoá nháp, "Gỡ .srt" xoá `srt:<id>`.
+ * - Khối "FILE PHỤ ĐỀ" dưới thẻ (D40): chọn file `.srt` EN/VI, hoặc một `cues.json` ở dòng "Đầy đủ"
+ *   (add-cues-json-import D49–D50), ngay trong popup; file chọn xong được đọc và lưu nháp ngay
+ *   (`storage.local["srtDraft"]`) nên popup có đóng cũng không mất. Nháp `.srt` và nháp `cues.json` loại trừ nhau.
+ *   "Áp dụng" ghi `srt:<id>` (content script nghe storage.onChanged và tự tải lại), "Bỏ chọn" xoá nháp,
+ *   "Gỡ file" xoá `srt:<id>`.
  * - Tuỳ chọn hiển thị (chrome.storage.sync — content script áp ngay qua onChanged); hai thanh kéo
  *   chỉ gửi `previewSettings` tới content script trong lúc kéo, thả tay mới ghi storage (D39, sửa 2026-11-15).
  * - Địa chỉ server (chrome.storage.local — mỗi máy một giá trị, D15); kiểm tra kết nối qua
@@ -16,8 +18,16 @@
   "use strict";
 
   const { normalizeServerUrl, DEFAULT_SERVER_URL } = self.VietsubApi;
-  const { normalizeSettings, FONT_SCALES, STAGE_LABELS, videoIdFromUrl, parseSrt, planSrtApply, saveWithRetry } =
-    self.VietsubCues;
+  const {
+    normalizeSettings,
+    FONT_SCALES,
+    STAGE_LABELS,
+    videoIdFromUrl,
+    parseSrt,
+    parseCuesJson,
+    planSrtApply,
+    saveWithRetry,
+  } = self.VietsubCues;
   const SERVER_HINT = "Khởi động server: mở Terminal, chạy\ncd vietsub-youtube/server && uv run vietsub serve";
   /** Nhãn nguồn phụ đề. */
   const SOURCE_LABELS = { local: "Server local", file: "File .srt" };
@@ -28,7 +38,9 @@
   };
   const POLL_MS = 1000;
   const SLIDER_SAVE_DEBOUNCE_MS = 300; // giữ phím mũi tên → chỉ ghi một lần sau khi nhả
-  const NEED_VIDEO = "Mở một video YouTube để xem trạng thái phụ đề, kiểm tra bản dịch hoặc nạp file .srt.";
+  const NEED_VIDEO = "Mở một video YouTube để xem trạng thái phụ đề, kiểm tra bản dịch hoặc nạp file phụ đề.";
+  const REPLACE_CUES_WARNING = "Áp dụng sẽ thay cues.json — khung thuật ngữ sẽ không còn.";
+  const SRT_LOCKED_TITLE = "Đang chọn cues.json — bỏ file ở dòng Đầy đủ để chọn .srt.";
 
   const $ = (id) => document.getElementById(id);
 
@@ -151,6 +163,9 @@
   function sourceText(s) {
     const label = SOURCE_LABELS[s.source] || s.source;
     let files = "";
+    if (s.source === "file" && s.files && s.files.cues) {
+      return `File cues.json (${s.files.cues}) · ${fmtCount(s.cueCount)}`;
+    }
     if (s.source === "file" && s.files) {
       const names = [s.files.en && `EN: ${s.files.en}`, s.files.vi && `VI: ${s.files.vi}`].filter(Boolean);
       if (names.length) files = ` (${names.join(", ")})`;
@@ -215,7 +230,7 @@
         break;
       case "no_subs":
         setPill("Chưa có phụ đề", "idle");
-        setDetail("Bấm nút Vietsub trên player để dịch video này, hoặc chọn file .srt có sẵn ở bên dưới.");
+        setDetail("Bấm nút Vietsub trên player để dịch video này, hoặc chọn file phụ đề có sẵn ở bên dưới.");
         break;
       case "processing": {
         const pct = Math.round((s.progress || 0) * 100);
@@ -239,7 +254,7 @@
       case "unreachable":
         setPill("Không kết nối được server", "bad");
         // lệnh khởi động server nằm ở khu Kết nối bên dưới (đã tự mở), không lặp lại ở đây
-        setDetail(`Server${s.serverUrl ? ` tại ${s.serverUrl}` : ""} không trả lời — xem mục Kết nối bên dưới, hoặc chọn file .srt.`);
+        setDetail(`Server${s.serverUrl ? ` tại ${s.serverUrl}` : ""} không trả lời — xem mục Kết nối bên dưới, hoặc chọn file phụ đề.`);
         break;
       default:
         setPill(String(s.status), "idle");
@@ -311,9 +326,10 @@
     });
   });
 
-  // ---------------------------------------------------------------- file .srt (D40)
+  // ---------------------------------------------------------------- file .srt / cues.json (D40, D49, D50)
 
   const DRAFT_KEY = "srtDraft";
+  const LANGS = ["en", "vi", "full"]; // "full" = dòng "Đầy đủ" (cues.json)
   const srtRows = {};
   for (const row of document.querySelectorAll(".srt-row")) {
     srtRows[row.dataset.lang] = {
@@ -326,8 +342,13 @@
       input: row.querySelector('input[type="file"]'),
     };
   }
-  let draft = null; // {videoId, en?: {name, cues, skipped}, vi?: {…}} — bản nháp duy nhất, có thể của video khác
-  const fileErrors = { en: null, vi: null }; // {name, message} — chỉ trong phiên popup này
+  // Bản nháp duy nhất, có thể của video khác (D49):
+  //   {videoId, en?: {name, cues, skipped}, vi?: {…}}       — nháp .srt
+  //   {videoId, full: {name, cues, glossary, skipped}}      — nháp cues.json (không kèm en/vi)
+  let draft = null;
+  const fileErrors = { en: null, vi: null, full: null }; // {name, message} — chỉ trong phiên popup này
+  const hasFiles = (d) => !!(d && (d.en || d.vi || d.full));
+  const clearFileErrors = () => LANGS.forEach((lang) => (fileErrors[lang] = null));
   let srtMessage = { text: "", cls: "" };
   let srtBusy = false;
 
@@ -340,7 +361,7 @@
 
   /** Bản nháp của video đang mở (nháp của video khác coi như không có). */
   function currentDraft() {
-    return draft && current && draft.videoId === current.videoId && (draft.en || draft.vi) ? draft : null;
+    return draft && current && draft.videoId === current.videoId && hasFiles(draft) ? draft : null;
   }
 
   function setRow(lang, { name, empty, tag, tagKind, info, infoTitle, infoCls, canDrop }) {
@@ -365,11 +386,22 @@
     const d = currentDraft();
     const usingFile = (current.status === "on" || current.status === "off") && current.source === "file";
     const usedFiles = (usingFile && current.files) || {};
-    for (const lang of ["en", "vi"]) {
+    const lockSrt = !!(d && d.full); // nháp có cues.json → khoá hai dòng .srt (D49)
+    for (const lang of LANGS) {
       const err = fileErrors[lang];
       const track = d && d[lang];
       if (err) {
         setRow(lang, { name: err.name, tag: "lỗi", info: err.message, infoCls: "bad", canDrop: false });
+      } else if (track && lang === "full") {
+        const { cues, glossary, skipped } = track;
+        const n = (x) => x.toLocaleString("vi-VN");
+        setRow(lang, {
+          name: track.name,
+          tag: "chưa áp dụng",
+          tagKind: "draft",
+          info: `${n(cues.length)} cue · ${n(glossary.length)} thuật ngữ` + (skipped ? ` · bỏ qua ${n(skipped)} cue hỏng` : ""),
+          canDrop: true,
+        });
       } else if (track) {
         const { cues, skipped } = track;
         const head = cues.slice(0, 2).map((c) => c.text);
@@ -384,22 +416,31 @@
           infoTitle: `${meta}\n${head.join("\n")}`,
           canDrop: true,
         });
-      } else if (usedFiles[lang]) {
-        setRow(lang, { name: usedFiles[lang], tag: "đang dùng", tagKind: "used", info: "đang hiển thị trên video" });
+      } else if (usedFiles[lang === "full" ? "cues" : lang]) {
+        const name = usedFiles[lang === "full" ? "cues" : lang];
+        setRow(lang, { name, tag: "đang dùng", tagKind: "used", info: "đang hiển thị trên video" });
       } else {
         setRow(lang, { name: "Chưa chọn", empty: true });
       }
-      srtRows[lang].pick.disabled = srtBusy;
+      const locked = lang !== "full" && lockSrt;
+      srtRows[lang].pick.disabled = srtBusy || locked;
+      srtRows[lang].pick.title = locked ? SRT_LOCKED_TITLE : srtRows[lang].pickTitle;
       srtRows[lang].drop.disabled = srtBusy;
     }
     $("srt-apply").hidden = $("srt-discard").hidden = !d;
     $("srt-remove").hidden = !!d || !usingFile;
     $("srt-apply").disabled = $("srt-discard").disabled = $("srt-remove").disabled = srtBusy;
-    $("srt-msg").hidden = !srtMessage.text;
-    $("srt-msg").textContent = srtMessage.text;
-    $("srt-msg").className = `hint ${srtMessage.cls}`.trim();
-    $("srt-msg").title = srtMessage.title || "";
-    $("srt-foot").hidden = $("srt-apply").hidden && $("srt-remove").hidden && !srtMessage.text;
+    // lỗi (srtMessage) ưu tiên; không có lỗi mà nháp .srt sắp thay cues.json đang dùng → gợi ý mất khung thuật ngữ
+    const msg = srtMessage.text
+      ? srtMessage
+      : d && !d.full && usedFiles.cues
+        ? { text: REPLACE_CUES_WARNING, cls: "" }
+        : { text: "", cls: "" };
+    $("srt-msg").hidden = !msg.text;
+    $("srt-msg").textContent = msg.text;
+    $("srt-msg").className = `hint ${msg.cls}`.trim();
+    $("srt-msg").title = msg.title || "";
+    $("srt-foot").hidden = $("srt-apply").hidden && $("srt-remove").hidden && !msg.text;
   }
 
   async function storedVideos() {
@@ -417,7 +458,7 @@
     return {
       text:
         `${prefix}: hết dung lượng lưu trữ (~10 MB), phụ đề hiện tại giữ nguyên. ` +
-        `Gỡ .srt của video khác${others.length ? ` (đang lưu ${others.length} video)` : ""} rồi thử lại.`,
+        `Gỡ file của video khác${others.length ? ` (đang lưu ${others.length} video)` : ""} rồi thử lại.`,
       title: others.length ? `Video đang có phụ đề nạp tay:\n${others.join("\n")}` : "",
     };
   }
@@ -425,7 +466,7 @@
   /** Ghi bản nháp mới (null = xoá). Trả false nếu ghi lỗi (đã hiện thông báo). */
   async function saveDraft(next) {
     try {
-      if (next && (next.en || next.vi)) await chrome.storage.local.set({ [DRAFT_KEY]: next });
+      if (hasFiles(next)) await chrome.storage.local.set({ [DRAFT_KEY]: next });
       else await chrome.storage.local.remove(DRAFT_KEY);
     } catch (err) {
       const text = String((err && err.message) || err);
@@ -434,31 +475,41 @@
       renderSrt();
       return false;
     }
-    draft = next && (next.en || next.vi) ? next : null;
+    draft = hasFiles(next) ? next : null;
     return true;
   }
 
   async function pickFile(lang, file) {
     if (!file || !current || !current.videoId) return;
-    let track;
+    const base = currentDraft();
+    if (lang !== "full" && base && base.full) return; // dòng .srt đang bị khoá (D49)
+    let next;
     try {
-      track = parseSrt(await file.text());
+      const text = await file.text();
+      if (lang === "full") {
+        // cues.json thay cả nháp .srt (D49)
+        const { cues, glossary, skipped } = parseCuesJson(text, current.videoId);
+        next = { videoId: current.videoId, full: { name: file.name, cues, glossary, skipped } };
+      } else {
+        const track = parseSrt(text);
+        next = { ...(base || { videoId: current.videoId }), [lang]: { name: file.name, cues: track.cues, skipped: track.skipped } };
+      }
     } catch (err) {
-      // file lỗi không vào bản nháp; nháp của ngôn ngữ này giữ nguyên
+      // file lỗi không vào bản nháp; nháp hiện có giữ nguyên
       fileErrors[lang] = { name: file.name, message: (err && err.message) || "File không đọc được." };
       return renderSrt();
     }
-    const base = currentDraft() || { videoId: current.videoId };
-    const next = { ...base, [lang]: { name: file.name, cues: track.cues, skipped: track.skipped } };
     if (await saveDraft(next)) {
-      fileErrors[lang] = null;
+      if (lang === "full") clearFileErrors();
+      else fileErrors[lang] = null;
       srtMessage = { text: "", cls: "" };
     }
     renderSrt();
   }
 
-  for (const lang of ["en", "vi"]) {
+  for (const lang of LANGS) {
     const r = srtRows[lang];
+    r.pickTitle = r.pick.title;
     r.pick.addEventListener("click", () => r.input.click());
     r.input.addEventListener("change", () => {
       pickFile(lang, r.input.files && r.input.files[0]);
@@ -477,7 +528,7 @@
   }
 
   $("srt-discard").addEventListener("click", async () => {
-    fileErrors.en = fileErrors.vi = null;
+    clearFileErrors();
     srtMessage = { text: "", cls: "" };
     await saveDraft(null);
     renderSrt();
@@ -493,7 +544,8 @@
       const applied = (await chrome.storage.local.get(key))[key] || null;
       const plan = planSrtApply(d, applied);
       if (!plan) return;
-      await chrome.storage.local.set({ [key]: { v: 1, files: plan.files, cues: plan.cues, savedAt: Date.now() } });
+      // plan: {files, cues} (.srt) hoặc {kind: "cues", files, cues, glossary} (cues.json) — ghi đè, mỗi video một nguồn
+      await chrome.storage.local.set({ [key]: { v: 1, ...plan, savedAt: Date.now() } });
     } catch (err) {
       const text = String((err && err.message) || err);
       srtMessage = /QUOTA/i.test(text)
@@ -505,7 +557,7 @@
       renderSrt();
     }
     // content script nghe storage.onChanged và tải lại phụ đề từ file
-    fileErrors.en = fileErrors.vi = null;
+    clearFileErrors();
     srtMessage = { text: "", cls: "" };
     await saveDraft(null);
     renderSrt();

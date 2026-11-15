@@ -201,23 +201,92 @@
     return out;
   }
 
+  // ---------------------------------------------------------------- cues.json (D47)
+
+  const NOT_CUES_JSON = "File không đọc được: không phải cues.json của Vietsub";
+  const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+
   /**
-   * Dữ liệu ghi vào `srt:<id>` khi bấm "Áp dụng" trong popup (D40).
-   * @param draft   `{videoId, en?: {name, cues}, vi?: {name, cues}}` — file đã chọn chưa áp dụng.
-   * @param applied `{files: {en?, vi?}, cues}` đang lưu cho video, hoặc null.
-   * Ngôn ngữ có trong bản nháp lấy từ bản nháp; ngôn ngữ chỉ có trong bản đang lưu được tách lại bằng `splitTrack`,
-   * giữ tên file cũ (đổi riêng file VI không làm mất EN). Bản nháp không có file nào → null.
-   * @returns {{files: {en?: string, vi?: string}, cues: {start, end, en, vi}[]} | null}
+   * Đọc nội dung `cues.json` do pipeline xuất ra (`VideoResult`) cho video `videoId` (D47)
+   * → `{cues: [{start, end, en, vi, terms}], glossary: [{en, vi}], skipped}`.
+   * Cue hỏng (thời gian sai, `en`/`vi` không phải chuỗi hoặc cả hai rỗng) và cue chồng thời gian với cue
+   * vừa nhận → `skipped`. Glossary chỉ giữ mục có `en`, `vi` không rỗng, trùng `en` (không phân biệt hoa thường)
+   * giữ mục đầu. `meta`, `id`, `aliases`, `source` và mọi trường khác bị bỏ.
+   * Không phải JSON / không phải cues.json / sai `video_id` / không còn cue hợp lệ → ném lỗi tiếng Việt.
+   */
+  function parseCuesJson(text, videoId) {
+    let data;
+    try {
+      data = JSON.parse(String(text == null ? "" : text).replace(/^﻿/, ""));
+    } catch (_) {
+      throw new Error("File không đọc được: không phải JSON");
+    }
+    if (!isObj(data) || !Array.isArray(data.cues) || typeof data.video_id !== "string") throw new Error(NOT_CUES_JSON);
+    if (videoId && data.video_id !== videoId) {
+      throw new Error(`File thuộc video ${data.video_id}, không phải video đang mở`);
+    }
+
+    let skipped = 0;
+    const valid = [];
+    for (const c of data.cues) {
+      const ok =
+        isObj(c) && isNum(c.start) && isNum(c.end) && c.end > c.start && typeof c.en === "string" && typeof c.vi === "string";
+      const en = ok ? c.en.trim() : "";
+      const vi = ok ? c.vi.trim() : "";
+      if (!ok || !(en || vi)) {
+        skipped += 1;
+        continue;
+      }
+      const terms = Array.isArray(c.terms) ? c.terms.filter((t) => typeof t === "string" && t.trim()) : [];
+      valid.push({ start: c.start, end: c.end, en, vi, terms });
+    }
+    valid.sort((a, b) => a.start - b.start || a.end - b.end);
+    const cues = [];
+    for (const c of valid) {
+      const last = cues[cues.length - 1];
+      if (last && c.start < last.end) skipped += 1;
+      else cues.push(c);
+    }
+    if (!cues.length) throw new Error("File không đọc được: không có cue hợp lệ nào");
+
+    const glossary = [];
+    const seen = new Set();
+    for (const g of Array.isArray(data.glossary) ? data.glossary : []) {
+      if (!isObj(g) || typeof g.en !== "string" || typeof g.vi !== "string") continue;
+      const en = g.en.trim();
+      const vi = g.vi.trim();
+      if (!en || !vi || seen.has(en.toLowerCase())) continue;
+      seen.add(en.toLowerCase());
+      glossary.push({ en, vi });
+    }
+    return { cues, glossary, skipped };
+  }
+
+  /**
+   * Dữ liệu ghi vào `srt:<id>` khi bấm "Áp dụng" trong popup (D40, D49).
+   * @param draft   `{videoId, en?: {name, cues}, vi?: {name, cues}}` (nháp .srt)
+   *                hoặc `{videoId, full: {name, cues, glossary}}` (nháp cues.json) — file đã chọn chưa áp dụng.
+   * @param applied giá trị đang lưu cho video (`{files, cues, kind?}`), hoặc null.
+   * Nháp cues.json → `{kind: "cues", files: {cues}, cues, glossary}`, thay hoàn toàn bản đang lưu.
+   * Nháp .srt: ngôn ngữ có trong bản nháp lấy từ bản nháp; ngôn ngữ chỉ có trong bản `.srt` đang lưu được tách lại
+   * bằng `splitTrack`, giữ tên file cũ (đổi riêng file VI không làm mất EN). Bản đang lưu là cues.json thì không
+   * tách gì (mỗi video một nguồn). Bản nháp không có file nào → null.
+   * @returns {{kind?: "cues", files: object, cues: object[], glossary?: object[]} | null}
    */
   function planSrtApply(draft, applied) {
-    if (!draft || !(draft.en || draft.vi)) return null;
+    if (!draft || !(draft.en || draft.vi || draft.full)) return null;
+    if (draft.full) {
+      const { name, cues, glossary } = draft.full;
+      return { kind: "cues", files: { cues: name }, cues, glossary: Array.isArray(glossary) ? glossary : [] };
+    }
+    const fromSrt = applied && applied.kind !== "cues";
     const files = {};
     const tracks = {};
     for (const lang of ["en", "vi"]) {
       if (draft[lang]) {
         files[lang] = draft[lang].name;
         tracks[lang] = draft[lang].cues;
-      } else if (applied && applied.files && applied.files[lang] && Array.isArray(applied.cues)) {
+      } else if (fromSrt && applied.files && applied.files[lang] && Array.isArray(applied.cues)) {
         const track = splitTrack(applied.cues, lang);
         if (track.length) {
           files[lang] = applied.files[lang];
@@ -272,6 +341,7 @@
     normalizeSettings,
     videoIdFromUrl,
     parseSrt,
+    parseCuesJson,
     mergeTracks,
     splitTrack,
     planSrtApply,
