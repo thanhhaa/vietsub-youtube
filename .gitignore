@@ -11,3 +11,6 @@ __pycache__/
 
 # macOS
 .DS_Store
+
+# Log của Playwright MCP khi kiểm extension bằng trình duyệt thật
+.playwright-mcp/

@@ -11,15 +11,26 @@ from vietsub.config import SERVER_DIR, Settings
 ENV_EXAMPLE = SERVER_DIR / ".env.example"
 
 
-def _example_vars() -> dict[str, str]:
-    result: dict[str, str] = {}
+def _example_pairs() -> list[tuple[str, str]]:
+    pairs: list[tuple[str, str]] = []
     for line in ENV_EXAMPLE.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         name, _, value = line.partition("=")
-        result[name.strip()] = value.strip()
-    return result
+        pairs.append((name.strip(), value.strip()))
+    return pairs
+
+
+def _example_vars() -> dict[str, str]:
+    return dict(_example_pairs())
+
+
+def test_env_example_has_no_duplicate_keys() -> None:
+    # dict() nuốt khoá trùng nên test so khớp field không phát hiện được; kiểm riêng ở đây
+    names = [name for name, _ in _example_pairs()]
+    duplicates = sorted({n for n in names if names.count(n) > 1})
+    assert not duplicates, f"Khoá khai báo trùng trong .env.example: {duplicates}"
 
 
 def _env_name(field: str) -> str:
