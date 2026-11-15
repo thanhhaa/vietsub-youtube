@@ -71,8 +71,18 @@ def wait_status(client: TestClient, job_id: str, want: str, timeout: float = 5) 
 
 
 def test_health(make_client: Any) -> None:
+    client, s, _ = make_client()
+    assert client.get("/health").json() == {"ok": True, "version": "0.1.0", "export_dir": str(s.export_dir)}
+
+
+def test_health_export_dir_absolute_or_null(make_client: Any, tmp_path: Any) -> None:
+    """add-export-dir 4.1 (D55): đường dẫn tuyệt đối, hoặc null khi tắt."""
     client, _, _ = make_client()
-    assert client.get("/health").json() == {"ok": True, "version": "0.1.0"}
+    body = client.get("/health").json()
+    assert body["export_dir"] == str(tmp_path / "export")
+    assert body["export_dir"].startswith("/")
+    off, _, _ = make_client(export_dir=None)
+    assert off.get("/health").json()["export_dir"] is None
 
 
 def test_new_video_job_progresses_to_done(make_client: Any) -> None:

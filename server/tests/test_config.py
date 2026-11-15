@@ -63,15 +63,15 @@ def test_env_example_values_are_defaults(
 ) -> None:
     defaults = settings_factory(cache_dir=Path("~/.vietsub/cache"),
                                 overrides_path=Path("~/.vietsub/glossary_overrides.yaml"),
-                                allowlist_path=Path("~/.vietsub/english_allowlist.yaml"))
+                                allowlist_path=Path("~/.vietsub/english_allowlist.yaml"),
+                                export_dir=Path("~/Documents/Vietsub"))
     for name, value in _example_vars().items():
         if name == "OPENAI_API_KEY":
             assert value == ""
             continue
         monkeypatch.setenv(name, value)
-    from_example = settings_factory(cache_dir=defaults.cache_dir,
-                                    overrides_path=defaults.overrides_path,
-                                    allowlist_path=defaults.allowlist_path)
+    # đường dẫn: lấy từ file mẫu qua biến môi trường (không ghi đè bằng tham số), so với mặc định đã expand
+    from_example = Settings(_env_file=None)
     # cache_dir/overrides_path: so sánh trực tiếp với giá trị đã expand từ file mẫu
     assert from_example.model_dump(exclude={"openai_api_key"}) == defaults.model_dump(
         exclude={"openai_api_key"}
@@ -85,6 +85,22 @@ def test_env_example_values_are_defaults(
     assert Settings.model_fields["allowlist_path"].default == Path(
         _example_vars()["VIETSUB_ALLOWLIST_PATH"]
     )
+    assert Settings.model_fields["export_dir"].default == Path(
+        _example_vars()["VIETSUB_EXPORT_DIR"]
+    )
+
+
+def test_export_dir_default_empty_and_expand(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert Settings(_env_file=None).export_dir == Path("~/Documents/Vietsub").expanduser()
+    assert Settings(_env_file=None).export_dir.is_absolute()
+    for empty in ("", "  "):
+        monkeypatch.setenv("VIETSUB_EXPORT_DIR", empty)
+        assert Settings(_env_file=None).export_dir is None, repr(empty)
+    monkeypatch.setenv("VIETSUB_EXPORT_DIR", "~/x")
+    assert Settings(_env_file=None).export_dir == Path("~/x").expanduser()
+    assert settings_factory(export_dir=None).export_dir is None
 
 
 def test_review_settings_from_environment(

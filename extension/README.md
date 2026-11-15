@@ -11,7 +11,7 @@ Hiển thị phụ đề tiếng Việt từ server vietsub chạy local lên pl
 Server chạy cổng khác `8765` (`VIETSUB_PORT`) → bấm biểu tượng extension, mở khu **Server**, sửa thành
 `http://127.0.0.1:<cổng>` rồi **Lưu**. Chỉ nhận địa chỉ trên máy này (`127.0.0.1` / `localhost`).
 
-Máy không chạy server: dùng [Nạp .srt thủ công](#nạp-srt-thủ-công).
+Máy không chạy server: dùng [Nạp file phụ đề thủ công](#nạp-file-phụ-đề-thủ-công).
 
 ## Popup
 
@@ -28,35 +28,56 @@ script mỗi giây, nên tiến độ dịch tự cập nhật khi popup đang m
 |---|---|
 | Trạng thái | Đang kiểm tra / Chưa có phụ đề / Đang xử lý — 42% (kèm bước: lấy transcript, dịch…) / Đang bật / Đang tắt / Lỗi / Không kết nối được server (kèm lệnh khởi động server) |
 | Video | ID video |
-| Nguồn | nơi lấy phụ đề + số cue: **Server local** (server vietsub trên máy này) hoặc **File .srt** (nạp tay, kèm tên file EN/VI) |
+| Nguồn | nơi lấy phụ đề + số cue: **Server local** (server vietsub trên máy này), **File .srt** (nạp tay, kèm tên file EN/VI) hoặc **File cues.json** (nạp tay, kèm tên file) |
 
 | Nút | Khi nào | Tác dụng |
 |---|---|---|
 | **Tắt** / **Bật** | video đã có phụ đề | như bấm nút Vietsub trên player; popup không có nút dịch — dịch video vẫn bắt đầu từ nút trên player |
 | **Kiểm tra** (kèm "n mục cần xem") | phụ đề từ server local | mở bảng Kiểm tra bản dịch trên trang |
 | **Tải lại trang** | tab mở trước khi extension được cài/tải lại (chưa có content script) | tải lại trang video |
+| **Tải cues.json** | phụ đề từ server local | lưu `cues.json` của video vào thư mục tải về (`<video_id>.cues.json`) để nạp ở dòng **Đầy đủ** trên máy khác |
 
-Ngoài trang xem video, thẻ chỉ có dòng nhắc mở một video YouTube (không có khối File .srt); các tuỳ chọn hiển thị
+Ngoài trang xem video, thẻ chỉ có dòng nhắc mở một video YouTube (không có khối File phụ đề); các tuỳ chọn hiển thị
 vẫn dùng được.
 
-### File .srt
+### File phụ đề
 
-Nằm ngay dưới thẻ video, gồm hai dòng **Tiếng Anh** / **Tiếng Việt** — xem [Nạp .srt thủ công](#nạp-srt-thủ-công).
+Nằm ngay dưới thẻ video, gồm hai dòng **Tiếng Anh** / **Tiếng Việt** (file `.srt`), chữ "hoặc", rồi dòng **Đầy đủ**
+(file `cues.json`) — xem [Nạp file phụ đề thủ công](#nạp-file-phụ-đề-thủ-công).
 
 ### Server
 
 Địa chỉ server và kết quả kiểm tra kết nối. Đã kết nối thì khu này thu gọn (bấm để mở); không kết nối được thì
-tự mở kèm lệnh khởi động server.
+tự mở kèm lệnh khởi động server. Khi đã kết nối, khu này có thêm dòng **Thư mục xuất** (nơi server ghi `en.srt`, `vi.srt`,
+`cues.json` theo `<video_id>/`, hoặc "tắt"; rê chuột để xem đường dẫn đầy đủ).
 
-## Nạp .srt thủ công
+## Nạp file phụ đề thủ công
 
-Xem phụ đề Vietsub khi **không có server**, bằng `en.srt` / `vi.srt` do pipeline xuất ra (trong
-`~/.vietsub/cache/<id>/` trên máy có server) hoặc file `.srt` từ nguồn khác.
+Xem phụ đề Vietsub khi **không có server**, bằng một trong hai nguồn:
 
-1. Mở video trên YouTube → popup. Khối **FILE .SRT** nằm ngay dưới thẻ video.
+- **`cues.json`** (dòng **Đầy đủ**, nên dùng): có cả phụ đề EN, VI **và khung thuật ngữ**. Lấy trên máy có server
+  bằng một trong hai cách, không cần mở `~/.vietsub` (thư mục ẩn):
+  - **Thư mục xuất** `~/Documents/Vietsub/<video_id>/cues.json` (đổi bằng `VIETSUB_EXPORT_DIR` trong `server/.env`,
+    xem [server/README](../server/README.md)) — server tự ghi mỗi lần dịch xong/sửa. Đặt thư mục này trong Google
+    Drive/OneDrive thì máy kia có sẵn file;
+  - nút **Tải cues.json** trên thẻ video (khi phụ đề lấy từ server local) → file `<video_id>.cues.json` vào thư mục
+    tải về.
+
+  Mang file sang máy kia (USB, AirDrop, Drive…) rồi nạp trên đúng video `<video_id>` (tên file không quan trọng).
+- **`en.srt` / `vi.srt`** (dòng **Tiếng Anh** / **Tiếng Việt**): cùng thư mục xuất, hoặc file `.srt` từ nguồn khác.
+  Không có khung thuật ngữ (file `.srt` không mang glossary).
+
+Mỗi video chỉ dùng **một** nguồn: áp dụng `cues.json` thì thay hoàn toàn cặp `.srt` đang dùng, và ngược lại.
+
+1. Mở video trên YouTube → popup. Khối **FILE PHỤ ĐỀ** nằm ngay dưới thẻ video.
 2. Dòng **Tiếng Anh** / **Tiếng Việt**: bấm **Chọn file…**. Nạp một hoặc cả hai đều được. Mỗi dòng hiện tên file, nhãn
    **chưa áp dụng**, số cue, khoảng thời gian và chữ của cue đầu (chữ lỗi font nghĩa là file không phải UTF-8; rê chuột
    để xem 2 dòng đầu), hoặc lỗi nếu file không đọc được. Nút **×** bỏ riêng file đó.
+
+   Hoặc dòng **Đầy đủ**: chọn `cues.json`. Dòng hiện tên file, nhãn **chưa áp dụng**, "n cue · m thuật ngữ" (kèm số
+   cue hỏng bị bỏ qua nếu có). File không phải `cues.json`, hoặc `cues.json` của video khác (dòng báo ID video của
+   file), bị từ chối và không vào bản nháp. Khi đã chọn `cues.json`, file `.srt` đang chọn bị bỏ và hai dòng `.srt`
+   bị khoá; bấm **×** ở dòng **Đầy đủ** (hoặc **Bỏ chọn**) để chọn lại `.srt`.
 3. **Áp dụng** → phụ đề hiện ngay trên video, không phải tải lại trang. **Bỏ chọn** → bỏ các file đã chọn, phụ đề
    không đổi.
 
@@ -65,6 +86,8 @@ Xem phụ đề Vietsub khi **không có server**, bằng `en.srt` / `vi.srt` do
   nháp: chọn file cho video khác thì bản nháp cũ bị thay. (Huỷ hộp chọn file có thể làm popup đóng — chỉ cần mở lại.)
 - **Đổi riêng một file:** video đang dùng `en.srt` + `vi.srt` (nhãn **đang dùng**), chọn file VI mới rồi **Áp dụng**
   thì EN vẫn giữ từ `en.srt`.
+- **Thay `cues.json` bằng `.srt`:** video đang dùng `cues.json`, chọn file `.srt` thì popup báo áp dụng sẽ thay
+  `cues.json` và mất khung thuật ngữ. Áp dụng `vi.srt` thì chỉ còn dòng VI (không giữ EN từ `cues.json`).
 - Không nhận kéo thả vào popup (bấm sang Finder/Explorer là popup đóng).
 
 - Đọc được: UTF-8 (có/không BOM), xuống dòng `\n` hoặc `\r\n`, mili giây sau `,` hoặc `.`, cue nhiều dòng; thẻ
@@ -73,12 +96,15 @@ Xem phụ đề Vietsub khi **không có server**, bằng `en.srt` / `vi.srt` do
   VI đang chạy. Chỉ nạp một file thì chỉ có một dòng.
 - Lưu theo ID video trong `chrome.storage.local` của máy đang dùng, còn sau khi tải lại trang và mở lại Chrome.
 - **Ưu tiên hơn server:** video đã nạp tay luôn dùng bản nạp tay, kể cả khi server đang chạy và có phụ đề, cho tới
-  khi bấm **Gỡ .srt**. Thẻ video ghi nguồn **File .srt**. Video khác không bị ảnh hưởng.
-- Phụ đề nạp tay **không có khung thuật ngữ** (file `.srt` không có glossary) và **không có bảng Kiểm tra** (không
-  có vạch mép phải, popup không có nút Kiểm tra). Chế độ hiển thị, cỡ chữ, vị trí, độ mờ nền vẫn áp dụng.
-- **Hạn mức:** khoảng 10 MB cho toàn bộ phụ đề nạp tay (~20 video dài 80 phút). Hết chỗ thì khối File .srt báo lỗi (rê chuột lên thông báo để xem
-  các video đang lưu), file đã chọn và phụ đề hiện tại giữ nguyên; mở từng video đó → popup → **Gỡ .srt** để giải phóng.
-- **Gỡ:** popup → **Gỡ .srt** trên video đó. Phụ đề quay về theo server (server không chạy thì nút Vietsub báo không
+  khi bấm **Gỡ file**. Thẻ video ghi nguồn **File .srt** hoặc **File cues.json**. Video khác không bị ảnh hưởng.
+- **Khung thuật ngữ** chỉ có với `cues.json` (theo `terms` của từng cue và `glossary` trong file; tắt bằng tuỳ chọn
+  khung thuật ngữ như thường), không có với `.srt`. Thuật ngữ là bản chụp lúc copy file: sửa glossary trên máy có
+  server không tự cập nhật sang máy kia — copy lại `cues.json` rồi nạp lại.
+- Phụ đề nạp tay **không có bảng Kiểm tra** (không có vạch mép phải, popup không có nút Kiểm tra). Chế độ hiển thị,
+  cỡ chữ, vị trí, độ mờ nền vẫn áp dụng.
+- **Hạn mức:** khoảng 10 MB cho toàn bộ phụ đề nạp tay (~20 video dài 80 phút). Hết chỗ thì khối File phụ đề báo lỗi (rê chuột lên thông báo để xem
+  các video đang lưu), file đã chọn và phụ đề hiện tại giữ nguyên; mở từng video đó → popup → **Gỡ file** để giải phóng.
+- **Gỡ:** popup → **Gỡ file** trên video đó (gỡ cả `.srt` lẫn `cues.json`). Phụ đề quay về theo server (server không chạy thì nút Vietsub báo không
   kết nối được). Gỡ toàn bộ: gỡ cài đặt extension, hoặc chạy `chrome.storage.local.clear()` trong DevTools của
   service worker (xoá cả địa chỉ server đã lưu).
 
@@ -162,13 +188,13 @@ Khi một thao tác ghi cả hai file mà file thứ hai lỗi, file thứ nhấ
 
 ## Cấu trúc
 
-- `api.js` — nơi duy nhất gọi server; `getSubs` đi qua danh sách nguồn đọc: file `.srt` nạp tay → server local.
+- `api.js` — nơi duy nhất gọi server; `getSubs` đi qua danh sách nguồn đọc: file nạp tay (`.srt` hoặc `cues.json`) → server local.
 - `background.js` — service worker, chuyển message của content script/popup cho `api.js`.
 - `content.js` + `overlay.css` — nút, overlay, khung thuật ngữ; `selectors.js` — mọi selector YouTube.
-- `cues.js` — hàm thuần (binary search, thuật ngữ, cài đặt, ID video, tên bước job, đọc `.srt`, ghép track EN/VI).
+- `cues.js` — hàm thuần (binary search, thuật ngữ, cài đặt, ID video, tên bước job, đọc `.srt` và `cues.json`, ghép track EN/VI).
 - `review.js` — hàm thuần của bảng Kiểm tra (mô tả vấn đề, tô sáng, payload, chi phí, đếm, so khớp dạng từ và xung
   đột); `panel.js` — bảng Kiểm tra trong Shadow DOM.
-- `popup.html/js` — thẻ video của tab đang mở (hỏi content script), khối File .srt (bản nháp `srtDraft`, Áp dụng ghi
+- `popup.html/js` — thẻ video của tab đang mở (hỏi content script), khối File phụ đề (bản nháp `srtDraft`, Áp dụng ghi
   `srt:<id>`), tuỳ chọn hiển thị (`chrome.storage.sync`), địa chỉ server (`chrome.storage.local`).
 - `ui.css` — token màu và thành phần kiểu macOS (nút, công tắc, segmented, thanh kéo) của popup.
 

@@ -40,6 +40,7 @@ Mở `server/.env` bằng editor, thêm `OPENAI_API_KEY=sk-...`. Mọi biến kh
 | `VIETSUB_ALLOW_AUTO_CAPTIONS` | `false` | cho phép dùng phụ đề tự sinh của YouTube thay vì transcription |
 | `VIETSUB_EXTENSION_ID` | (trống) | không bắt buộc — extension gọi server qua service worker có `host_permissions` nên không bị CORS chặn; chỉ đặt nếu muốn origin `chrome-extension://<id>` được CORS cho phép |
 | `VIETSUB_COST_WARN_USD` | `2.0` | in cảnh báo khi chi phí một video vượt ngưỡng (không chặn) |
+| `VIETSUB_EXPORT_DIR` | `~/Documents/Vietsub` | thư mục xuất: mỗi lần dịch xong / dịch lại / sửa glossary, server ghi `en.srt`, `vi.srt`, `cues.json` vào `<thư mục>/<video_id>/` để mang sang máy khác mà không phải mở `~/.vietsub` (thư mục ẩn). Đặt trong Google Drive/OneDrive để máy kia có sẵn file. Để trống (`VIETSUB_EXPORT_DIR=`) để tắt |
 
 Kiểm tra biến môi trường shell không ghi đè `.env`: `printenv OPENAI_API_KEY > /dev/null && echo có || echo không`
 → phải ra `không`.
@@ -50,12 +51,20 @@ Kiểm tra biến môi trường shell không ghi đè `.env`: `printenv OPENAI_
 uv run vietsub run "https://www.youtube.com/watch?v=6FkRvTtUc-o"   # URL hoặc ID
 uv run vietsub review 6FkRvTtUc-o        # tạo lại review.md từ cache — $0
 uv run vietsub reglossary 6FkRvTtUc-o    # áp lại glossary ghi đè — $0
+uv run vietsub export --all              # xuất mọi video đã dịch ra thư mục xuất — $0
+uv run vietsub export 6FkRvTtUc-o        # hoặc chỉ một/vài video (URL hoặc ID)
 uv run vietsub run 6FkRvTtUc-o --force                # làm lại từ glossary (không transcription lại)
 uv run vietsub run 6FkRvTtUc-o --force=translation    # source | glossary | translation | cues
 ```
 
 Kết quả nằm trong `~/.vietsub/cache/<video_id>/`: `vi.srt`, `en.srt` (mở bằng VLC cùng file video),
 `cues.json` (cho extension), `review.md` (bảng đối chiếu EN/VI kèm thuật ngữ, cảnh báo, chi phí).
+
+**Thư mục xuất** (`VIETSUB_EXPORT_DIR`, mặc định `~/Documents/Vietsub`): bản sao `en.srt`, `vi.srt`, `cues.json`
+theo `<video_id>/`, mở thẳng bằng Finder. Server tự ghi lại sau mỗi lần dịch xong, dịch lại câu hay sửa glossary
+(ghi nguyên tử, không đụng file khác trong thư mục; sửa tay file trong đó sẽ bị ghi đè lần sau). Không ghi được
+(thiếu quyền, ổ chưa gắn…) thì job vẫn xong, server chỉ ghi cảnh báo vào log. Video dịch trước khi có tính năng
+này: chạy `uv run vietsub export --all` một lần.
 
 Chi phí tham khảo (video 61 phút có phụ đề tác giả): ~$0.16, ~3 phút. Video không có phụ đề tác giả cộng thêm
 phí transcription theo phút audio (`pricing.yaml`).

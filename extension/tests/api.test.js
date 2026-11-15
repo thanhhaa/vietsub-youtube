@@ -337,6 +337,34 @@ test("nguồn file thiếu `files` → files rỗng", async () => {
   assert.deepEqual(await src.getSubs(VID), { cues: [], glossary: [], files: {} });
 });
 
+// --- add-cues-json-import 2.1: nguồn file trả glossary (D48) ---------------------------------
+
+test("nguồn file: bản nạp từ cues.json → getSubs trả glossary và files.cues", async () => {
+  const value = {
+    v: 1,
+    kind: "cues",
+    files: { cues: "cues.json" },
+    cues: [{ start: 1, end: 2, en: "Use gradient descent", vi: "Dùng gradient descent", terms: ["gradient descent"] }],
+    glossary: [{ en: "gradient descent", vi: "phương pháp giảm dần độ dốc" }],
+    savedAt: 1,
+  };
+  const { c } = fileClient(networkDown, { [`srt:${VID}`]: value });
+  const res = await handleMessage(c, { type: "getSubs", videoId: VID });
+  assert.deepEqual(res, {
+    ok: true,
+    result: { status: "found", source: "file", data: { cues: value.cues, glossary: value.glossary, files: { cues: "cues.json" } } },
+  });
+});
+
+test("nguồn file: giá trị cũ không có glossary hoặc glossary sai kiểu → glossary rỗng", async () => {
+  for (const glossary of [undefined, null, "x", { en: "a" }]) {
+    const src = createFileSource({ getItem: async () => ({ ...SRT_VALUE, glossary }) });
+    assert.deepEqual((await src.getSubs(VID)).glossary, [], String(glossary));
+  }
+  const old = await createFileSource({ getItem: async () => SRT_VALUE }).getSubs(VID);
+  assert.deepEqual(old, { cues: SRT_VALUE.cues, glossary: [], files: SRT_VALUE.files });
+});
+
 // --- improve-extension-ux 4.2: resolve / unallow (D45) ---------------------------------------
 
 test("allowWord kèm resolve/videoId và saveGlossary kèm unallow: body đúng tên trường", async () => {

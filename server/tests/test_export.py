@@ -1,0 +1,152 @@
+"""Thư mục xuất (add-export-dir task 2.1, 2.2, design D52, D53)."""
+
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import Path
+
+import pytest
+
+from tests.fakes import FakeLLM
+from tests.test_pipeline import VID, CountingSource, Responder
+from tests.test_review_actions import fixed
+from vietsub.cache import VideoCache
+from vietsub.config import Settings
+from vietsub.export import EXPORT_FILES, export_video
+from vietsub.models import VideoResult
+from vietsub.pipeline import reglossary, run_pipeline
+from vietsub.review_actions import retranslate
+
+
+def translate(settings: Settings) -> VideoCache:
+    return run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(10)).cache
+
+
+def assert_export_matches(cache: VideoCache, export_dir: Path) -> None:
+    target = export_dir / cache.video_id
+    for name in EXPORT_FILES:
+        assert (target / name).read_bytes() == cache.path(name).read_bytes(), name
+
+
+def no_tmp_files(directory: Path) -> bool:
+    return not [p for p in directory.iterdir() if p.name.endswith(".tmp")]
+
+
+# --- 2.1 export_video ------------------------------------------------------------------------
+
+
+def test_export_copies_three_files_byte_for_byte(settings: Settings, tmp_path: Path) -> None:
+    cache = translate(settings)
+    dest = tmp_path / "khac"
+    assert export_video(cache, dest) is True
+    assert_export_matches(cache, dest)
+    assert sorted(p.name for p in (dest / VID).iterdir()) == sorted(EXPORT_FILES)
+    assert no_tmp_files(dest / VID)
+
+
+def test_export_keeps_other_files(settings: Settings, tmp_path: Path) -> None:
+    """Scenario "File khác trong thư mục"."""
+    cache = translate(settings)
+    dest = tmp_path / "khac"
+    (dest / VID).mkdir(parents=True)
+    (dest / VID / "ghi-chu.txt").write_text("của tôi", encoding="utf-8")
+    (dest / VID / "cues.json").write_text("cũ", encoding="utf-8")
+    assert export_video(cache, dest)
+    assert (dest / VID / "ghi-chu.txt").read_text(encoding="utf-8") == "của tôi"
+    assert_export_matches(cache, dest)
+
+
+def test_export_regenerates_missing_srt(settings: Settings, tmp_path: Path) -> None:
+    cache = translate(settings)
+    expected = cache.path("en.srt").read_bytes()
+    cache.path("en.srt").unlink()
+    dest = tmp_path / "khac"
+    assert export_video(cache, dest, max_chars=settings.cue_max_chars_per_line)
+    assert (dest / VID / "en.srt").read_bytes() == expected
+    assert (dest / VID / "vi.srt").read_bytes() == cache.path("vi.srt").read_bytes()
+
+
+def test_export_disabled_does_nothing(settings: Settings) -> None:
+    cache = translate(settings)
+    assert export_video(cache, None) is False
+
+
+@pytest.mark.parametrize("kind", ["file", "readonly"])
+def test_export_unwritable_warns_and_returns_false(
+    settings: Settings, tmp_path: Path, caplog: pytest.LogCaptureFixture, kind: str
+) -> None:
+    """Scenario "Thư mục xuất không ghi được": cảnh báo nêu đường dẫn, không ném lỗi."""
+    cache = translate(settings)
+    if kind == "file":
+        dest = tmp_path / "la-file"
+        dest.write_text("x", encoding="utf-8")
+    else:
+        dest = tmp_path / "chi-doc"
+        dest.mkdir()
+        dest.chmod(0o500)
+    try:
+        with caplog.at_level(logging.WARNING, logger="vietsub.export"):
+            assert export_video(cache, dest) is False
+    finally:
+        if kind == "readonly":
+            dest.chmod(0o700)
+    assert str(dest / VID) in caplog.text
+    if kind == "readonly" and os.geteuid() != 0:
+        assert not (dest / VID).exists()
+
+
+# --- 2.2 write_outputs gọi export -------------------------------------------------------------
+
+
+def test_pipeline_exports_to_default_dir(settings: Settings) -> None:
+    """Scenario "Cấu hình mặc định" (conftest trỏ export_dir vào tmp_path/export)."""
+    assert settings.export_dir is not None
+    cache = translate(settings)
+    assert_export_matches(cache, settings.export_dir)
+
+
+def test_pipeline_custom_dir_only(settings_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    """Scenario "Thư mục tự đặt": chỉ ghi vào thư mục đã đặt."""
+    s = settings_factory(export_dir=tmp_path / "GoogleDrive" / "vietsub")
+    cache = translate(s)
+    assert_export_matches(cache, tmp_path / "GoogleDrive" / "vietsub")
+    assert not (tmp_path / "export").exists()
+
+
+def test_pipeline_export_disabled(settings_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    """Scenario "Tắt xuất": không có file nào ngoài cache."""
+    s = settings_factory(export_dir=None)
+    translate(s)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["cache"]
+
+
+def test_pipeline_survives_unwritable_export(settings_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    blocker = tmp_path / "la-file"
+    blocker.write_text("x", encoding="utf-8")
+    s = settings_factory(export_dir=blocker)
+    result = run_pipeline(s, VID, llm=FakeLLM(Responder()), source=CountingSource(10))
+    assert VideoResult.model_validate_json(result.cache.step_path("cues").read_bytes()).cues
+    for name in EXPORT_FILES:
+        assert result.cache.path(name).exists()
+
+
+def test_reglossary_updates_export(settings: Settings) -> None:
+    """Scenario "Sửa glossary sau khi dịch"."""
+    cache = translate(settings)
+    assert settings.export_dir is not None
+    # thuật ngữ ghi đè chỉ vào glossary khi có trong câu — "loss" có trong video giả
+    settings.overrides_path.write_text("loss: hàm đo sai số\n", encoding="utf-8")
+    reglossary(settings, VID)
+    exported = VideoResult.model_validate_json((settings.export_dir / VID / "cues.json").read_bytes())
+    assert any(g.en == "loss" and g.vi == "hàm đo sai số" for g in exported.glossary)
+    assert_export_matches(cache, settings.export_dir)
+
+
+def test_retranslate_updates_export(settings: Settings) -> None:
+    """Scenario "Dịch lại câu"."""
+    cache = translate(settings)
+    assert settings.export_dir is not None
+    retranslate(settings, VID, [5], llm=FakeLLM(fixed))
+    assert "tham số" in (settings.export_dir / VID / "vi.srt").read_text(encoding="utf-8")
+    assert_export_matches(cache, settings.export_dir)

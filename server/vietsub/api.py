@@ -2,7 +2,7 @@
 
 | Method | Path | Mô tả |
 |---|---|---|
-| GET  | /health | `{ok: true, version}` |
+| GET  | /health | `{ok: true, version, export_dir}` (`export_dir`: thư mục xuất tuyệt đối hoặc `null`) |
 | POST | /jobs | `{video_id, force?}` → `{job_id, status}`; `force` sai → 422 |
 | GET  | /jobs/{job_id} | `{status, stage, progress, message, cost_usd}` |
 | GET  | /subs/{video_id} | `cues.json` hoặc 404 |
@@ -124,7 +124,9 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
 
     @app.get("/health")
     def health() -> dict[str, Any]:
-        return {"ok": True, "version": __version__}
+        # thư mục xuất để popup hiển thị (add-export-dir D55); null = tắt
+        export_dir = str(settings.export_dir) if settings.export_dir is not None else None
+        return {"ok": True, "version": __version__, "export_dir": export_dir}
 
     @app.post("/jobs", response_model=JobCreated)
     def create_job(req: JobRequest) -> JobCreated:

@@ -10,6 +10,7 @@ const {
   DEFAULT_SETTINGS,
   STAGE_LABELS,
   parseSrt,
+  parseCuesJson,
   mergeTracks,
   splitTrack,
   planSrtApply,
@@ -331,6 +332,151 @@ test("planSrtApply: nháp có cả hai → bỏ qua bản đang lưu", () => {
   const plan = planSrtApply({ en: { name: "en.srt", cues: EN3 }, vi: { name: "vi.srt", cues: VI_SHIFT } }, applied);
   assert.deepEqual(plan.files, { en: "en.srt", vi: "vi.srt" });
   assert.ok(!plan.cues.some((c) => c.en === "Old"));
+});
+
+// ---------------------------------------------------------------- parseCuesJson (D47)
+
+const FULL_TEXT = fs.readFileSync(path.join(FIX, "pipeline_cues_full.json"), "utf8");
+const FULL = JSON.parse(FULL_TEXT);
+const VID = FULL.video_id;
+const cuesJson = (over) => JSON.stringify({ video_id: VID, glossary: [], cues: [], meta: {}, ...over });
+const cue = (start, end, en = "Hi", vi = "Chào", extra = {}) => ({ id: 1, start, end, en, vi, terms: [], ...extra });
+
+test("parseCuesJson: scenario \"File do pipeline xuất ra\" — đủ cue, đủ thuật ngữ, bỏ trường thừa", () => {
+  const out = parseCuesJson(FULL_TEXT, VID);
+  assert.equal(out.skipped, 0);
+  assert.equal(out.cues.length, FULL.cues.length);
+  assert.equal(out.glossary.length, FULL.glossary.length);
+  out.cues.forEach((c, i) => {
+    const src = FULL.cues[i];
+    assert.deepEqual(c, { start: src.start, end: src.end, en: src.en, vi: src.vi, terms: src.terms });
+  });
+  assert.ok(out.cues.some((c) => c.terms.length > 0));
+  assert.deepEqual(out.glossary, FULL.glossary.map(({ en, vi }) => ({ en, vi })));
+  assert.ok(!("meta" in out));
+  // mọi thuật ngữ của cue trong fixture tra được trong glossary đọc ra
+  const map = buildGlossaryMap(out.glossary);
+  for (const c of out.cues) assert.equal(termLines(c, map).length, new Set(c.terms.map((t) => t.toLowerCase())).size);
+});
+
+test("parseCuesJson: scenario \"Có cue hỏng\" — 100 cue, 2 cue end < start → 98 cue, skipped 2", () => {
+  const list = Array.from({ length: 100 }, (_, i) => cue(i, i + 1));
+  list[10] = cue(10, 9);
+  list[50] = cue(50, 49.5);
+  const out = parseCuesJson(cuesJson({ cues: list }), VID);
+  assert.equal(out.cues.length, 98);
+  assert.equal(out.skipped, 2);
+});
+
+test("parseCuesJson: cue sai kiểu, rỗng, chồng thời gian bị bỏ và đếm; kết quả sắp theo start", () => {
+  const out = parseCuesJson(
+    cuesJson({
+      cues: [
+        cue(5, 6, "Late", "Muộn"),
+        cue(0, 2),
+        cue(1, 3, "Overlap", "Chồng"), // chồng cue 0–2
+        cue(2, 3, "", "  Chỉ VI  "),
+        cue(3, 4, "   ", ""), // cả hai rỗng
+        cue("4", 5), // start không phải số
+        cue(4, Infinity),
+        { start: 4, end: 5, vi: "Thiếu en" },
+        null,
+      ],
+    }),
+    VID,
+  );
+  assert.deepEqual(
+    out.cues.map((c) => [c.start, c.en, c.vi]),
+    [
+      [0, "Hi", "Chào"],
+      [2, "", "Chỉ VI"],
+      [5, "Late", "Muộn"],
+    ],
+  );
+  assert.equal(out.skipped, 6);
+});
+
+test("parseCuesJson: terms thiếu, sai kiểu hoặc có phần tử không phải chuỗi → mảng chuỗi", () => {
+  const list = [
+    { start: 0, end: 1, en: "a", vi: "b" },
+    cue(1, 2, "a", "b", { terms: "loss" }),
+    cue(2, 3, "a", "b", { terms: ["loss", 3, null, "", "SGD", { en: "x" }] }),
+  ];
+  const out = parseCuesJson(cuesJson({ cues: list }), VID);
+  assert.deepEqual(out.cues.map((c) => c.terms), [[], [], ["loss", "SGD"]]);
+});
+
+test("parseCuesJson: glossary thiếu en/vi bị bỏ, trùng en khác hoa thường giữ mục đầu, không phải mảng → rỗng", () => {
+  const glossary = [
+    { en: "loss", vi: "hàm mất mát", aliases: ["losses"], source: "llm" },
+    { en: "SGD" },
+    { vi: "không có en" },
+    { en: "  ", vi: "rỗng" },
+    { en: "Loss", vi: "trùng" },
+    "chuỗi",
+    { en: "gradient descent", vi: "phương pháp giảm dần độ dốc" },
+  ];
+  const out = parseCuesJson(cuesJson({ cues: [cue(0, 1)], glossary }), VID);
+  assert.deepEqual(out.glossary, [
+    { en: "loss", vi: "hàm mất mát" },
+    { en: "gradient descent", vi: "phương pháp giảm dần độ dốc" },
+  ]);
+  assert.deepEqual(parseCuesJson(cuesJson({ cues: [cue(0, 1)], glossary: { a: 1 } }), VID).glossary, []);
+});
+
+test("parseCuesJson: có BOM → đọc được", () => {
+  assert.equal(parseCuesJson("﻿" + FULL_TEXT, VID).cues.length, FULL.cues.length);
+});
+
+test("parseCuesJson: scenario \"File không phải cues.json\" → lỗi tiếng Việt", () => {
+  assert.throws(() => parseCuesJson("1\n00:00:01,000 --> 00:00:02,000\nHi", VID), /không phải JSON/);
+  assert.throws(() => parseCuesJson("", VID), /không phải JSON/);
+  assert.throws(() => parseCuesJson("[1, 2]", VID), /không phải cues\.json/);
+  assert.throws(() => parseCuesJson('"text"', VID), /không phải cues\.json/);
+  assert.throws(() => parseCuesJson(JSON.stringify({ video_id: VID, glossary: [] }), VID), /không phải cues\.json/);
+  assert.throws(() => parseCuesJson(JSON.stringify({ cues: [cue(0, 1)] }), VID), /không phải cues\.json/);
+  assert.throws(() => parseCuesJson(cuesJson({ cues: [] }), VID), /không có cue hợp lệ/);
+  assert.throws(() => parseCuesJson(cuesJson({ cues: [cue(2, 1), "x"] }), VID), /không có cue hợp lệ/);
+});
+
+test("parseCuesJson: scenario \"File của video khác\" → lỗi nêu ID của file", () => {
+  assert.throws(
+    () => parseCuesJson(cuesJson({ video_id: "xyz987uvw65", cues: [cue(0, 1)] }), "abc123def45"),
+    (err) => err.message.includes("xyz987uvw65") && /không phải video đang mở/.test(err.message),
+  );
+});
+
+// ---------------------------------------------------------------- planSrtApply với cues.json (D49)
+
+const FULL_DRAFT = () => {
+  const { cues, glossary, skipped } = parseCuesJson(FULL_TEXT, VID);
+  return { videoId: VID, full: { name: "cues.json", cues, glossary, skipped } };
+};
+
+test("planSrtApply: scenario \"Thay .srt bằng cues.json\" — nháp full thay hoàn toàn .srt đang dùng", () => {
+  const applied = planSrtApply({ en: { name: "en.srt", cues: EN3 }, vi: { name: "vi.srt", cues: VI_SHIFT } }, null);
+  const draft = FULL_DRAFT();
+  const plan = planSrtApply(draft, applied);
+  assert.equal(plan.kind, "cues");
+  assert.deepEqual(plan.files, { cues: "cues.json" });
+  assert.deepEqual(plan.cues, draft.full.cues);
+  assert.deepEqual(plan.glossary, draft.full.glossary);
+  assert.ok(!plan.cues.some((c) => ["One", "Two", "Three"].includes(c.en)));
+});
+
+test("planSrtApply: scenario \"Thay cues.json bằng .srt\" — nháp chỉ VI → chỉ còn track VI", () => {
+  const applied = { v: 1, ...planSrtApply(FULL_DRAFT(), null), savedAt: 1 };
+  const VI2 = [{ start: 1, end: 6, text: "Bản mới" }];
+  const plan = planSrtApply({ videoId: VID, vi: { name: "vi-v2.srt", cues: VI2 } }, applied);
+  assert.deepEqual(plan.files, { vi: "vi-v2.srt" });
+  assert.ok(!("kind" in plan) && !("glossary" in plan));
+  assert.deepEqual(splitTrack(plan.cues, "en"), []);
+  assert.deepEqual(splitTrack(plan.cues, "vi"), VI2);
+});
+
+test("planSrtApply: nháp full thiếu glossary → glossary rỗng", () => {
+  const plan = planSrtApply({ full: { name: "c.json", cues: [{ start: 0, end: 1, en: "a", vi: "b", terms: [] }] } }, null);
+  assert.deepEqual(plan.glossary, []);
 });
 
 // ---------------------------------------------------------------- saveWithRetry (D39, sửa 2026-11-15)
