@@ -115,8 +115,9 @@ ngay lên mọi tab YouTube, không phải tải lại trang.
   thanh kéo.
 - **Độ mờ nền** áp cho nền sau chữ phụ đề và khung thuật ngữ; màu chữ không đổi. Hộp thông báo (lỗi, server không chạy)
   luôn có nền đặc.
-- Kéo thanh trượt thì overlay đổi ngay trong lúc kéo (ghi tối đa ~10 lần/giây, dưới hạn mức 120 lần/phút của
-  `storage.sync`).
+- Kéo thanh trượt thì overlay đổi ngay trong lúc kéo: popup gửi giá trị thẳng tới trang video, chưa ghi gì. Chỉ khi
+  thả tay (hoặc nhả phím mũi tên) mới ghi `storage.sync` một lần, vì `storage.sync` chỉ cho 120 lần ghi/phút. Nếu
+  vẫn vượt hạn mức, popup thử ghi lại mỗi 5 giây trong lúc còn mở.
 
 ## Bảng "Kiểm tra bản dịch"
 

@@ -97,7 +97,7 @@ Lệnh test:
 
 ## 3. Overlay: vị trí và độ mờ nền (`youtube-overlay`, D43)
 
-- [ ] 3.1 `overlay.css` và `content.js`:
+- [x] 3.1 `overlay.css` và `content.js`:
   - `applySettings` đặt `--vietsub-bottom` và `--vietsub-bg`.
   - `.vietsub-stack` dùng `bottom: max(var(--vietsub-bottom), 13%, 64px)`.
   - Quy tắc autohide sinh trong `injectDynamicStyle` dùng `var(--vietsub-bottom)`.
@@ -158,7 +158,7 @@ Lệnh test:
 
 ## 6. Content script: trạng thái cho popup, bật/tắt, tải lại khi đổi `.srt`
 
-- [ ] 6.1 `content.js`:
+- [x] 6.1 `content.js`:
   - Nghe `getStatus`, trả `{videoId, status, stage, progress, message, serverUrl, source, cueCount, files}` (D38).
   - Nghe `setEnabled {on}`: chỉ đổi khi đang `on`/`off`, trả trạng thái mới.
   - Lưu `state.source` và `state.files` khi `loadSubs` thành công.
@@ -166,7 +166,7 @@ Lệnh test:
   Xác minh (thủ công):
   - trong DevTools của popup, `chrome.tabs.sendMessage(<tab>, {type: "getStatus"})` trả đúng trạng thái ở ba tình huống: video đã dịch, video chưa dịch, server tắt;
   - `setEnabled` tắt và bật được phụ đề, nút player đổi theo.
-- [ ] 6.2 `content.js`: nghe `chrome.storage.onChanged` (area `local`, khoá `srt:<videoId hiện tại>`) và gọi `loadSubs()`. Video dùng nguồn `file` thì không bật bảng Kiểm tra (đã có sẵn nhờ `source !== "local"`; kiểm tra lại).
+- [x] 6.2 `content.js`: nghe `chrome.storage.onChanged` (area `local`, khoá `srt:<videoId hiện tại>`) và gọi `loadSubs()`. Video dùng nguồn `file` thì không bật bảng Kiểm tra (đã có sẵn nhờ `source !== "local"`; kiểm tra lại).
 
   Xác minh (thủ công), theo các scenario của `subtitle-file-import`:
   - "Nạp cả hai file";
@@ -182,7 +182,7 @@ Lệnh test:
 
 ## 7. Popup: bố cục mới và thẻ trạng thái (`youtube-overlay`, D38–D39)
 
-- [ ] 7.1 Viết lại `popup.html`:
+- [x] 7.1 Viết lại `popup.html`:
   - Rộng 760px, hai cột, phong cách macOS, token CSS và bản dark (D39, sửa 2026-11-14).
   - Ba loại nút `.btn-primary` / `.btn-secondary` / `.btn-danger`; checkbox hiện thành công tắc.
   - Chế độ hiển thị dạng segmented (vẫn là radio).
@@ -192,7 +192,7 @@ Lệnh test:
   - Fieldset "Kiểm tra bản dịch" cũ được gỡ, vì nội dung chuyển vào thẻ.
 
   Xác minh (thủ công): ảnh chụp popup ở chế độ sáng và tối để soát. Không có thanh cuộn ngang lẫn dọc, kể cả khi khu Server mở rộng.
-- [ ] 7.2 `popup.js` — thẻ trạng thái:
+- [x] 7.2 `popup.js` — thẻ trạng thái:
   - Gửi `getStatus` lúc mở và mỗi 1 giây.
   - Hiển thị trạng thái, bước và %, nguồn (`SOURCE_LABELS`), số cue, tên file.
   - Nút Bật/Tắt (`setEnabled`), nút "Gỡ .srt" (`chrome.storage.local.remove`, nằm trong khối FILE .SRT, D40).
@@ -200,18 +200,22 @@ Lệnh test:
   - Không có content script: báo "Tải lại trang video" (trang `/watch`) hoặc nhắc mở video.
 
   Xác minh (thủ công): đủ 5 scenario của "Thẻ trạng thái video trong popup", 2 scenario của "Bật/tắt phụ đề từ popup", 2 scenario của "Gỡ phụ đề nạp tay", và 2 scenario của "Số vấn đề và nút Kiểm tra trong popup" (không hồi quy).
-- [ ] 7.3 `popup.js` — thanh kéo: sự kiện `input` ghi `storage.sync` với throttle 100ms, `change` ghi giá trị cuối, `<output>` cập nhật ngay.
+- [x] 7.3 `popup.js` — thanh kéo (D39, sửa 2026-11-15):
+  - `input`: `<output>` cập nhật ngay; gửi `previewSettings` tới content script (không ghi storage).
+  - `change`: ghi `storage.sync` với debounce 300ms; lỗi thì thử lại mỗi 5 giây, tối đa 12 lần (`saveWithRetry` trong `cues.js`, hàm thuần có test); `pagehide` ghi ngay lần đang chờ.
+  - `content.js` nghe `previewSettings`, chỉ nhận `bottomOffset`/`bgOpacity`, chuẩn hoá bằng `normalizeSettings` rồi áp ngay.
 
-  Xác minh (thủ công):
-  - scenario "Đẩy phụ đề lên cao", "Thanh điều khiển hiện ra", "Toàn màn hình", "Bỏ nền", "Ghi nhớ";
-  - kéo qua lại liên tục khoảng 10 giây không có lỗi `MAX_WRITE_OPERATIONS_PER_MINUTE` trong console của popup.
+  Xác minh:
+  - `tests/cues.test.js`: `saveWithRetry` ghi được ngay; lỗi rồi thử lại thành công; hết lượt thì trả `false`.
+  - Thủ công: scenario "Đẩy phụ đề lên cao", "Thanh điều khiển hiện ra", "Toàn màn hình", "Bỏ nền", "Ghi nhớ";
+  - kéo qua lại liên tục 15 giây: overlay đổi theo suốt lúc kéo, chỉ 1 lần ghi `storage.sync` sau khi thả, giá trị lưu đúng giá trị cuối.
 - [x] 7.4 Cập nhật `extension/README.md`: mục "Popup" (thẻ trạng thái, ý nghĩa nguồn, các nút) thay cho đoạn mô tả fieldset cũ.
 
   Xác minh: đọc lại README khớp 7.1–7.3.
 
 ## 8. Panel: cảnh báo xung đột (`youtube-overlay`, D44)
 
-- [ ] 8.1 `panel.js`:
+- [x] 8.1 `panel.js`:
   - `doAllow`: dùng `report.excluded` + `conflictFor`. Có xung đột thì thêm dòng nêu xung đột và gửi `allowWord {word, resolve: true, videoId}`.
   - `doSaveGlossary` với `exclude` ("Luôn dịch", "Loại trừ", "Loại trừ thuật ngữ"):
     - khớp `report.allowlist` thì thêm dòng xung đột và gửi `unallow`;
@@ -221,7 +225,7 @@ Lệnh test:
   Xác minh:
   - Test `review.js` cho hàm dựng nội dung thanh xác nhận (nếu tách thành hàm thuần) với 5 scenario của requirement "Cảnh báo xung đột khi cho phép hoặc luôn dịch một từ".
   - Thủ công: scenario "Luôn cho phép một từ đang luôn dịch" trên một từ thử, rồi kiểm tra hai file YAML bằng `git diff --no-index` với `.bak`.
-- [ ] 8.2 `panel.js`: dải cảnh báo xung đột có sẵn dưới header, hiện ở mọi tab.
+- [x] 8.2 `panel.js`: dải cảnh báo xung đột có sẵn dưới header, hiện ở mọi tab.
   - Mỗi dòng có "Giữ luôn dịch" / "Giữ cho phép", đều qua thanh Accept (D44).
   - Dải không đổi số đếm.
   - Theo nguyên tắc thị giác: nút chính đặc màu, nút phụ có viền.
@@ -239,7 +243,7 @@ Lệnh test:
 - [x] 9.1 Chạy toàn bộ test: `cd server && uv run pytest` và `cd extension && node --test tests/`.
 
   Xác minh: cả hai xanh. Ghi số test vào `docs/eval-notes.md`.
-- [ ] 9.2 Kiểm tra hồi quy thủ công của `youtube-overlay`:
+- [x] 9.2 Kiểm tra hồi quy thủ công của `youtube-overlay`:
   - nút Vietsub đủ trạng thái;
   - chuyển video trong cùng tab;
   - ba chế độ hiển thị;
@@ -249,7 +253,7 @@ Lệnh test:
   - bảng Kiểm tra mở từ popup.
 
   Xác minh: checklist scenario (cũ + mới) trong `docs/eval-notes.md` được xác nhận.
-- [ ] 9.3 Kịch bản "máy khác": tắt server, nạp `en.srt` + `vi.srt` của một video đã dịch, xem hết 5 phút, đóng và mở lại Chrome, rồi xem tiếp.
+- [x] 9.3 Kịch bản "máy khác": tắt server, nạp `en.srt` + `vi.srt` của một video đã dịch, xem hết 5 phút, đóng và mở lại Chrome, rồi xem tiếp.
 
   Xác minh: thử tay thấy phụ đề đúng thời gian, không có thông báo server, thẻ ghi "File .srt".
 

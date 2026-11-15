@@ -636,12 +636,12 @@ trạng thái (cao nhất: không kết nối + khu Kết nối mở + nháp hai
 lập giữ nháp; Áp dụng ghi `srt:zjkBMFhNj_g` 1.158 cue rồi xoá nháp; đổi riêng VI giữ EN `en.srt`; trang chủ ẩn khối.
 Vẫn **không** thay cho kiểm tra trong Chrome thật.
 
-## improve-extension-ux — checklist scenario (task 9.2, chờ thử tay phần thủ công)
+## improve-extension-ux — checklist scenario (task 9.2)
 
 ### subtitle-file-import
 
 - [x] Nạp cả hai file — thủ công 5.2, 6.2 — **thử tay trên Mac: đạt 2026-11-15**
-- [ ] Chỉ nạp file tiếng Việt — `cues.test.js` (mergeTracks: chỉ EN hoặc chỉ VI); thủ công 6.2
+- [x] Chỉ nạp file tiếng Việt — `cues.test.js` (mergeTracks: chỉ EN hoặc chỉ VI); thủ công 6.2 — **extension thật qua Playwright 2026-11-15**
 - [x] Đổi riêng một file — `cues.test.js` (planSrtApply: VI mới, EN giữ), xem thử popup; thủ công 5.2 — **thử tay trên Mac: đạt 2026-11-15**
 - [x] Popup ngoài trang video — xem thử popup (không có khối File .srt); thủ công 5.2, 7.2 — **thử tay trên Mac: đạt 2026-11-15**
 - [x] Popup đóng giữa chừng — xem thử popup (nháp còn sau khi tải lại); thủ công 5.2 — **thử tay trên Mac: đạt 2026-11-15**; máy Windows kiểm ở 9.3
@@ -651,13 +651,13 @@ Vẫn **không** thay cho kiểm tra trong Chrome thật.
 - [x] File không phải .srt — `cues.test.js` (ném lỗi tiếng Việt), xem thử popup; thủ công 5.2 — **thử tay trên Mac: đạt 2026-11-15**
 - [x] Hai file cùng thời gian — `cues.test.js` (mergeTracks: hai file cùng thời gian)
 - [x] Hai file lệch ranh giới — `cues.test.js` (mergeTracks: hai file lệch ranh giới)
-- [ ] Mở lại video đã nạp tay — `api.test.js` (server không chạy nhưng có bản nạp tay); thủ công 6.2, 9.3
-- [ ] Server cũng có phụ đề — `api.test.js` (có bản nạp tay → không gọi server); thủ công 6.2
-- [ ] Video khác không bị ảnh hưởng — `api.test.js` (không có bản nạp tay → gọi server); thủ công 6.2
-- [ ] Không có khung thuật ngữ — thủ công 6.2
-- [ ] Không có bảng Kiểm tra — thủ công 6.2, 7.2
-- [ ] Gỡ khi server có phụ đề — thủ công 7.2
-- [ ] Gỡ khi server không chạy — `api.test.js` (không bản nạp tay + server tắt → unreachable); thủ công 7.2
+- [x] Mở lại video đã nạp tay — `api.test.js` (server không chạy nhưng có bản nạp tay); thủ công 6.2, 9.3 — **extension thật qua Playwright 2026-11-15** (Mac, cả khi tắt hẳn rồi mở lại trình duyệt); **thử tay 9.3 trên Windows: đạt 2026-11-15**
+- [x] Server cũng có phụ đề — `api.test.js` (có bản nạp tay → không gọi server); thủ công 6.2 — **extension thật qua Playwright 2026-11-15**
+- [x] Video khác không bị ảnh hưởng — `api.test.js` (không có bản nạp tay → gọi server); thủ công 6.2 — **extension thật qua Playwright 2026-11-15**
+- [x] Không có khung thuật ngữ — thủ công 6.2 — **extension thật qua Playwright 2026-11-15**
+- [x] Không có bảng Kiểm tra — thủ công 6.2, 7.2 — **extension thật qua Playwright 2026-11-15**
+- [x] Gỡ khi server có phụ đề — thủ công 7.2 — **extension thật qua Playwright 2026-11-15**
+- [x] Gỡ khi server không chạy — `api.test.js` (không bản nạp tay + server tắt → unreachable); thủ công 7.2 — **extension thật qua Playwright 2026-11-15**
 - [x] Hết dung lượng — xem thử popup (quota giả lập) — **kiểm bằng Playwright, 2026-11-15**
 
 ### translation-review
@@ -676,25 +676,52 @@ Vẫn **không** thay cho kiểm tra trong Chrome thật.
 
 ### youtube-overlay (mới)
 
-- [ ] Video đã dịch từ server — xem thử popup; thủ công 7.2
-- [ ] Video đang dịch — xem thử popup (42%, bước "dịch"); thủ công 7.2 (đổi bước khi popup mở)
-- [ ] Video dùng phụ đề nạp tay — xem thử popup; thủ công 7.2
-- [ ] Server không chạy — xem thử popup; thủ công 7.2
-- [ ] Trang không phải video — xem thử popup; thủ công 7.2
-- [ ] Tắt từ popup — thủ công 6.1, 7.2
-- [ ] Video chưa có phụ đề (không có nút bật/tắt, không có nút dịch) — thủ công 7.2
-- [ ] Đẩy phụ đề lên cao — thủ công 3.1, 7.3
-- [ ] Thanh điều khiển hiện ra — thủ công 3.1, 7.3
-- [ ] Toàn màn hình — thủ công 7.3
-- [ ] Bỏ nền — thủ công 3.1, 7.3
-- [ ] Ghi nhớ — `cues.test.js` (normalizeSettings); thủ công 7.3
-- [ ] Luôn cho phép một từ đang luôn dịch — `review.test.js` (allowConflict); thủ công 8.1
+- [x] Video đã dịch từ server — xem thử popup; thủ công 7.2 — **extension thật qua Playwright 2026-11-15**
+- [x] Video đang dịch — xem thử popup (42%, bước "dịch"); thủ công 7.2 (đổi bước khi popup mở) — **extension thật qua Playwright 2026-11-15**
+- [x] Video dùng phụ đề nạp tay — xem thử popup; thủ công 7.2 — **extension thật qua Playwright 2026-11-15**
+- [x] Server không chạy — xem thử popup; thủ công 7.2 — **extension thật qua Playwright 2026-11-15**
+- [x] Trang không phải video — xem thử popup; thủ công 7.2 — **extension thật qua Playwright 2026-11-15**
+- [x] Tắt từ popup — thủ công 6.1, 7.2 — **extension thật qua Playwright 2026-11-15**
+- [x] Video chưa có phụ đề (không có nút bật/tắt, không có nút dịch) — thủ công 7.2 — **extension thật qua Playwright 2026-11-15**
+- [x] Đẩy phụ đề lên cao — thủ công 3.1, 7.3 — **extension thật qua Playwright 2026-11-15**
+- [x] Thanh điều khiển hiện ra — thủ công 3.1, 7.3 — **extension thật qua Playwright 2026-11-15**
+- [x] Toàn màn hình — thủ công 7.3 — **extension thật qua Playwright 2026-11-15**
+- [x] Bỏ nền — thủ công 3.1, 7.3 — **extension thật qua Playwright 2026-11-15**
+- [x] Ghi nhớ — `cues.test.js` (normalizeSettings); thủ công 7.3 — **extension thật qua Playwright 2026-11-15**
+- [x] Luôn cho phép một từ đang luôn dịch — `review.test.js` (allowConflict); thủ công 8.1 — **extension thật qua Playwright 2026-11-15**
 - [x] Luôn dịch một từ đang được cho phép — `review.test.js` (excludeConflicts), `test_api_review.py::test_exclude_with_unallow`
 - [x] Dạng số nhiều (thanh xác nhận) — `review.test.js` (allowConflict: dạng số nhiều)
 - [x] Từ có sẵn của hệ thống — `review.test.js` (excludeConflicts: từ có sẵn)
 - [x] Không có xung đột — `review.test.js` (không có xung đột → thanh xác nhận như cũ)
-- [ ] Xung đột do sửa tay (`data set`) — thủ công 8.2
-- [ ] Giữ luôn dịch — `test_api_review.py::test_keep_excluded_for_existing_conflict`; thủ công 8.2
+- [x] Xung đột do sửa tay (`data set`) — thủ công 8.2 — **extension thật qua Playwright 2026-11-15**
+- [x] Giữ luôn dịch — `test_api_review.py::test_keep_excluded_for_existing_conflict`; thủ công 8.2 — **extension thật qua Playwright 2026-11-15**
 
-Hồi quy `youtube-overlay` cũ (nút đủ trạng thái, chuyển video, ba chế độ, khung thuật ngữ, tua/quảng cáo/toàn màn
-hình, ẩn phụ đề gốc, bảng Kiểm tra mở từ popup): chờ kiểm trong Chrome.
+Hồi quy `youtube-overlay` cũ: nút đủ trạng thái (`on`/`off`/`no_subs`/`processing`/`unreachable`), chuyển video
+trong cùng tab (SPA sang video liên quan → `no_subs`, Back → `on`), ba chế độ, khung thuật ngữ khớp `cues.json` sau
+khi tua, toàn màn hình, ẩn phụ đề gốc, bảng Kiểm tra mở từ popup — **đạt, kiểm 2026-11-15**. Chưa thử được: quảng cáo
+(không chủ động tạo được) và popup báo "Tải lại trang video" khi tab không có content script (môi trường thử không
+reload được extension).
+
+### Cách kiểm ngày 2026-11-15 (task 3.1, 6.1, 6.2, 7.1–7.3, 8.1, 8.2, 9.2)
+
+- Claude in Chrome không mở được trang `chrome-extension://`, nên dùng Chromium của Playwright (bản 1248), nạp thẳng
+  `extension/` bằng `--load-extension` (cùng ID `nkahgbl…`), xem YouTube thật, server thật `127.0.0.1:8765`.
+- Popup thật mở trong tab riêng 760×600; chỉ thay `chrome.tabs.query` để trỏ vào tab video. `getStatus`/`setEnabled`
+  gửi từ service worker của extension.
+- "Server tắt" = `serverUrl` trỏ cổng chết (chỉ trong profile thử). "Đang dịch" = server giả trả job
+  `glossary 30% → translation 42%/55% → cues 90%` (không gọi OpenAI).
+- 8.1/8.2 ghi vào YAML thật: tạm thêm `state-of-the-art: ~` và `data set: ~` (lúc đó không có xung đột `data set`
+  vì file ghi đè đang ghi `dataset: ~`, khác dạng từ), kiểm xong khôi phục hai file YAML, `.bak` và
+  `cues.json`/`meta.json` của `zjkBMFhNj_g` từ bản sao lưu (so từng byte).
+- Số đo: vị trí mặc định 13%/64px khi thanh điều khiển hiện, 4% khi ẩn (như trước change); popup cao nhất 554/600px.
+
+### Lỗi tìm thấy ở 7.3 và cách sửa (D39, sửa 2026-11-15)
+
+- Bản đầu ghi `storage.sync` mỗi `input` (throttle 100ms ≈ 10 lần/giây) trong khi hạn mức là 120 lần/phút: kéo 15 giây
+  có 43/144 lần ghi bị từ chối (`MAX_WRITE_OPERATIONS_PER_MINUTE`, bị `.catch` nuốt nên console sạch), overlay khựng,
+  giá trị cuối có thể không được lưu.
+- Sửa: `input` gửi `previewSettings` tới content script (không ghi), `change` ghi một lần (debounce 300ms,
+  `saveWithRetry` thử lại mỗi 5 giây tối đa 12 lần), `pagehide` ghi ngay lần đang chờ.
+- Kiểm lại: kéo 15 giây → 0 lần ghi trong lúc kéo, overlay theo đúng giá trị; thả tay → 1 lần ghi đúng 20%; 40 lần
+  bấm mũi tên → 1 lần ghi; đóng popup ngay sau khi bấm phím vẫn ghi. **Thử tay 7.3 trong Chrome: đạt 2026-11-15.** `node --test` 78 pass (thêm 3 test
+  `saveWithRetry`), `uv run pytest` 409 passed.

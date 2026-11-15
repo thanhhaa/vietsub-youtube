@@ -104,9 +104,10 @@ Hiện trạng code liên quan (sau khi `add-translation-review` được archiv
 - **Tuỳ chọn:** mỗi tuỳ chọn có nhãn và một dòng mô tả `.hint` màu `--muted`. Ví dụ "Khung thuật ngữ — nghĩa tiếng Việt của thuật ngữ, góc trái phía trên phụ đề".
 - **Chế độ hiển thị:** đổi từ 3 radio thành nhóm 3 nút kiểu segmented: `EN` / `VI` / `Song ngữ`. Bên dưới là một dòng mô tả chế độ đang chọn. Vẫn là `<input type="radio">` để giữ truy cập bàn phím.
 - **Thanh kéo:** `<input type="range">` kèm `<output>` hiện giá trị (`30%`).
-  - Sự kiện `input` ghi `chrome.storage.sync` với throttle 100ms, nên overlay đổi ngay khi kéo.
-  - Hạn mức ghi của `storage.sync` là 120 lần/phút, nên kéo liên tục cũng không vượt.
-  - Sự kiện `change` ghi giá trị cuối.
+  - *Sửa 2026-11-15 sau kiểm thử:* bản đầu ghi `storage.sync` ở mỗi `input` với throttle 100ms (~10 lần/giây). Hạn mức của `storage.sync` là 120 lần/phút, nên kéo liên tục quá ~12 giây là bị từ chối. Đo thực tế: kéo 15 giây có 43/144 lần ghi lỗi, overlay khựng, và giá trị cuối có thể không được lưu.
+  - Sự kiện `input` **không ghi storage**. Popup gửi `previewSettings {bottomOffset | bgOpacity}` tới content script của tab đang mở (`chrome.tabs.sendMessage`), content script áp ngay lên overlay. Không có content script thì bỏ qua.
+  - Sự kiện `change` (thả chuột, hoặc mỗi lần bấm phím mũi tên) ghi `chrome.storage.sync`, debounce 300ms, nên giữ phím mũi tên chỉ ghi một lần sau khi nhả.
+  - Ghi lỗi (vượt hạn mức) thì thử lại sau 5 giây, tối đa 12 lần, đủ phủ một cửa sổ hạn mức 1 phút, trong lúc popup còn mở. Popup đóng (`pagehide`) khi còn lần ghi đang chờ debounce thì ghi ngay.
 
 - *Thay thế đã cân nhắc:* giữ fieldset và chỉ thêm thẻ trạng thái.
   - Bị loại vì cần học cách trình bày của Subtitle Overlay. Fieldset không có mô tả và không phân cấp nút.
@@ -342,7 +343,7 @@ Hiện trạng code liên quan (sau khi `add-translation-review` được archiv
 - [Hết hạn mức 10 MB khi nạp nhiều video] → Báo lỗi rõ theo spec. Gỡ từng video qua popup. `add-cloud-sync` sẽ thay phần lớn nhu cầu nạp tay.
 - [File `.srt` không phải UTF-8 (UTF-16, Windows-1258)] → `File.text()` cho ra chữ lỗi. `parseSrt` vẫn đọc được timestamp nên khó phát hiện tự động. Popup hiện chữ của cue đầu tiên dưới tên file (đủ 2 dòng trong `title`) để người dùng tự nhận ra. File do pipeline xuất luôn là UTF-8.
 - [Tab mở trước khi extension được tải lại không có content script] → Thẻ trạng thái báo "Tải lại trang video" thay vì im lặng (D38).
-- [Ghi `storage.sync` liên tục khi kéo thanh trượt chạm hạn mức] → Throttle 100ms, tối đa khoảng 10 lần/giây trong lúc kéo. Hạn mức 120 lần/phút chỉ chạm khi kéo liên tục hơn 12 giây; khi đó `set` lỗi được bỏ qua và lần `change` cuối vẫn ghi. Ghi chú để kiểm tra thủ công.
+- [Ghi `storage.sync` liên tục khi kéo thanh trượt chạm hạn mức] → ~~Throttle 100ms~~ (kiểm thử 2026-11-15 cho thấy vẫn vượt hạn mức). Trong lúc kéo, popup chỉ gửi message xem trước tới content script. Chỉ `change` mới ghi storage (debounce 300ms, lỗi thì thử lại mỗi 5 giây, tối đa 12 lần), nên mỗi lần kéo chỉ tốn một lần ghi. Còn lại: nếu popup đóng trong lúc đang chờ thử lại thì overlay giữ giá trị xem trước, nhưng storage vẫn là giá trị cũ. Chỉ xảy ra khi đã có hơn 120 lần ghi trong phút đó.
 - [Gỡ `từ: ~` làm thuật ngữ trở lại glossary của các video khác] → File ghi đè dùng chung cho mọi video. Thanh xác nhận nêu "áp dụng cho mọi video". Chỉ video đang xem được `reglossary` ngay; video khác lấy glossary mới ở lần `reglossary`/dịch sau (hành vi sẵn có của D10).
 - [Phụ đề nạp tay của video A vẫn thắng sau khi server đã dịch xong A] → Đúng theo thiết kế. Thẻ trạng thái luôn ghi nguồn "File .srt" và có nút "Gỡ .srt" để quay về server.
 

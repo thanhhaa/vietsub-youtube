@@ -136,6 +136,15 @@
       // như bấm nút Vietsub, nhưng chỉ khi đã có phụ đề — popup không tạo job dịch
       if (state.status === "on" || state.status === "off") setStatus(msg.on ? "on" : "off");
       sendResponse({ ok: true, result: statusSnapshot() });
+    } else if (msg.type === "previewSettings") {
+      // popup đang kéo thanh trượt (D39, sửa 2026-11-15): áp ngay, storage.sync được ghi khi thả tay
+      const next = { ...settings };
+      for (const key of ["bottomOffset", "bgOpacity"]) {
+        if (msg.settings && key in msg.settings) next[key] = msg.settings[key];
+      }
+      settings = C.normalizeSettings(next);
+      applySettings();
+      sendResponse({ ok: true });
     }
   });
 

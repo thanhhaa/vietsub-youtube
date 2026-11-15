@@ -7,7 +7,7 @@
  *   ngay (`storage.local["srtDraft"]`) nên popup có đóng cũng không mất. "Áp dụng" ghi `srt:<id>` (content
  *   script nghe storage.onChanged và tự tải lại), "Bỏ chọn" xoá nháp, "Gỡ .srt" xoá `srt:<id>`.
  * - Tuỳ chọn hiển thị (chrome.storage.sync — content script áp ngay qua onChanged); hai thanh kéo
- *   ghi với throttle 100ms trong lúc kéo.
+ *   chỉ gửi `previewSettings` tới content script trong lúc kéo, thả tay mới ghi storage (D39, sửa 2026-11-15).
  * - Địa chỉ server (chrome.storage.local — mỗi máy một giá trị, D15); kiểm tra kết nối qua
  *   background (message `health`), không tự gọi fetch.
  * Tab đang mở lấy bằng chrome.tabs.query (đọc được `tab.url` nhờ host permission youtube.com).
@@ -16,7 +16,8 @@
   "use strict";
 
   const { normalizeServerUrl, DEFAULT_SERVER_URL } = self.VietsubApi;
-  const { normalizeSettings, FONT_SCALES, STAGE_LABELS, videoIdFromUrl, parseSrt, planSrtApply } = self.VietsubCues;
+  const { normalizeSettings, FONT_SCALES, STAGE_LABELS, videoIdFromUrl, parseSrt, planSrtApply, saveWithRetry } =
+    self.VietsubCues;
   const SERVER_HINT = "Khởi động server: mở Terminal, chạy\ncd vietsub-youtube/server && uv run vietsub serve";
   /** Nhãn nguồn phụ đề; add-cloud-sync thêm `cloud: "Cloud"`. */
   const SOURCE_LABELS = { local: "Server local", file: "File .srt" };
@@ -26,7 +27,7 @@
     bilingual: "Tiếng Anh ở trên (nhỏ hơn), tiếng Việt ở dưới.",
   };
   const POLL_MS = 1000;
-  const SLIDER_THROTTLE_MS = 100;
+  const SLIDER_SAVE_DEBOUNCE_MS = 300; // giữ phím mũi tên → chỉ ghi một lần sau khi nhả
   const NEED_VIDEO = "Mở một video YouTube để xem trạng thái phụ đề, kiểm tra bản dịch hoặc nạp file .srt.";
 
   const $ = (id) => document.getElementById(id);
@@ -76,26 +77,37 @@
   $("showTerms").addEventListener("change", (e) => save({ showTerms: e.target.checked }));
   $("hideNative").addEventListener("change", (e) => save({ hideNative: e.target.checked }));
 
-  /** Thanh kéo (D39): `input` ghi tối đa mỗi 100ms (overlay đổi ngay khi kéo), `change` ghi giá trị cuối. */
+  /**
+   * Thanh kéo (D39, sửa 2026-11-15). Hạn mức của storage.sync là 120 lần ghi/phút, nên:
+   * - `input`: không ghi storage, chỉ gửi `previewSettings` tới content script để overlay đổi ngay khi kéo;
+   * - `change` (thả chuột, hoặc mỗi lần bấm phím mũi tên): ghi storage sau 300ms (debounce), lỗi thì thử lại;
+   * - popup đóng khi còn lần ghi đang chờ debounce → ghi ngay.
+   */
   function bindSlider(key) {
     const input = $(key);
     const out = $(`${key}-out`);
-    let last = 0;
     let timer = 0;
-    const write = () => {
+    let pending = false;
+    const flush = () => {
       clearTimeout(timer);
-      timer = 0;
-      last = Date.now();
-      save({ [key]: Number(input.value) });
+      if (!pending) return;
+      pending = false;
+      saveWithRetry((v) => chrome.storage.sync.set(v), { [key]: Number(input.value) });
     };
     input.addEventListener("input", () => {
       out.value = `${input.value}%`;
       paintSlider(input);
-      const wait = last + SLIDER_THROTTLE_MS - Date.now();
-      if (wait <= 0) write();
-      else if (!timer) timer = setTimeout(write, wait);
+      if (!tab) return; // không ở trang video → không có overlay để xem trước
+      chrome.tabs.sendMessage(tab.id, { type: "previewSettings", settings: { [key]: Number(input.value) } }, () => {
+        void chrome.runtime.lastError; // tab chưa có content script → bỏ qua
+      });
     });
-    input.addEventListener("change", write);
+    input.addEventListener("change", () => {
+      pending = true;
+      clearTimeout(timer);
+      timer = setTimeout(flush, SLIDER_SAVE_DEBOUNCE_MS);
+    });
+    window.addEventListener("pagehide", flush);
   }
   bindSlider("bottomOffset");
   bindSlider("bgOpacity");

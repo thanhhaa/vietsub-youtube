@@ -13,6 +13,7 @@ const {
   mergeTracks,
   splitTrack,
   planSrtApply,
+  saveWithRetry,
 } = require("../cues.js");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -330,4 +331,35 @@ test("planSrtApply: nháp có cả hai → bỏ qua bản đang lưu", () => {
   const plan = planSrtApply({ en: { name: "en.srt", cues: EN3 }, vi: { name: "vi.srt", cues: VI_SHIFT } }, applied);
   assert.deepEqual(plan.files, { en: "en.srt", vi: "vi.srt" });
   assert.ok(!plan.cues.some((c) => c.en === "Old"));
+});
+
+// ---------------------------------------------------------------- saveWithRetry (D39, sửa 2026-11-15)
+
+test("saveWithRetry: ghi được ngay → true, không chờ", async () => {
+  const calls = [];
+  const waits = [];
+  const ok = await saveWithRetry(async (v) => calls.push(v), { bottomOffset: 25 }, { wait: async (ms) => waits.push(ms) });
+  assert.equal(ok, true);
+  assert.deepEqual(calls, [{ bottomOffset: 25 }]);
+  assert.deepEqual(waits, []);
+});
+
+test("saveWithRetry: vượt hạn mức hai lần rồi ghi được → true, chờ 5 giây giữa các lần", async () => {
+  let n = 0;
+  const waits = [];
+  const set = async () => {
+    n += 1;
+    if (n <= 2) throw new Error("This request exceeds the MAX_WRITE_OPERATIONS_PER_MINUTE quota.");
+  };
+  const ok = await saveWithRetry(set, { bgOpacity: 0 }, { wait: async (ms) => waits.push(ms) });
+  assert.equal(ok, true);
+  assert.equal(n, 3);
+  assert.deepEqual(waits, [5000, 5000]);
+});
+
+test("saveWithRetry: lỗi mãi → false sau 1 + retries lần thử", async () => {
+  let n = 0;
+  const ok = await saveWithRetry(async () => { n += 1; throw new Error("quota"); }, {}, { retries: 12, wait: async () => {} });
+  assert.equal(ok, false);
+  assert.equal(n, 13);
 });
