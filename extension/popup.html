@@ -110,6 +110,7 @@
     .server-row { display: flex; gap: 6px; }
     .server-row .field { flex: 1; min-width: 0; }
     #server-status { margin: 6px 0 0; white-space: pre-line; }
+    #export-dir { margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -205,6 +206,8 @@
               <button class="btn btn-secondary" id="resetServer" type="button" title="Về mặc định">↺</button>
             </div>
             <p class="hint" id="server-status">Đang kiểm tra…</p>
+            <!-- thư mục server ghi en.srt/vi.srt/cues.json theo <video_id>/ (add-export-dir D55) -->
+            <p class="hint" id="export-dir" hidden></p>
           </div>
         </details>
       </section>

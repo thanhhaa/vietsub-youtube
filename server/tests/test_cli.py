@@ -113,3 +113,66 @@ def test_reglossary_updates_terms_without_paid_calls(settings: Settings, capsys:
 def test_reglossary_without_cache(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["reglossary", VID]) == 1
     assert "chưa có cues.json" in capsys.readouterr().err
+
+
+# --- add-export-dir 3.1: `vietsub export` (D54) ------------------------------------------------
+
+EXPORT_IDS = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"]
+
+
+def _translate_without_export(settings: Settings, ids: list[str]) -> None:
+    import shutil
+
+    from vietsub.pipeline import run_pipeline
+
+    for vid in ids:
+        run_pipeline(settings, vid, llm=FakeLLM(Responder()), source=CountingSource(10))
+    assert settings.export_dir is not None
+    shutil.rmtree(settings.export_dir)  # bản xuất tự động của pipeline — lệnh export phải tự tạo lại
+
+
+def test_export_all(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
+    """Scenario "Xuất toàn bộ"."""
+    _translate_without_export(settings, EXPORT_IDS)
+    assert cli.main(["export", "--all"]) == 0
+    assert settings.export_dir is not None
+    assert sorted(p.name for p in settings.export_dir.iterdir()) == EXPORT_IDS
+    for vid in EXPORT_IDS:
+        assert sorted(p.name for p in (settings.export_dir / vid).iterdir()) == ["cues.json", "en.srt", "vi.srt"]
+    assert f"Đã xuất 3 video vào {settings.export_dir}" in capsys.readouterr().out
+
+
+def test_export_named_ids_and_url(settings: Settings) -> None:
+    _translate_without_export(settings, EXPORT_IDS)
+    assert cli.main(["export", EXPORT_IDS[0], f"https://www.youtube.com/watch?v={EXPORT_IDS[2]}"]) == 0
+    assert settings.export_dir is not None
+    assert sorted(p.name for p in settings.export_dir.iterdir()) == [EXPORT_IDS[0], EXPORT_IDS[2]]
+
+
+def test_export_unknown_id(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
+    """Scenario "ID chưa dịch": báo lỗi nêu ID, mã 1, không tạo thư mục cho video đó."""
+    _translate_without_export(settings, EXPORT_IDS[:1])
+    assert cli.main(["export", "xyz987uvw65", EXPORT_IDS[0]]) == 1
+    err = capsys.readouterr().err
+    assert "xyz987uvw65" in err and "chưa có cues.json" in err
+    assert settings.export_dir is not None
+    assert not (settings.export_dir / "xyz987uvw65").exists()
+    assert (settings.export_dir / EXPORT_IDS[0] / "cues.json").exists()
+
+
+def test_export_disabled(settings_factory, monkeypatch: pytest.MonkeyPatch, tmp_path, capsys) -> None:  # type: ignore[no-untyped-def]
+    """Scenario "Xuất đang tắt"."""
+    from vietsub import config
+
+    s = settings_factory(export_dir=None)
+    monkeypatch.setattr(config, "get_settings", lambda: s)
+    assert cli.main(["export", "--all"]) == 1
+    assert "VIETSUB_EXPORT_DIR" in capsys.readouterr().err
+    assert not (tmp_path / "export").exists()
+
+
+@pytest.mark.parametrize("argv", [["export"], ["export", "--all", "aaaaaaaaaaa"]])
+def test_export_needs_ids_xor_all(argv: list[str]) -> None:
+    with pytest.raises(SystemExit) as info:
+        cli.main(argv)
+    assert info.value.code == 2

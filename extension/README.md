@@ -35,6 +35,7 @@ script mỗi giây, nên tiến độ dịch tự cập nhật khi popup đang m
 | **Tắt** / **Bật** | video đã có phụ đề | như bấm nút Vietsub trên player; popup không có nút dịch — dịch video vẫn bắt đầu từ nút trên player |
 | **Kiểm tra** (kèm "n mục cần xem") | phụ đề từ server local | mở bảng Kiểm tra bản dịch trên trang |
 | **Tải lại trang** | tab mở trước khi extension được cài/tải lại (chưa có content script) | tải lại trang video |
+| **Tải cues.json** | phụ đề từ server local | lưu `cues.json` của video vào thư mục tải về (`<video_id>.cues.json`) để nạp ở dòng **Đầy đủ** trên máy khác |
 
 Ngoài trang xem video, thẻ chỉ có dòng nhắc mở một video YouTube (không có khối File phụ đề); các tuỳ chọn hiển thị
 vẫn dùng được.
@@ -47,16 +48,23 @@ Nằm ngay dưới thẻ video, gồm hai dòng **Tiếng Anh** / **Tiếng Vi�
 ### Server
 
 Địa chỉ server và kết quả kiểm tra kết nối. Đã kết nối thì khu này thu gọn (bấm để mở); không kết nối được thì
-tự mở kèm lệnh khởi động server.
+tự mở kèm lệnh khởi động server. Khi đã kết nối, khu này có thêm dòng **Thư mục xuất** (nơi server ghi `en.srt`, `vi.srt`,
+`cues.json` theo `<video_id>/`, hoặc "tắt"; rê chuột để xem đường dẫn đầy đủ).
 
 ## Nạp file phụ đề thủ công
 
 Xem phụ đề Vietsub khi **không có server**, bằng một trong hai nguồn:
 
-- **`cues.json`** (dòng **Đầy đủ**, nên dùng): file pipeline xuất ra ở `~/.vietsub/cache/<video_id>/cues.json` trên
-  máy có server. Copy file này sang máy kia (USB, AirDrop, Drive…) rồi nạp trên đúng video `<video_id>`. Có cả phụ đề
-  EN, VI **và khung thuật ngữ**.
-- **`en.srt` / `vi.srt`** (dòng **Tiếng Anh** / **Tiếng Việt**): cùng thư mục cache, hoặc file `.srt` từ nguồn khác.
+- **`cues.json`** (dòng **Đầy đủ**, nên dùng): có cả phụ đề EN, VI **và khung thuật ngữ**. Lấy trên máy có server
+  bằng một trong hai cách, không cần mở `~/.vietsub` (thư mục ẩn):
+  - **Thư mục xuất** `~/Documents/Vietsub/<video_id>/cues.json` (đổi bằng `VIETSUB_EXPORT_DIR` trong `server/.env`,
+    xem [server/README](../server/README.md)) — server tự ghi mỗi lần dịch xong/sửa. Đặt thư mục này trong Google
+    Drive/OneDrive thì máy kia có sẵn file;
+  - nút **Tải cues.json** trên thẻ video (khi phụ đề lấy từ server local) → file `<video_id>.cues.json` vào thư mục
+    tải về.
+
+  Mang file sang máy kia (USB, AirDrop, Drive…) rồi nạp trên đúng video `<video_id>` (tên file không quan trọng).
+- **`en.srt` / `vi.srt`** (dòng **Tiếng Anh** / **Tiếng Việt**): cùng thư mục xuất, hoặc file `.srt` từ nguồn khác.
   Không có khung thuật ngữ (file `.srt` không mang glossary).
 
 Mỗi video chỉ dùng **một** nguồn: áp dụng `cues.json` thì thay hoàn toàn cặp `.srt` đang dùng, và ngược lại.

@@ -1,4 +1,5 @@
-"""Dòng lệnh `vietsub`: `run [--force[=BƯỚC]]`, `review`, `reglossary`, `serve` (task 5.5, 8.2)."""
+"""Dòng lệnh `vietsub`: `run [--force[=BƯỚC]]`, `review`, `reglossary`, `export`, `serve`
+(task 5.5, 8.2; add-export-dir D54)."""
 
 from __future__ import annotations
 
@@ -10,6 +11,8 @@ from collections.abc import Sequence
 
 from vietsub import config
 from vietsub.config import Settings
+from vietsub.cache import STEP_OUTPUTS, VideoCache
+from vietsub.export import export_video
 from vietsub.fetch import VideoSource
 from vietsub.ids import InvalidVideoId, parse_video_id
 from vietsub.llm import LLMClient
@@ -41,6 +44,11 @@ def build_parser() -> argparse.ArgumentParser:
     review.add_argument("video", help="URL hoặc ID video YouTube")
     regl = sub.add_parser("reglossary", help="áp lại glossary ghi đè cho video đã dịch (không tốn phí)")
     regl.add_argument("video", help="URL hoặc ID video YouTube")
+    export = sub.add_parser(
+        "export", help="xuất en.srt, vi.srt, cues.json của video đã dịch ra thư mục xuất (không tốn phí)"
+    )
+    export.add_argument("videos", nargs="*", metavar="video", help="URL hoặc ID video YouTube")
+    export.add_argument("--all", action="store_true", help="mọi video đã có cues.json trong cache")
     sub.add_parser("serve", help="chạy server local cho Chrome extension")
     return parser
 
@@ -124,6 +132,37 @@ def cmd_reglossary(settings: Settings, video_id: str) -> int:
     return 0
 
 
+def cmd_export(settings: Settings, video_ids: Sequence[str], *, all_videos: bool = False) -> int:
+    """Xuất video đã dịch ra `settings.export_dir` (D54): sao từ cache, không gọi mạng."""
+    export_dir = settings.export_dir
+    if export_dir is None:
+        print("Lỗi: việc xuất đang tắt — đặt VIETSUB_EXPORT_DIR trong server/.env "
+              "(vd. VIETSUB_EXPORT_DIR=~/Documents/Vietsub).", file=sys.stderr)
+        return 1
+    cues_name = STEP_OUTPUTS["cues"]
+    if all_videos:
+        root = settings.cache_dir
+        ids = sorted(p.name for p in root.iterdir() if (p / cues_name).is_file()) if root.is_dir() else []
+    else:
+        ids = list(video_ids)
+    failed = 0
+    done = 0
+    for video_id in ids:
+        cache = VideoCache(settings.cache_dir, video_id)
+        if not cache.step_path("cues").is_file():
+            print(f"Lỗi: video {video_id} chưa có {cues_name} trong cache — chạy `vietsub run` trước.",
+                  file=sys.stderr)
+            failed += 1
+        elif export_video(cache, export_dir, max_chars=settings.cue_max_chars_per_line):
+            done += 1
+        else:
+            print(f"Lỗi: không ghi được bản xuất của {video_id} vào {export_dir / video_id}.",
+                  file=sys.stderr)
+            failed += 1
+    print(f"Đã xuất {done} video vào {export_dir}")
+    return 1 if failed else 0
+
+
 def cmd_serve(settings: Settings) -> int:
     import uvicorn
 
@@ -146,6 +185,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     if args.command == "serve":
         return cmd_serve(config.get_settings())
+    if args.command == "export":
+        if bool(args.videos) == args.all:
+            parser.error("export: truyền ID video hoặc --all (chỉ một trong hai)")
+        try:
+            ids = [parse_video_id(v) for v in args.videos]
+        except InvalidVideoId as exc:
+            print(f"Lỗi: {exc}", file=sys.stderr)
+            return 2
+        return cmd_export(config.get_settings(), ids, all_videos=args.all)
     force: str | None = None
     if args.command == "run":
         try:

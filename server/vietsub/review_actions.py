@@ -242,7 +242,8 @@ def retranslate(
     cues = build_cues(ctx.sentences, translations, ctx.glossary, layout)
     meta.step_keys["cues"] = StepKeys(settings, cache)["cues"]  # pipeline không coi cue là cũ
     result = VideoResult(video_id=video_id, glossary=ctx.glossary, cues=cues, meta=meta)
-    write_outputs(cache, result, settings.cue_max_chars_per_line, ctx.glossary)
+    write_outputs(cache, result, settings.cue_max_chars_per_line, ctx.glossary,
+                  export_dir=settings.export_dir)
     cache.save_meta(meta)
     if error is not None:
         raise error

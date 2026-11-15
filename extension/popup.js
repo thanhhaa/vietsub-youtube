@@ -152,9 +152,13 @@
     return btn;
   }
   const btnReload = makeButton("Tải lại trang");
+  const btnDownload = makeButton("Tải cues.json"); // add-export-dir D56
+  btnDownload.className = "btn btn-secondary";
+  btnDownload.title = "Lưu cues.json của video vào thư mục tải về, để nạp ở dòng Đầy đủ trên máy khác";
 
   let tab = null;
   let current = null; // phản hồi getStatus gần nhất
+  let downloadNote = null; // {videoId, text, cls} — kết quả lần bấm "Tải cues.json" gần nhất
   let review = { videoId: null, text: "", cls: "", count: undefined };
   let polling = false;
 
@@ -193,6 +197,7 @@
     card.reviewRow.hidden = true;
     card.reviewStatus.hidden = true;
     btnReload.hidden = true;
+    btnDownload.hidden = true;
     $("srt-section").hidden = true;
     setDetail(NEED_VIDEO);
   }
@@ -208,6 +213,7 @@
     card.reviewRow.hidden = true;
     card.reviewStatus.hidden = true;
     $("srt-section").hidden = true;
+    btnDownload.hidden = true;
     btnReload.hidden = false;
     btnReload.className = "btn btn-primary";
     setDetail("Tải lại trang video để dùng Vietsub.");
@@ -261,6 +267,11 @@
         setDetail("");
     }
 
+    // Tải cues.json: chỉ phụ đề từ server local (D56); kết quả lần bấm gần nhất hiện ở dòng chi tiết
+    const canDownload = hasSubs && s.source === "local";
+    btnDownload.hidden = !canDownload;
+    if (canDownload && downloadNote && downloadNote.videoId === s.videoId) setDetail(downloadNote.text, downloadNote.cls);
+
     // Bật/Tắt chỉ khi đã có phụ đề — popup không tạo job dịch
     card.toggle.hidden = !hasSubs;
     card.toggle.textContent = s.status === "on" ? "Tắt" : "Bật";
@@ -310,6 +321,36 @@
     chrome.tabs.sendMessage(tab.id, { type: "setEnabled", on: current.status === "off" }, (res) => {
       if (chrome.runtime.lastError || !res || !res.ok) return;
       render(res.result);
+    });
+  });
+
+  /** Lưu `cues.json` của server cho video đang mở về thư mục tải về, tên `<video_id>.cues.json` (D56). */
+  btnDownload.addEventListener("click", () => {
+    if (!current || !current.videoId) return;
+    const videoId = current.videoId;
+    btnDownload.disabled = true;
+    chrome.runtime.sendMessage({ type: "getSubs", videoId }, (res) => {
+      btnDownload.disabled = false;
+      let error = "";
+      if (chrome.runtime.lastError || !res) error = "không liên lạc được với extension";
+      else if (!res.ok) error = res.error.kind === "unreachable" ? "không kết nối được server" : res.error.message;
+      else if (res.result.status !== "found" || res.result.source !== "local") error = "server không có phụ đề cho video này";
+      if (error) {
+        downloadNote = { videoId, text: `Không tải được cues.json: ${error}.`, cls: "bad" };
+      } else {
+        const name = `${videoId}.cues.json`;
+        const blob = new Blob([JSON.stringify(res.result.data, null, 1) + "\n"], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000); // thu hồi ngay có thể huỷ lượt tải
+        downloadNote = { videoId, text: `Đã lưu ${name} vào thư mục tải về.`, cls: "ok" };
+      }
+      if (current) render(current);
     });
   });
 
@@ -610,12 +651,27 @@
     else if (cls === "bad") serverBox.open = true; // đang kiểm tra → giữ nguyên
   }
 
+  /**
+   * Dòng "Thư mục xuất" (add-export-dir D55): `undefined` (chưa kết nối / server cũ) → ẩn;
+   * `null` → "tắt"; chuỗi → đường dẫn (cắt bằng ellipsis, đầy đủ trong title).
+   */
+  function setExportDir(value) {
+    const line = $("export-dir");
+    line.hidden = value === undefined;
+    line.textContent = value ? `Thư mục xuất: ${value}` : "Thư mục xuất: tắt";
+    line.title = value
+      ? `Dịch xong, server ghi en.srt, vi.srt, cues.json vào ${value}/<video_id>/`
+      : "VIETSUB_EXPORT_DIR đang để trống trong server/.env";
+  }
+
   function checkHealth() {
     setServer("Đang kiểm tra…");
+    setExportDir(undefined);
     chrome.runtime.sendMessage({ type: "health" }, (res) => {
       if (chrome.runtime.lastError || !res) return setServer("Không liên lạc được với extension.", "bad");
       if (res.ok) {
         const text = `Đã kết nối — vietsub ${res.result.version || ""}`.trim();
+        setExportDir(res.result.export_dir);
         return setServer(text, "ok");
       }
       if (res.error.kind === "unreachable") {

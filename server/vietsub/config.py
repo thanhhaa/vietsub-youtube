@@ -74,6 +74,16 @@ class Settings(BaseSettings):
     cache_dir: Path = Path("~/.vietsub/cache")
     overrides_path: Path = Path("~/.vietsub/glossary_overrides.yaml")
     allowlist_path: Path = Path("~/.vietsub/english_allowlist.yaml")
+    # Thư mục xuất en.srt/vi.srt/cues.json theo <video_id>/ (add-export-dir D52); rỗng = tắt.
+    export_dir: Path | None = Path("~/Documents/Vietsub")
+
+    @field_validator("export_dir", mode="before")
+    @classmethod
+    def _empty_export_dir(cls, value: Any) -> Any:
+        # pydantic hiểu "" là Path(".") (thư mục làm việc) — rỗng phải là "tắt"
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        return value
 
     @field_validator("sub_lang_priority", mode="before")
     @classmethod
@@ -82,10 +92,10 @@ class Settings(BaseSettings):
             return [part.strip() for part in value.split(",") if part.strip()]
         return value
 
-    @field_validator("cache_dir", "overrides_path", "allowlist_path", mode="after")
+    @field_validator("cache_dir", "overrides_path", "allowlist_path", "export_dir", mode="after")
     @classmethod
-    def _expand_user(cls, value: Path) -> Path:
-        return value.expanduser()
+    def _expand_user(cls, value: Path | None) -> Path | None:
+        return value.expanduser() if value is not None else None
 
     def require_api_key(self) -> str:
         """Trả key dạng chuỗi cho client OpenAI; lỗi rõ ràng (không lộ giá trị) nếu thiếu."""

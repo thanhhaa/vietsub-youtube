@@ -14,10 +14,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
 from vietsub.cache import STEPS, StepKeys, VideoCache, atomic_write_text
 from vietsub.config import Settings
 from vietsub.cost import CostTracker, Pricing
+from vietsub.export import export_video
 from vietsub.fetch import VideoSource, fetch_transcript
 from vietsub.glossary import Overrides, generate_glossary, load_overrides, merge_glossary
 from vietsub.llm import LLMClient
@@ -335,7 +337,8 @@ class Pipeline:
             layout = CueLayout(s.cue_max_lines, s.cue_max_chars_per_line, s.cue_min_seconds)
             cues = build_cues(sentences, translations, glossary, layout)
             result = VideoResult(video_id=self.video_id, glossary=glossary, cues=cues, meta=self.meta)
-        write_outputs(self.cache, result, self.settings.cue_max_chars_per_line, glossary)
+        write_outputs(self.cache, result, self.settings.cue_max_chars_per_line, glossary,
+                      export_dir=self.settings.export_dir)
         if not fresh:
             self._mark_ran("cues", keys)
         return result
@@ -409,12 +412,22 @@ class Pipeline:
 
 
 def write_outputs(
-    cache: VideoCache, result: VideoResult, max_chars: int, glossary: list[GlossaryEntry]
+    cache: VideoCache,
+    result: VideoResult,
+    max_chars: int,
+    glossary: list[GlossaryEntry],
+    *,
+    export_dir: Path | None,
 ) -> None:
-    """Ghi `cues.json`, `en.srt`, `vi.srt` (nguyên tử)."""
+    """Ghi `cues.json`, `en.srt`, `vi.srt` (nguyên tử), rồi bản xuất vào `export_dir` (D53).
+
+    Đây là điểm ghi kết quả duy nhất (pipeline, reglossary, dịch lại), nên bản xuất luôn khớp cache.
+    Xuất lỗi chỉ ghi cảnh báo (`export_video`), không ném lỗi.
+    """
     cache.write_step("cues", result)
     atomic_write_text(cache.path("en.srt"), to_srt(result.cues, "en", max_chars=max_chars, glossary=glossary))
     atomic_write_text(cache.path("vi.srt"), to_srt(result.cues, "vi", max_chars=max_chars, glossary=glossary))
+    export_video(cache, export_dir, max_chars=max_chars)
 
 
 class _NoCalls:
@@ -468,7 +481,8 @@ def reglossary(settings: Settings, video_id: str) -> VideoResult:
                            allow)
         cache.save_meta(meta)
         result = VideoResult(video_id=video_id, glossary=glossary, cues=cues, meta=meta)
-        write_outputs(cache, result, settings.cue_max_chars_per_line, glossary)
+        write_outputs(cache, result, settings.cue_max_chars_per_line, glossary,
+                      export_dir=settings.export_dir)
     except PipelineError:
         raise
     except Exception as exc:
