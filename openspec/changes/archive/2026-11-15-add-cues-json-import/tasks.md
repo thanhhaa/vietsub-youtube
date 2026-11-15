@@ -38,7 +38,7 @@ Lệnh test extension: `cd extension && node --test tests/`
 
 ## 3. Popup: dòng "Đầy đủ", bản nháp loại trừ, nhãn (D49, D50)
 
-- [ ] 3.1 `popup.html`:
+- [x] 3.1 `popup.html`:
   - thêm dòng phân cách "hoặc" và `.srt-row` `data-lang="full"` (nhãn "Đầy đủ", input `accept=".json,application/json"`);
   - đổi nhãn nút `srt-remove` thành "Gỡ file".
 
@@ -53,7 +53,7 @@ Lệnh test extension: `cd extension && node --test tests/`
   - chọn `cues.json` thật → dòng hiện "n cue · m thuật ngữ", tag "chưa áp dụng";
   - đóng rồi mở lại popup → vẫn còn (scenario "Popup đóng khi đã chọn cues.json");
   - chọn file `.txt` và `cues.json` của video khác → báo lỗi đúng, phụ đề không đổi.
-- [ ] 3.3 `renderSrt`:
+- [x] 3.3 `renderSrt`:
   - nháp có `full` thì vô hiệu hoá "Chọn file…" của hai dòng `.srt`;
   - nguồn đang dùng có `files.cues` thì dòng "Đầy đủ" hiện tag "đang dùng";
   - nháp `.srt` trên `cues.json` đang dùng thì `srt-msg` hiện cảnh báo mất khung thuật ngữ.
@@ -61,7 +61,7 @@ Lệnh test extension: `cd extension && node --test tests/`
   Xác minh: thủ công:
   - chọn `en.srt` rồi chọn `cues.json` → `en.srt` biến mất khỏi nháp, hai dòng `.srt` bị khoá (scenario "Bản nháp có cues.json");
   - trên video đang dùng `cues.json`, chọn `vi-v2.srt` → thấy cảnh báo.
-- [ ] 3.4 "Áp dụng" ghi `{v: 1, ...plan, savedAt}`. `sourceText` hiện "File cues.json (<tên>)" khi có `files.cues`. Đổi `NEED_VIDEO` và lời nhắc `setDetail` thành "file phụ đề".
+- [x] 3.4 "Áp dụng" ghi `{v: 1, ...plan, savedAt}`. `sourceText` hiện "File cues.json (<tên>)" khi có `files.cues`. Đổi `NEED_VIDEO` và lời nhắc `setDetail` thành "file phụ đề".
 
   Xác minh: thủ công:
   - áp dụng `cues.json` khi server tắt → phụ đề EN/VI và khung thuật ngữ hiện ngay, thẻ trạng thái ghi "File cues.json (…) · n cue", không có nút "Kiểm tra" (scenario "Nạp cues.json", "Khung thuật ngữ với cues.json", "Video dùng cues.json nạp tay");
@@ -84,7 +84,7 @@ Lệnh test extension: `cd extension && node --test tests/`
 - [x] 5.1 Chạy toàn bộ test extension và server để chắc không hồi quy.
 
   Xác minh: `cd extension && node --test tests/` và `cd server && uv run pytest` đều qua.
-- [ ] 5.2 Kiểm tra trên Chrome thật với một video đã dịch, server tắt:
+- [x] 5.2 Kiểm tra trên Chrome thật với một video đã dịch, server tắt:
   - nạp `cues.json` → phụ đề và khung thuật ngữ khớp với khi xem từ server ở cùng thời điểm (so 3 cue có thuật ngữ);
   - nạp `.srt` cho video khác vẫn hoạt động như trước.
 

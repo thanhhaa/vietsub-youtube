@@ -63,7 +63,7 @@ Lệnh test: `cd server && uv run pytest`, `cd extension && node --test tests/`
 
 ## 5. Popup (D55, D56)
 
-- [ ] 5.1 `popup.html`/`popup.js`: dòng `#export-dir` trong khu Kết nối:
+- [x] 5.1 `popup.html`/`popup.js`: dòng `#export-dir` trong khu Kết nối:
   - "Thư mục xuất: <đường dẫn>" (ellipsis, `title` đầy đủ) hoặc "Thư mục xuất: tắt";
   - ẩn khi `health` lỗi hoặc thiếu trường.
 
@@ -72,7 +72,7 @@ Lệnh test: `cd server && uv run pytest`, `cd extension && node --test tests/`
   - trỏ server sang cổng không có gì → không có dòng (scenario "Server không chạy").
 
   Thử tay đạt trên Chrome thật.
-- [ ] 5.2 `popup.js`: nút "Tải cues.json" trong `card-actions`, chỉ hiện khi `hasSubs && source === "local"`. Bấm thì gửi `getSubs` qua background rồi lưu bằng `<a download="<video_id>.cues.json">`; lỗi thì `setDetail` báo kèm lý do.
+- [x] 5.2 `popup.js`: nút "Tải cues.json" trong `card-actions`, chỉ hiện khi `hasSubs && source === "local"`. Bấm thì gửi `getSubs` qua background rồi lưu bằng `<a download="<video_id>.cues.json">`; lỗi thì `setDetail` báo kèm lý do.
 
   Nếu `<a download>` không chạy được trong popup thì dừng lại xem lại phương án trước khi thêm quyền `downloads` (D56).
 
@@ -97,7 +97,7 @@ Lệnh test: `cd server && uv run pytest`, `cd extension && node --test tests/`
 - [x] 7.1 Chạy toàn bộ test.
 
   Xác minh: `cd server && uv run pytest` và `cd extension && node --test tests/` đều qua.
-- [ ] 7.2 Trên Mac thật:
+- [x] 7.2 Trên Mac thật:
   - chạy `uv run vietsub export --all` → `~/Documents/Vietsub` có thư mục cho mọi video đã dịch, mở được bằng Finder;
   - sửa một mục glossary từ bảng Kiểm tra → `cues.json` trong thư mục xuất đổi theo;
   - mang một `cues.json` từ thư mục xuất (hoặc tải bằng nút) sang máy Windows, nạp ở dòng "Đầy đủ" → có phụ đề và khung thuật ngữ.
