@@ -29,16 +29,14 @@
   });
 
   /**
-   * Tìm cue chứa thời điểm `t` (start <= t < end) bằng binary search.
+   * Chỉ số cue cuối cùng có `start <= t` (binary search), hoặc -1 khi `t` trước cue đầu / dữ liệu không hợp lệ.
    * `cues` sắp theo `start` tăng dần, không chồng thời gian (bất biến của resegment.py).
-   * Trả chỉ số cue, hoặc -1 khi `t` rơi vào khoảng lặng / ngoài phạm vi.
    */
-  function findCueIndex(cues, t) {
+  function lastStartedIndex(cues, t) {
     if (!Array.isArray(cues) || cues.length === 0 || typeof t !== "number" || Number.isNaN(t)) return -1;
     let lo = 0;
     let hi = cues.length - 1;
     let found = -1;
-    // cue cuối cùng có start <= t
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
       if (cues[mid].start <= t) {
@@ -48,8 +46,29 @@
         hi = mid - 1;
       }
     }
+    return found;
+  }
+
+  /**
+   * Tìm cue chứa thời điểm `t` (start <= t < end).
+   * Trả chỉ số cue, hoặc -1 khi `t` rơi vào khoảng lặng / ngoài phạm vi.
+   */
+  function findCueIndex(cues, t) {
+    const found = lastStartedIndex(cues, t);
     if (found === -1) return -1;
     return t < cues[found].end ? found : -1;
+  }
+
+  /**
+   * Câu hiển thị trong hộp nổi: chỉ câu đang nói (add-floating-caption D59).
+   * Neo là cue cuối cùng đã bắt đầu; trong khoảng lặng giữ câu vừa nói nhưng `current = -1` (vẽ nhạt).
+   * Trước cue đầu / dữ liệu không hợp lệ: không có câu nào.
+   * @returns {{items: number[], current: number}} — `items` có tối đa một chỉ số cue.
+   */
+  function captionWindow(cues, t) {
+    const anchor = lastStartedIndex(cues, t);
+    if (anchor === -1) return { items: [], current: -1 };
+    return { items: [anchor], current: t < cues[anchor].end ? anchor : -1 };
   }
 
   /** Bảng tra glossary theo thuật ngữ (không phân biệt hoa thường). */
@@ -336,6 +355,7 @@
     DEFAULT_SETTINGS,
     STAGE_LABELS,
     findCueIndex,
+    captionWindow,
     buildGlossaryMap,
     termLines,
     normalizeSettings,

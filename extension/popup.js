@@ -141,6 +141,7 @@
     reviewCount: $("review-count"),
     reviewOpen: $("review-open"),
     reviewStatus: $("review-status"),
+    floating: $("card-floating"),
   };
 
   function makeButton(text) {
@@ -155,6 +156,9 @@
   const btnDownload = makeButton("Tải cues.json"); // add-export-dir D56
   btnDownload.className = "btn btn-secondary";
   btnDownload.title = "Lưu cues.json của video vào thư mục tải về, để nạp ở dòng Đầy đủ trên máy khác";
+  // add-floating-caption D63: popup chỉ đóng được hộp nổi — mở cần click ngay trên trang YouTube
+  const btnCloseFloating = makeButton("Đóng hộp nổi");
+  btnCloseFloating.className = "btn btn-secondary";
 
   let tab = null;
   let current = null; // phản hồi getStatus gần nhất
@@ -198,6 +202,7 @@
     card.reviewStatus.hidden = true;
     btnReload.hidden = true;
     btnDownload.hidden = true;
+    hideFloating();
     $("srt-section").hidden = true;
     setDetail(NEED_VIDEO);
   }
@@ -214,9 +219,26 @@
     card.reviewStatus.hidden = true;
     $("srt-section").hidden = true;
     btnDownload.hidden = true;
+    hideFloating();
     btnReload.hidden = false;
     btnReload.className = "btn btn-primary";
     setDetail("Tải lại trang video để dùng Vietsub.");
+  }
+
+  function hideFloating() {
+    card.floating.hidden = true;
+    btnCloseFloating.hidden = true;
+  }
+
+  /** Hộp nổi (D63): đang mở → trạng thái + nút đóng; đang đóng → hướng dẫn mở từ player. */
+  function renderFloating(s, hasSubs) {
+    const f = s.floating;
+    if (!(hasSubs && f && f.supported)) return hideFloating();
+    card.floating.hidden = false;
+    card.floating.textContent = f.open
+      ? "Hộp nổi: đang mở"
+      : "Bấm nút Hộp nổi trên player để xem phụ đề nổi trên mọi cửa sổ";
+    btnCloseFloating.hidden = !f.open;
   }
 
   function render(s) {
@@ -276,6 +298,8 @@
     card.toggle.hidden = !hasSubs;
     card.toggle.textContent = s.status === "on" ? "Tắt" : "Bật";
     card.toggle.className = s.status === "off" ? "btn btn-primary" : "btn btn-secondary";
+
+    renderFloating(s, hasSubs);
 
     // Số mục cần xem: chỉ phụ đề từ server local (nguồn file không có báo cáo)
     const showReview = hasSubs && s.source === "local";
@@ -351,6 +375,16 @@
         downloadNote = { videoId, text: `Đã lưu ${name} vào thư mục tải về.`, cls: "ok" };
       }
       if (current) render(current);
+    });
+  });
+
+  btnCloseFloating.addEventListener("click", () => {
+    if (!tab) return;
+    btnCloseFloating.disabled = true;
+    chrome.tabs.sendMessage(tab.id, { type: "closeFloating" }, (res) => {
+      btnCloseFloating.disabled = false;
+      if (chrome.runtime.lastError || !res || !res.ok) return;
+      render(res.result);
     });
   });
 

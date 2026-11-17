@@ -6,7 +6,8 @@
  * YouTube ép mọi .ytp-button rộng 48px (giao diện ytp-delhi-modern thêm padding 0, overflow hidden)
  * và ẩn ::after của nút có aria-pressed; rule của YouTube nạp sau CSS extension nên thắng khi cùng độ
  * ưu tiên. Vì vậy: !important cho kích thước, chặn ::after, vạch trạng thái là phần tử con thật. */
-.vietsub-btn.ytp-button {
+.vietsub-btn.ytp-button,
+.vietsub-float-btn.ytp-button {
   width: auto !important;
   min-width: 48px !important;
   padding: 0 8px !important;
@@ -20,7 +21,8 @@
   font: 500 13px/1 Roboto, Arial, sans-serif;
   white-space: nowrap;
 }
-.vietsub-btn.ytp-button::after { display: none !important; } /* vạch CC của YouTube gắn theo aria-pressed */
+.vietsub-btn.ytp-button::after,
+.vietsub-float-btn.ytp-button::after { display: none !important; } /* vạch CC của YouTube gắn theo aria-pressed */
 .vietsub-btn-label { position: relative; }
 .vietsub-btn-bar {
   position: absolute;
@@ -43,6 +45,11 @@
   transform: scaleX(var(--vietsub-progress, 0));
 }
 .vietsub-btn[data-state="error"] { color: #ffb74d; }
+
+/* nút "Hộp nổi" (add-floating-caption D62): cùng kiểu nút Vietsub, vạch đỏ khi hộp đang mở */
+.vietsub-float-btn.ytp-button[hidden] { display: none !important; }
+.vietsub-float-btn[aria-pressed="false"] { opacity: 0.7; }
+.vietsub-float-btn[aria-pressed="true"] .vietsub-btn-bar { background: #f00; }
 .vietsub-btn[data-state="unreachable"] { color: #bdbdbd; }
 
 /* ---------- overlay ---------- */

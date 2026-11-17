@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   findCueIndex,
+  captionWindow,
   buildGlossaryMap,
   termLines,
   normalizeSettings,
@@ -508,4 +509,44 @@ test("saveWithRetry: lỗi mãi → false sau 1 + retries lần thử", async ()
   const ok = await saveWithRetry(async () => { n += 1; throw new Error("quota"); }, {}, { retries: 12, wait: async () => {} });
   assert.equal(ok, false);
   assert.equal(n, 13);
+});
+
+// ---------------------------------------------------------------- captionWindow (add-floating-caption D59)
+
+/** 1500 cue: cue i = [2.5i, 2.5i + 2), khoảng lặng [2.5i + 2, 2.5i + 2.5). */
+const WIN = Array.from({ length: 1500 }, (_, i) => ({ start: 2.5 * i, end: 2.5 * i + 2 }));
+const N = WIN.length;
+
+test("captionWindow: đang trong câu 12 → chỉ câu 12, đang nói", () => {
+  assert.deepEqual(captionWindow(WIN, 2.5 * 12 + 1), { items: [12], current: 12 });
+  assert.deepEqual(captionWindow(WIN, 2.5 * 12), { items: [12], current: 12 }); // đúng mốc start
+  assert.deepEqual(captionWindow(WIN, 2.5 * 13), { items: [13], current: 13 }); // sang câu kế
+});
+
+test("captionWindow: khoảng lặng sau câu 12 giữ câu 12, không đang nói", () => {
+  assert.deepEqual(captionWindow(WIN, 2.5 * 12 + 2), { items: [12], current: -1 }); // đúng mốc end
+  assert.deepEqual(captionWindow(WIN, 2.5 * 12 + 2.3), { items: [12], current: -1 });
+});
+
+test("captionWindow: câu đầu, câu cuối, sau câu cuối", () => {
+  assert.deepEqual(captionWindow(WIN, 0.5), { items: [0], current: 0 });
+  const last = 2.5 * (N - 1);
+  assert.deepEqual(captionWindow(WIN, last + 1), { items: [N - 1], current: N - 1 });
+  assert.deepEqual(captionWindow(WIN, last + 100), { items: [N - 1], current: -1 });
+});
+
+test("captionWindow: trước câu đầu không có câu nào", () => {
+  const late = [{ start: 5, end: 7 }, { start: 8, end: 9 }];
+  assert.deepEqual(captionWindow(late, 1), { items: [], current: -1 });
+});
+
+test("captionWindow: tua thẳng tới câu 400; tua vào khoảng lặng 399–400", () => {
+  assert.deepEqual(captionWindow(WIN, 2.5 * 400 + 0.1), { items: [400], current: 400 });
+  assert.deepEqual(captionWindow(WIN, 2.5 * 399 + 2.2), { items: [399], current: -1 });
+});
+
+test("captionWindow: dữ liệu rỗng / thời điểm không hợp lệ", () => {
+  assert.deepEqual(captionWindow([], 3), { items: [], current: -1 });
+  assert.deepEqual(captionWindow(null, 3), { items: [], current: -1 });
+  assert.deepEqual(captionWindow(WIN, NaN), { items: [], current: -1 });
 });
