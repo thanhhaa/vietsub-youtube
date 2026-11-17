@@ -36,6 +36,7 @@ script mỗi giây, nên tiến độ dịch tự cập nhật khi popup đang m
 | **Kiểm tra** (kèm "n mục cần xem") | phụ đề từ server local | mở bảng Kiểm tra bản dịch trên trang |
 | **Tải lại trang** | tab mở trước khi extension được cài/tải lại (chưa có content script) | tải lại trang video |
 | **Tải cues.json** | phụ đề từ server local | lưu `cues.json` của video vào thư mục tải về (`<video_id>.cues.json`) để nạp ở dòng **Đầy đủ** trên máy khác |
+| **Đóng hộp nổi** | hộp phụ đề nổi đang mở (thẻ ghi "Hộp nổi: đang mở") | đóng hộp, phụ đề hiện lại trên video. Khi hộp đóng, thẻ chỉ có dòng hướng dẫn bấm nút **Hộp nổi** trên player — popup không mở được hộp (xem [Hộp phụ đề nổi](#hộp-phụ-đề-nổi)) |
 
 Ngoài trang xem video, thẻ chỉ có dòng nhắc mở một video YouTube (không có khối File phụ đề); các tuỳ chọn hiển thị
 vẫn dùng được.
@@ -145,6 +146,44 @@ ngay lên mọi tab YouTube, không phải tải lại trang.
   thả tay (hoặc nhả phím mũi tên) mới ghi `storage.sync` một lần, vì `storage.sync` chỉ cho 120 lần ghi/phút. Nếu
   vẫn vượt hạn mức, popup thử ghi lại mỗi 5 giây trong lúc còn mở.
 
+## Hộp phụ đề nổi
+
+Một cửa sổ nhỏ nền đen, luôn nằm trên mọi cửa sổ và app khác (VS Code, Terminal…), hiện phụ đề Vietsub như Chrome Live
+Caption. Dùng khi vừa nghe video vừa làm việc khác: tab YouTube bị ẩn hay Chrome bị thu nhỏ thì chữ vẫn chạy theo
+video. Cần **Chrome 116** trở lên (Document Picture-in-Picture); trình duyệt không hỗ trợ thì không có nút, phụ đề trên
+video vẫn như cũ.
+
+- **Mở / đóng:** nút **Hộp nổi** trên thanh điều khiển player, ngay sau nút Vietsub (chỉ có khi video đã có phụ đề).
+  Bấm lần nữa để đóng (nút có vạch đỏ khi hộp đang mở). Cũng đóng được bằng nút đóng của chính cửa sổ, hoặc nút
+  **Đóng hộp nổi** trong popup. Popup **không mở** được hộp: Chrome chỉ cho mở cửa sổ này khi bấm ngay trên trang.
+- **Khi hộp mở, phụ đề và khung thuật ngữ trên video ẩn đi**; đóng hộp thì hiện lại tại câu đang phát. Tuỳ chọn ẩn
+  phụ đề gốc của YouTube vẫn giữ tác dụng.
+- **Chỉ hiện câu đang nói**, nằm chính giữa hộp (cả ngang lẫn dọc, kéo hộp to nhỏ vẫn ở giữa). Giữa hai câu (khoảng lặng) hộp giữ câu vừa nói ở dạng nhạt cho tới câu sau.
+  Tua tới đâu hộp hiện ngay câu ở đó.
+- **Khung thuật ngữ** ở đầu hộp (viền vàng), phía trên câu đang nói, liệt kê thuật ngữ của câu đó, mỗi dòng
+  `thuật ngữ — nghĩa`.
+- Kéo để di chuyển, kéo mép để đổi cỡ như cửa sổ thường; Chrome nhớ vị trí cho lần mở sau.
+- **Theo trạng thái video:** đang có quảng cáo → "Đang chiếu quảng cáo — phụ đề tạm ẩn"; tắt Vietsub → "Phụ đề
+  Vietsub đang tắt"; chuyển sang video khác trong cùng tab → hộp theo video mới (video chưa có phụ đề thì báo "Video
+  này chưa có phụ đề Vietsub"; rời trang xem video thì báo "Không có video đang phát").
+
+| Tuỳ chọn (popup) | Áp dụng cho hộp nổi? |
+|---|---|
+| Chế độ `EN` / `VI` / `Song ngữ` | có — song ngữ hiện từng cặp: dòng EN nhỏ, nhạt ở trên, dòng VI ở dưới |
+| Cỡ chữ | có — 100% là chữ 20px trong hộp (không co giãn theo player) |
+| Khung thuật ngữ | có |
+| Ẩn phụ đề gốc của YouTube | không liên quan tới hộp — vẫn áp cho player |
+| Khoảng cách đáy, Độ mờ nền | **không** — vị trí hộp do bạn kéo; cửa sổ hệ điều hành không trong suốt được, nền luôn đen đặc |
+
+Giới hạn:
+
+- Hộp có **thanh tiêu đề của Chrome** (không bỏ được), khác Live Caption; không bấm xuyên qua hộp được.
+- Hộp **đóng theo tab YouTube**: đóng tab hoặc tải lại trang là hộp đóng. Mỗi tab có hộp riêng.
+- Khi tab YouTube đang ẩn, lúc quảng cáo bắt đầu hộp có thể còn hiện chữ thêm **khoảng 1 giây** (YouTube cập nhật
+  trạng thái quảng cáo chậm khi tab ẩn).
+- Bật PiP video hoặc miniplayer của YouTube có thể làm Chrome đóng hộp; nút **Hộp nổi** luôn theo đúng trạng thái thật.
+- Hộp không điều khiển được video (phát, dừng, tua) — dùng player.
+
 ## Bảng "Kiểm tra bản dịch"
 
 Video có phụ đề từ server local có một vạch nhỏ ở **mép phải** trang (vàng: còn vấn đề, xanh: không có).
@@ -190,8 +229,10 @@ Khi một thao tác ghi cả hai file mà file thứ hai lỗi, file thứ nhấ
 
 - `api.js` — nơi duy nhất gọi server; `getSubs` đi qua danh sách nguồn đọc: file nạp tay (`.srt` hoặc `cues.json`) → server local.
 - `background.js` — service worker, chuyển message của content script/popup cho `api.js`.
-- `content.js` + `overlay.css` — nút, overlay, khung thuật ngữ; `selectors.js` — mọi selector YouTube.
-- `cues.js` — hàm thuần (binary search, thuật ngữ, cài đặt, ID video, tên bước job, đọc `.srt` và `cues.json`, ghép track EN/VI).
+- `content.js` + `overlay.css` — nút Vietsub và nút Hộp nổi, overlay, khung thuật ngữ; `selectors.js` — mọi selector YouTube.
+- `floating.js` — hộp phụ đề nổi (cửa sổ Document Picture-in-Picture): DOM và CSS trong cửa sổ, vòng đồng bộ bằng
+  `requestAnimationFrame` của cửa sổ đó; đọc trạng thái phụ đề từ `content.js` mỗi khung hình.
+- `cues.js` — hàm thuần (binary search, chọn câu hiển thị cho hộp nổi `captionWindow`, thuật ngữ, cài đặt, ID video, tên bước job, đọc `.srt` và `cues.json`, ghép track EN/VI).
 - `review.js` — hàm thuần của bảng Kiểm tra (mô tả vấn đề, tô sáng, payload, chi phí, đếm, so khớp dạng từ và xung
   đột); `panel.js` — bảng Kiểm tra trong Shadow DOM.
 - `popup.html/js` — thẻ video của tab đang mở (hỏi content script), khối File phụ đề (bản nháp `srtDraft`, Áp dụng ghi

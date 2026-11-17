@@ -38,7 +38,7 @@
     dirty: true,
   };
   let settings = { ...C.DEFAULT_SETTINGS };
-  const ui = { button: null, label: null, root: null, stack: null, terms: null, en: null, vi: null, notice: null, noticeTimer: 0 };
+  const ui = { button: null, floatButton: null, label: null, root: null, stack: null, terms: null, en: null, vi: null, notice: null, noticeTimer: 0 };
   let resizeObserver = null;
 
   // ---------------------------------------------------------------- DOM helpers
@@ -91,6 +91,28 @@
 
   const panel = self.VietsubPanel.create({ send, getVideo, onChanged: () => refreshSubs() });
 
+  // ---------------------------------------------------------------- hộp nổi (add-floating-caption)
+
+  /** Hộp nổi đang mở → phụ đề trên video ẩn, vòng của trang dừng (D62). */
+  let floatingOpen = false;
+  const floating = self.VietsubFloating.create({
+    getPlayer,
+    getVideo,
+    getView: () => ({
+      status: state.status,
+      message: state.message,
+      cues: state.cues,
+      glossaryMap: state.glossaryMap,
+      settings,
+      videoId: state.videoId,
+    }),
+    // mọi đường đóng (nút trên player, nút của cửa sổ, popup, Chrome tự đóng) đều qua đây (D64)
+    onClose: () => {
+      floatingOpen = false;
+      setStatus(state.status); // phụ đề hiện lại trên video tại câu đang phát
+    },
+  });
+
   /** Tải lại phụ đề tại chỗ sau khi bản dịch/glossary đổi: giữ trạng thái bật/tắt, không nháy. */
   async function refreshSubs() {
     if (state.status !== "on" && state.status !== "off") return loadSubs();
@@ -103,6 +125,7 @@
     rememberSource(res.result);
     state.lastIdx = -2;
     state.dirty = true;
+    floating.refresh();
   }
 
   function rememberSource(result) {
@@ -123,6 +146,7 @@
       source: hasSubs ? state.source : null,
       cueCount: hasSubs ? state.cues.length : 0,
       files: hasSubs ? state.files : null,
+      floating: { supported: floating.supported, open: floatingOpen },
     };
   }
 
@@ -136,6 +160,11 @@
       // như bấm nút Vietsub, nhưng chỉ khi đã có phụ đề — popup không tạo job dịch
       if (state.status === "on" || state.status === "off") setStatus(msg.on ? "on" : "off");
       sendResponse({ ok: true, result: statusSnapshot() });
+    } else if (msg.type === "closeFloating") {
+      // popup chỉ đóng được hộp, không mở được: click trong popup không tạo activation cho trang (D63)
+      // trả lời sau khi hộp đóng hẳn (pagehide không đồng bộ) để popup thấy ngay trạng thái mới
+      floating.close().then(() => sendResponse({ ok: true, result: statusSnapshot() }));
+      return true;
     } else if (msg.type === "previewSettings") {
       // popup đang kéo thanh trượt (D39, sửa 2026-11-15): áp ngay, storage.sync được ghi khi thả tay
       const next = { ...settings };
@@ -153,7 +182,8 @@
   function ensureButton() {
     const controls = document.querySelector(SEL.rightControls);
     if (!controls) return;
-    if (ui.button && ui.button.isConnected && ui.button.parentElement === controls) return;
+    const floatPlaced = !floating.supported || (ui.floatButton && ui.floatButton.parentElement === controls);
+    if (ui.button && ui.button.isConnected && ui.button.parentElement === controls && floatPlaced) return;
     if (!ui.button) {
       ui.button = el("button", "ytp-button vietsub-btn");
       ui.button.type = "button";
@@ -163,11 +193,21 @@
       ui.button.addEventListener("click", onButtonClick);
     }
     controls.insertBefore(ui.button, controls.firstChild);
+    if (floating.supported) {
+      if (!ui.floatButton) {
+        ui.floatButton = el("button", "ytp-button vietsub-float-btn");
+        ui.floatButton.type = "button";
+        ui.floatButton.append(el("span", "vietsub-btn-label", "Hộp nổi"), el("span", "vietsub-btn-bar"));
+        ui.floatButton.addEventListener("click", onFloatButtonClick);
+      }
+      ui.button.after(ui.floatButton);
+    }
     renderButton();
   }
 
   function removeButton() {
     if (ui.button) ui.button.remove();
+    if (ui.floatButton) ui.floatButton.remove();
   }
 
   function buttonText() {
@@ -202,6 +242,37 @@
     ui.label.textContent = label;
     ui.button.title = title;
     ui.button.setAttribute("aria-pressed", String(state.status === "on"));
+    renderFloatButton();
+  }
+
+  /** Nút "Hộp nổi" (D62): chỉ khi trình duyệt hỗ trợ và video có phụ đề — hoặc hộp đang mở, để đóng được từ player. */
+  function renderFloatButton() {
+    if (!ui.floatButton) return;
+    const hasSubs = state.status === "on" || state.status === "off";
+    ui.floatButton.hidden = !(floating.supported && (hasSubs || floatingOpen));
+    ui.floatButton.setAttribute("aria-pressed", String(floatingOpen));
+    ui.floatButton.title = floatingOpen
+      ? "Hộp phụ đề nổi đang mở — bấm để đóng"
+      : "Mở hộp phụ đề nổi trên mọi cửa sổ";
+    ui.floatButton.setAttribute("aria-label", ui.floatButton.title);
+  }
+
+  function onFloatButtonClick(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (floatingOpen) {
+      floating.close(); // dọn dẹp qua onClose (pagehide)
+      return;
+    }
+    // requestWindow cần user activation của click này → gọi ngay, không await gì trước (D57)
+    floating
+      .open()
+      .then((opened) => {
+        if (!opened) return;
+        floatingOpen = true;
+        setStatus(state.status); // ẩn phụ đề trên video, dừng vòng của trang
+      })
+      .catch((err) => showNotice(`Không mở được hộp nổi: ${(err && err.message) || err}`));
   }
 
   function onButtonClick(event) {
@@ -291,7 +362,7 @@
     clearTimeout(ui.noticeTimer);
     if (!ui.notice) return;
     ui.notice.hidden = true;
-    if (state.status !== "on" && ui.root) ui.root.hidden = true;
+    if ((state.status !== "on" || floatingOpen) && ui.root) ui.root.hidden = true;
   }
 
   function setLine(line, text) {
@@ -363,7 +434,8 @@
   function setStatus(status, extra = {}) {
     state.status = status;
     Object.assign(state, extra);
-    if (status === "on") {
+    floating.refresh();
+    if (status === "on" && !floatingOpen) {
       ensureOverlay();
       if (ui.root) ui.root.hidden = false;
       startLoop();
@@ -447,6 +519,7 @@
     state.source = null;
     state.files = null;
     state.retry = null;
+    floating.refresh(); // hộp bỏ chữ của video cũ
     setStatus("checking", { stage: null, progress: 0, message: "" });
   }
 
