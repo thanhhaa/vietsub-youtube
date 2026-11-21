@@ -17,18 +17,12 @@
       border-bottom: 0.5px solid var(--separator);
       background: var(--group);
     }
+    /* Icon bản bỏ mũi tên, ảnh 64px hiện ở 28px để nét trên màn 2x. */
     .app-icon {
-      display: grid;
-      place-items: center;
+      display: block;
+      flex: none;
       width: 28px;
       height: 28px;
-      border-radius: 7px;
-      background: linear-gradient(160deg, #4facfe, #0060df);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), inset 0 0 0 0.5px rgba(255, 255, 255, 0.25);
-      color: #fff;
-      font-weight: 700;
-      font-size: 12px;
-      letter-spacing: -0.02em;
     }
     h1 { margin: 0; font-size: 14px; font-weight: 600; }
     header .hint { margin: 0; }
@@ -115,7 +109,7 @@
 </head>
 <body>
   <header>
-    <span class="app-icon" aria-hidden="true">Vi</span>
+    <img class="app-icon" src="icons/icon-popup-64.png" width="28" height="28" alt="">
     <div class="header-text">
       <h1>Vietsub</h1>
       <p class="hint">Phụ đề tiếng Việt và khung thuật ngữ cho YouTube</p>
