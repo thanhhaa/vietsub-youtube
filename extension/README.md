@@ -238,6 +238,27 @@ Khi một thao tác ghi cả hai file mà file thứ hai lỗi, file thứ nhấ
 - `popup.html/js` — thẻ video của tab đang mở (hỏi content script), khối File phụ đề (bản nháp `srtDraft`, Áp dụng ghi
   `srt:<id>`), tuỳ chọn hiển thị (`chrome.storage.sync`), địa chỉ server (`chrome.storage.local`).
 - `ui.css` — token màu và thành phần kiểu macOS (nút, công tắc, segmented, thanh kéo) của popup.
+- `icons/` — icon của extension (xem mục [Icon](#icon)).
+
+## Icon
+
+Icon làm từ ảnh nguồn `icons/source/icon-source.jpeg` (ô xanh "A", ô cam "Ă", hai mũi tên xám). Các PNG đã được
+commit nên không cần bước build. Chỉ chạy lại script khi đổi ảnh nguồn hoặc đổi cách cắt:
+
+```sh
+sh extension/icons/build-icons.sh   # cần ImageMagick 7: brew install imagemagick
+```
+
+Script tách nền trắng thành trong suốt, cắt vuông chung cho mọi cỡ rồi thu nhỏ. Bộ icon là bộ trộn:
+
+| File | Bản | Dùng ở |
+|---|---|---|
+| `icon-16.png`, `icon-32.png` | bỏ hai mũi tên | thanh công cụ Chrome (`action.default_icon`), cỡ nhỏ của `icons` |
+| `icon-popup-64.png` | bỏ hai mũi tên | header popup (hiện 28 × 28, đủ nét ở màn 2x) |
+| `icon-48.png`, `icon-128.png` | nguyên gốc | `chrome://extensions`, hộp thoại cài đặt |
+
+Đổi ảnh nguồn thì kiểm lại các biến ở đầu script (màu mũi tên, độ sai lệch) và dòng `alpha:` script in ra: góc phải
+là 0, nền hai ô và hai chữ phải là 1.
 
 ## Test
 
