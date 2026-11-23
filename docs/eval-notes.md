@@ -725,3 +725,62 @@ reload được extension).
 - Kiểm lại: kéo 15 giây → 0 lần ghi trong lúc kéo, overlay theo đúng giá trị; thả tay → 1 lần ghi đúng 20%; 40 lần
   bấm mũi tên → 1 lần ghi; đóng popup ngay sau khi bấm phím vẫn ghi. **Thử tay 7.3 trong Chrome: đạt 2026-11-15.** `node --test` 78 pass (thêm 3 test
   `saveWithRetry`), `uv run pytest` 409 passed.
+
+## align-cue-timing — nghiệm thu với video thật (task 2.3, 7.1, 7.2, 2026-11-22)
+
+Chạy bằng key mới, cache thật `~/.vietsub/cache` (bản trước khi chạy sao lưu trong scratchpad của phiên).
+
+### 2.3 Tỉ lệ ghép từ whisper vào mảnh (D66)
+
+| Video | Lệnh | Mảnh khớp | Từ | Chi phí |
+|---|---|---|---|---|
+| 29RNfxge9ws (9:50) | `vietsub run 29RNfxge9ws --force=source` | **99/99 (100%)** | 1904, tăng dần | audio 9,85 phút + dịch $0.036 |
+| eOyrkSMsEas (~15 phút, 2 đoạn audio) | `--force=source` (task 7.2) | **147/162 (90,7%)** | — | audio + dịch $0.060 |
+
+- Token có dấu nháy (85), gạch nối (10, vd. "short-term" ↔ `short`,`term`), số (6) đều ghép đúng nhờ chuẩn hoá và ghép một token với nhiều từ.
+- 15 mảnh lệch của eOyrkSMsEas thuộc **một kiểu duy nhất: từ ở mép mảnh bị chia nhầm mảnh**. Text mảnh kết thúc ở
+  "…about the" nhưng thời gian của từ `brain` (đầu mảnh sau) có điểm giữa nằm trong mảnh trước → cả hai mảnh lệch
+  số lượng (luôn đi theo cặp: 17–18, 30–31, 83–84, 101–102, 6–7–8–9, 49–50; mảnh 18 của đoạn 2 thiếu từ cuối).
+  Không phải lỗi chuẩn hoá. Cách sửa đề xuất: ghép tuần tự toàn bộ token của đoạn audio với toàn bộ từ (không chia theo
+  điểm giữa trước), rồi chia lại theo mảnh — cần cập nhật D66.
+- Video bắt buộc của task (29RNfxge9ws) đạt ≥ 95% nên chưa bổ sung quy tắc.
+
+### 7.1 Làm mới 29RNfxge9ws và m0WGNHWzhvU
+
+- 29RNfxge9ws đã được làm lại toàn bộ ở 2.3 (có thời gian từ) → `stale_from = null`.
+  Đoạn 6:24–6:40: câu ngắn ở 6:27 là câu riêng, có cue riêng (386.70–387.76) — **đuôi câu tiếng Việt không
+  còn nằm ở cue câu sau**.
+- m0WGNHWzhvU: `stale_from = sentences` → `vietsub run m0WGNHWzhvU` không `--force` (cùng đường với nút Làm mới):
+  không chép lời lại (`part_00.json` giữ nguyên từng byte), chỉ dịch lại $0.0285; `audio/silences.json` có 206 khoảng
+  lặng. Video này chép lời trước khi có câu mẫu: 49/95 câu vẫn thiếu dấu câu (làm mới không gọi whisper nên không sửa
+  được — muốn sửa phải `--force=source`).
+- **Lệch so với audio** (ffmpeg `silencedetect` −35 dB, ≥ 0,1 s, 29RNfxge9ws 382–396 s). Mốc của whisper so với khoảng lặng:
+
+  | Khoảng lặng thật | Câu trước kết thúc (whisper) | Câu sau bắt đầu (whisper) |
+  |---|---|---|
+  | 384.67–385.08 | 384.08 (sớm 0,59 s) | 384.12 (**sớm 0,96 s**) |
+  | 386.77–386.95 | 386.68 (sớm 0,09 s) | 386.70 (sớm 0,25 s) |
+  | 390.57–391.08 | 390.22 (sớm 0,35 s) | 390.60 (**sớm 0,48 s**) |
+  | 392.92–393.33 | 392.82 (sớm 0,10 s) | 393.28 (sớm 0,05 s) |
+  | 394.74–395.16 | 394.72 (sớm 0,02 s) | 394.72 (**sớm 0,44 s**) |
+
+  whisper-1 hay kéo `start` của từ đầu câu về đầu khoảng lặng phía trước, nên cue câu sau hiện trước khi người nói
+  bắt đầu — 3/5 ranh giới vượt tiêu chí ≤ 0,3 s của task 7.1.
+- **Kiểm bằng mắt (2026-11-23)**: demo `cues.json` trên máy Windows, đoạn 6:24–6:40 đạt — lần đầu thấy lệch
+  là do extension còn giữ cue cũ (`srt:<id>` trong storage), nạp lại thì đúng. Đánh dấu 7.1; chưa mở rộng D70 cho nhánh
+  có thời gian từ (để change sau nếu cần).
+
+### 7.2 Chép lời lại eOyrkSMsEas với câu mẫu (D74)
+
+| | Trước | Sau |
+|---|---|---|
+| Câu | 107 | 221 |
+| Câu bị cắt giữa chừng (không kết thúc bằng `. ? ! …`) | 107 (100%) | **7 (3%)** |
+| Dấu `. ? !` / dấu phẩy trong transcript | 0 / 0 | 214 / 248 |
+| Chữ hoa đầu mảnh | 0/166 | 46/162 |
+
+- Transcript **giữ dấu câu** nhờ câu mẫu, kể cả đoạn audio thứ hai (cắt tại 609,8 s).
+- Câu mẫu **không bị chép** vào transcript.
+- 7 câu còn lại: 5 câu cắt theo giới hạn 15 s/câu tại chỗ ngừng sau dấu phẩy (hợp lệ), 1 câu ở mảnh lệch từ (2.3),
+  1 chỗ whisper lặp câu (~810 s).
+- Không cần change "LLM chấm câu" cho kiểu video này.

@@ -238,7 +238,7 @@ def retranslate(
     update_review_meta(meta, cache, settings, ctx.sentences, translations, ctx.glossary,
                        ctx.overrides, ctx.allow)
     layout = CueLayout(settings.cue_max_lines, settings.cue_max_chars_per_line,
-                       settings.cue_min_seconds)
+                       settings.cue_min_seconds, settings.cue_linger_seconds)
     cues = build_cues(ctx.sentences, translations, ctx.glossary, layout)
     meta.step_keys["cues"] = StepKeys(settings, cache)["cues"]  # pipeline không coi cue là cũ
     result = VideoResult(video_id=video_id, glossary=ctx.glossary, cues=cues, meta=meta)

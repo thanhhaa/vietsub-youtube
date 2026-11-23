@@ -13,6 +13,7 @@ from vietsub.config import Settings
 from vietsub.fetch import VideoUnavailable
 from vietsub.glossary import GlossaryOut
 from vietsub.pipeline import PipelineError, load_translation, run_pipeline
+from vietsub.transcribe import PUNCTUATION_PRIMER
 
 VID = "abcdefghijk"
 
@@ -332,7 +333,7 @@ def test_source_selection_recorded_in_meta(settings_factory: SettingsFactory, al
                           transcriber=tr, audio_tools=tools)
     assert (result.meta.source, result.meta.source_lang) == (expected_source, expected_lang)
     if expected_source == "transcribed":
-        assert tr.calls == [(0, "Intro to LLMs")]
+        assert tr.calls == [(0, f"{PUNCTUATION_PRIMER}\nIntro to LLMs")]
         assert result.meta.audio_minutes == pytest.approx(0.5)
         assert result.meta.cost_usd > 0.003  # có phí audio
     else:
@@ -425,7 +426,7 @@ def test_force_cues_makes_no_paid_calls(settings: Settings) -> None:
 def test_force_source_retranscribes(settings: Settings) -> None:
     _transcribed_run(settings)
     _, resp, tr = _transcribed_run(settings, force="source")
-    assert tr.calls == [(0, "Intro to LLMs")]
+    assert tr.calls == [(0, f"{PUNCTUATION_PRIMER}\nIntro to LLMs")]
     assert resp.glossary_calls == 1 and resp.translate_calls == 1
 
 
@@ -528,9 +529,11 @@ def test_transcribed_cache_rerun_regroups_without_transcription(
 
     new = settings_factory()
     resp = Responder()
-    result = run_pipeline(new, VID, llm=FakeLLM(resp), source=AutoOnlySource(5),
+    tools = FakeTools([30.0], silences=[])  # chỉ được đo khoảng lặng (D70), không tải/cắt audio
+    result = run_pipeline(new, VID, llm=FakeLLM(resp), source=NoDownloadSource(5),
                           transcriber=ExplodingClient("transcriber"),  # type: ignore[arg-type]
-                          audio_tools=ExplodingClient("ffmpeg"))  # type: ignore[arg-type]
+                          audio_tools=tools)
+    assert tools.normalized == 0 and tools.splits == 0
     assert _sentences(new) == ["a conventional warehouse.", "So on wet days, we store the bikes there."]
     assert result.meta.source == "transcribed"
     assert resp.glossary_calls == 1 and resp.translate_calls == 1  # câu đổi → dịch lại (D25)
@@ -557,3 +560,98 @@ def test_manual_subs_not_split_and_upgrade_costs_nothing(settings: Settings) -> 
     run_pipeline(settings, VID, llm=ExplodingClient("llm"), source=ExplodingClient("yt"))  # type: ignore[arg-type]
     assert path.read_bytes() == before
     assert cache.load_meta().step_keys["sentences"] != "khoa-cu"
+
+
+# --- align-cue-timing 1.4: đổi phiên bản bước ghép câu (D68) ---------------------
+
+
+class NoDownloadSource(AutoOnlySource):
+    def download_audio(self, video_id: str, dest_dir: Path) -> Path:
+        raise AssertionError("không được tải lại audio")
+
+
+def test_sentences_version_bump_reruns_from_sentences_without_transcription(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scenario "Đổi thuật toán ghép câu": không chép lời lại, không tải audio; bước ghép câu chạy lại."""
+    from tests.test_transcribe import FakeTools
+    from vietsub import cache as cache_mod
+    from vietsub.cache import VideoCache
+
+    _transcribed_run(settings)
+    cache = VideoCache(settings.cache_dir, VID)
+    old_key = cache.load_meta().step_keys["sentences"]
+    monkeypatch.setitem(cache_mod.STEP_VERSIONS, "sentences", cache_mod.STEP_VERSIONS["sentences"] + 1)
+    assert cache.stale_from(settings) == "sentences"
+
+    tools = FakeTools([30.0])
+    tr = ExplodingClient("transcriber")
+    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=NoDownloadSource(5),
+                 transcriber=tr, audio_tools=tools)  # type: ignore[arg-type]
+    assert tr.calls == 0 and tools.normalized == 0 and tools.splits == 0
+    assert cache.load_meta().step_keys["sentences"] not in (old_key, None)
+    assert cache.stale_from(settings) is None
+
+
+# --- align-cue-timing 4.2: lớp căn thời gian trong bước sentences --------------------------
+
+FIXTURES = Path(__file__).parent / "fixtures"
+REAL_VID = "29RNfxge9ws"
+
+
+def _seed_transcribed_cache(settings: Settings, with_audio: bool) -> None:
+    """Cache 29RNfxge9ws chép lời trước D69 (không có từ): source.json khớp khoá, chưa có bước sau."""
+    from vietsub.cache import StepKeys, VideoCache
+    from vietsub.models import Meta
+
+    cache = VideoCache(settings.cache_dir, REAL_VID)
+    cache.dir.mkdir(parents=True)
+    cache.step_path("source").write_bytes((FIXTURES / "transcribed_29RNfxge9ws_source.json").read_bytes())
+    if with_audio:
+        (cache.path("audio")).mkdir()
+        (cache.path("audio") / "full.ogg").write_bytes(b"o")
+    meta = Meta(source="transcribed", title="t", duration=900.0)
+    meta.step_keys["source"] = StepKeys(settings, cache)["source"]
+    cache.save_meta(meta)
+
+
+def _real_silences() -> list[tuple[float, float]]:
+    data = json.loads((FIXTURES / "silences_29RNfxge9ws_370_400.json").read_text(encoding="utf-8"))
+    return [(s, e) for s, e in data["silences"]]
+
+
+def _real_run(settings: Settings, tools: Any) -> list[dict]:
+    run_pipeline(settings, REAL_VID, llm=FakeLLM(Responder()), source=ExplodingClient("yt"),  # type: ignore[arg-type]
+                 transcriber=ExplodingClient("transcriber"), audio_tools=tools)  # type: ignore[arg-type]
+    return json.loads((settings.cache_dir / REAL_VID / "sentences.json").read_text(encoding="utf-8"))
+
+
+def test_real_29RNfxge9ws_sentences_snap_to_silence(settings: Settings) -> None:
+    from tests.test_transcribe import FakeTools
+
+    _seed_transcribed_cache(settings, with_audio=True)
+    tools = FakeTools([900.0], silences=_real_silences())
+    sents = _real_run(settings, tools)
+    texts = [s["text"] for s in sents]
+    assert "I didn't need tickets." in texts
+    window = [s for s in sents if s["start"] >= 377 and s["end"] <= 398]
+    assert window and all(s["text"].rstrip("\"'”’)]»").endswith((".", "?", "!", "…")) for s in window)
+    i = next(k for k, s in enumerate(sents) if s["text"].startswith("And I thought") and s["start"] > 380)
+    assert sents[i]["start"] == pytest.approx(384.843, abs=0.01)  # giữa khoảng lặng 384.60–385.08
+    assert sents[i - 1]["end"] == sents[i]["start"]
+    assert all("words" not in s for s in sents)  # không có từ thật → không ghi `words`
+    assert tools.normalized == 0 and tools.splits == 0
+    assert (settings.cache_dir / REAL_VID / "audio" / "silences.json").exists()
+
+
+def test_real_29RNfxge9ws_without_audio_keeps_estimate(settings: Settings) -> None:
+    """Scenario "Audio không còn trong cache": ước lượng theo tỉ lệ ký tự, không tải lại audio."""
+    from tests.test_transcribe import FakeTools
+
+    _seed_transcribed_cache(settings, with_audio=False)
+    tools = FakeTools([900.0], silences=_real_silences())
+    sents = _real_run(settings, tools)
+    s = next(x for x in sents if x["text"].startswith("And I thought") and x["start"] > 380)
+    assert s["start"] == pytest.approx(384.1, abs=0.1)
+    assert "I didn't need tickets." in [x["text"] for x in sents]
+    assert not (settings.cache_dir / REAL_VID / "audio").exists()

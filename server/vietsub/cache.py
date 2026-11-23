@@ -5,7 +5,8 @@
       cues.json, en.srt, vi.srt, review.md, audio/
       review_state.json   — mục đã bỏ qua (D28), không thuộc khoá bước nào
 
-`step_key` của mỗi bước = sha256(pipeline_version + cấu hình của bước + hash nội dung file đầu vào).
+`step_key` của mỗi bước = sha256(pipeline_version + cấu hình của bước + hash nội dung file đầu vào),
+cộng `step_version` với bước có trong `STEP_VERSIONS` (align-cue-timing D68).
 File glossary ghi đè KHÔNG nằm trong khoá nào.
 """
 
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 from collections.abc import Iterator, Mapping
@@ -24,6 +26,8 @@ from pydantic import BaseModel
 from vietsub.config import Settings
 from vietsub.models import PIPELINE_VERSION, Meta
 
+log = logging.getLogger(__name__)
+
 STEPS: tuple[str, ...] = ("source", "sentences", "glossary_llm", "translation", "cues")
 
 STEP_OUTPUTS: dict[str, str] = {
@@ -33,6 +37,22 @@ STEP_OUTPUTS: dict[str, str] = {
     "translation": "translation.json",
     "cues": "cues.json",
 }
+
+
+# Phiên bản thuật toán riêng theo bước (D68). Chỉ bước có trong dict mới thêm `step_version` vào
+# blob, nên khoá của bước chưa từng đổi phiên bản giữ nguyên giá trị cũ. Tăng khi đổi thuật toán
+# của bước mà cấu hình không bắt được; `PIPELINE_VERSION` chỉ tăng khi muốn làm mới mọi bước.
+# sentences 2: ghép câu trên luồng từ + bám khoảng lặng (align-cue-timing D70, D71).
+# cues 2: ranh giới cue theo thời gian từ + giữ cue cuối của câu (D72, D73).
+STEP_VERSIONS: dict[str, int] = {"sentences": 2, "cues": 2}
+
+
+# Tên bước bên ngoài (API `stale_from`, `force`, nhãn tiến độ job) — D75.
+EXTERNAL_STEP_NAMES: dict[str, str] = {"glossary_llm": "glossary"}
+
+
+def external_step_name(step: str) -> str:
+    return EXTERNAL_STEP_NAMES.get(step, step)
 
 
 def sha256_text(text: str) -> str:
@@ -55,6 +75,8 @@ def step_configs(
             "sentence_max_words": settings.sentence_max_words,
             "sentence_max_seconds": settings.sentence_max_seconds,
             "split_transcribed_segments": settings.split_transcribed_segments,
+            "snap_window_seconds": settings.snap_window_seconds,
+            "snap_min_silence_seconds": settings.snap_min_silence_seconds,
         },
         "glossary_llm": {
             "translate_model": settings.translate_model,
@@ -74,6 +96,7 @@ def step_configs(
             "cue_max_lines": settings.cue_max_lines,
             "cue_max_chars_per_line": settings.cue_max_chars_per_line,
             "cue_min_seconds": settings.cue_min_seconds,
+            "cue_linger_seconds": settings.cue_linger_seconds,
         },
     }
 
@@ -96,20 +119,26 @@ def step_key(
     glossary_prompt: str,
     translate_prompt: str,
     pipeline_version: int = PIPELINE_VERSION,
+    step_versions: Mapping[str, int] | None = None,
 ) -> str:
-    """sha256(pipeline_version + cấu hình của bước + sha256 nội dung các file đầu vào)."""
+    """sha256(pipeline_version + cấu hình của bước + sha256 nội dung các file đầu vào
+    [+ step_version nếu bước có trong `STEP_VERSIONS`])."""
     configs = step_configs(
         settings, glossary_prompt=glossary_prompt, translate_prompt=translate_prompt
     )
     missing = [dep for dep in STEP_INPUTS[step] if dep not in input_hashes]
     if missing:
         raise KeyError(f"thiếu hash đầu vào {missing} cho bước {step}")
+    payload: dict[str, Any] = {
+        "pipeline_version": pipeline_version,
+        "config": configs[step],
+        "inputs": {dep: input_hashes[dep] for dep in STEP_INPUTS[step]},
+    }
+    versions = STEP_VERSIONS if step_versions is None else step_versions
+    if step in versions:
+        payload["step_version"] = versions[step]
     blob = json.dumps(
-        {
-            "pipeline_version": pipeline_version,
-            "config": configs[step],
-            "inputs": {dep: input_hashes[dep] for dep in STEP_INPUTS[step]},
-        },
+        payload,
         sort_keys=True,
         ensure_ascii=False,
     )
@@ -239,6 +268,24 @@ class VideoCache:
         """Bước được bỏ qua khi file đầu ra tồn tại và `step_key` đã lưu khớp."""
         meta = meta if meta is not None else self.load_meta()
         return self.step_path(step).exists() and meta.step_keys.get(step) == keys[step]
+
+    def stale_from(self, settings: Settings) -> str | None:
+        """Bước sớm nhất (tên bên ngoài) có kết quả không còn khớp code và cấu hình hiện tại (D75).
+
+        So khoá tính lại từ cấu hình và file trong cache với `meta.step_keys` theo thứ tự `STEPS`;
+        thiếu file đầu ra cũng tính là cũ. Chỉ đọc. Lỗi (file hỏng…) → `None` kèm log, để không đẩy
+        người dùng vào một lần chép lại tốn phí chỉ vì lỗi đọc file.
+        """
+        try:
+            meta = self.load_meta()
+            keys = StepKeys(settings, self)
+            for step in STEPS:
+                if not self.is_fresh(step, keys, meta):
+                    return external_step_name(step)
+        except Exception:
+            log.exception("Không tính được stale_from cho video %s", self.video_id)
+            return None
+        return None
 
     def read_step(self, step: str) -> Any:
         return read_json(self.step_path(step))

@@ -139,8 +139,11 @@ class JobManager:
         if active is not None:
             return self.jobs[active]
         job_id = uuid.uuid4().hex[:12]
-        if force is None and self.is_cached(video_id):
-            meta = VideoCache(self.settings.cache_dir, video_id).load_meta()
+        cache = VideoCache(self.settings.cache_dir, video_id)
+        # Cache đầy đủ và mọi bước còn khớp → xong ngay. Có bước cũ (D75) thì chạy job để pipeline
+        # tự làm lại từ bước đó; extension chỉ gửi yêu cầu này khi người dùng bấm (D76).
+        if force is None and self.is_cached(video_id) and cache.stale_from(self.settings) is None:
+            meta = cache.load_meta()
             job = JobStatus(job_id=job_id, video_id=video_id, status="done", stage="done",
                             progress=1.0, cost_usd=meta.cost_usd)
             self.jobs[job_id] = job

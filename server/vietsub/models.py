@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer
 
 # Tăng khi đổi code ảnh hưởng tới đầu ra mà step_key không bắt được (vd. cách dựng prompt).
 PIPELINE_VERSION = 2
@@ -15,21 +15,48 @@ JobState = Literal["queued", "running", "done", "error"]
 JobKind = Literal["translate", "retranslate", "suggest"]
 
 
-class Segment(BaseModel):
+class Word(BaseModel):
+    """Một từ có thời gian (giây, tính theo toàn video) — lớp căn thời gian (align-cue-timing D65).
+
+    `text` giữ dấu câu và chữ hoa như trong text của mảnh. `timed=False`: thời gian ước lượng
+    theo tỉ lệ ký tự, không phải do dịch vụ trả về.
+    """
+
+    text: str
+    start: float
+    end: float
+    timed: bool = True
+
+
+class _OptionalWords(BaseModel):
+    """Trường `words` (khai báo ở lớp con, đứng cuối) là `None` thì không ghi ra JSON, để cache
+    không có thời gian từ giữ nguyên từng byte (D67)."""
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_words(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data = handler(self)
+        if data.get("words") is None:
+            data.pop("words", None)
+        return data
+
+
+class Segment(_OptionalWords):
     """Một mảnh transcript có timestamp (giây, tính theo toàn video)."""
 
     start: float
     end: float
     text: str
+    words: list[Word] | None = None
 
 
-class Sentence(BaseModel):
-    """Câu tiếng Anh hoàn chỉnh sau khi ghép mảnh (D4)."""
+class Sentence(_OptionalWords):
+    """Câu tiếng Anh hoàn chỉnh sau khi ghép mảnh (D4). `words`: chỉ khi có thời gian từ thật."""
 
     id: int
     start: float
     end: float
     text: str
+    words: list[Word] | None = None
 
 
 class GlossaryTerm(BaseModel):

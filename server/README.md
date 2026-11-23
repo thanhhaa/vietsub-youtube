@@ -55,7 +55,23 @@ uv run vietsub export --all              # xuất mọi video đã dịch ra th�
 uv run vietsub export 6FkRvTtUc-o        # hoặc chỉ một/vài video (URL hoặc ID)
 uv run vietsub run 6FkRvTtUc-o --force                # làm lại từ glossary (không transcription lại)
 uv run vietsub run 6FkRvTtUc-o --force=translation    # source | glossary | translation | cues
+uv run vietsub run 29RNfxge9ws --force=source         # chép lời lại (tốn phí) để có thời gian từng từ
 ```
+
+**Phụ đề cũ và thời gian từng từ** (align-cue-timing). Mỗi bước có phiên bản thuật toán riêng; đổi cách ghép câu
+hay chia cue chỉ làm các bước đó (và bước sau) bị coi là cũ, không bao giờ làm bước `source` cũ (không tự chép lời
+lại). `vietsub run <id>` không kèm `--force` tự chạy lại từ bước sớm nhất đã cũ.
+
+Video chép lời từ nay có thời gian từng từ (`words` trong `source.json`/`sentences.json`): ranh giới câu và cue
+lấy theo thời điểm từ tiếng Anh. Video chép lời trước đó không có `words`: ranh giới câu được ước lượng theo tỉ lệ
+ký tự rồi bám vào khoảng lặng trong audio (`audio/silences.json`, ffmpeg, $0). Muốn có thời gian từ cho video cũ thì
+chạy `--force=source` như trên (tốn phí transcription, rồi dịch lại vì câu đổi).
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `VIETSUB_SNAP_WINDOW_SECONDS` | `1.0` | chỉ bám ranh giới câu ước lượng vào khoảng lặng có tâm cách mốc tối đa chừng này giây |
+| `VIETSUB_SNAP_MIN_SILENCE_SECONDS` | `0.25` | khoảng lặng ngắn hơn thì không tính |
+| `VIETSUB_CUE_LINGER_SECONDS` | `0.5` | giữ cue cuối của câu thêm tối đa chừng này giây, không chồng câu sau |
 
 Kết quả nằm trong `~/.vietsub/cache/<video_id>/`: `vi.srt`, `en.srt` (mở bằng VLC cùng file video),
 `cues.json` (cho extension), `review.md` (bảng đối chiếu EN/VI kèm thuật ngữ, cảnh báo, chi phí).
@@ -145,6 +161,16 @@ curl http://127.0.0.1:8765/health
 API: `GET /health`, `POST /jobs {video_id, force?}`, `GET /jobs/{job_id}`, `GET /subs/{video_id}`,
 `POST /subs/{video_id}/reglossary` (design D14), cùng các endpoint kiểm tra ở mục 5. Server từ chối chạy nếu
 `VIETSUB_HOST` không phải loopback.
+
+`GET /subs/{video_id}` trả nội dung `cues.json` cộng trường `stale_from`: tên bước sớm nhất (`source`,
+`sentences`, `glossary`, `translation`, `cues`) có kết quả trong cache không còn khớp code và cấu hình hiện tại, hoặc
+`null`. Trường này chỉ có trong phản hồi, không có trong `cues.json` trên đĩa hay ở thư mục xuất; tính nó không gọi
+dịch vụ trả phí và không sửa cache. `POST /jobs` không kèm `force` trên video đã có phụ đề: mọi bước còn khớp thì
+xong ngay, có bước cũ thì chạy job từ bước đó (nút **Làm mới** của extension).
+
+```bash
+curl -s http://127.0.0.1:8765/subs/29RNfxge9ws | python3 -c "import json,sys; print(json.load(sys.stdin)['stale_from'])"
+```
 
 ## Sự cố thường gặp
 

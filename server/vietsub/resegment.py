@@ -6,6 +6,8 @@
 - Phần EN chia thành cùng số cue theo tỉ lệ ký tự tương ứng, cắt tại ranh giới từ gần nhất,
   không cắt giữa thuật ngữ glossary → song ngữ dùng chung mốc thời gian.
 - Thuật ngữ của cue gắn bằng `assign_terms` (task 7.1).
+- align-cue-timing: câu có thời gian từ thật thì ranh giới cue = thời điểm bắt đầu của từ EN đầu
+  tiên thuộc cue sau (D72); cue cuối của câu được giữ thêm `linger_seconds` (D73).
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from vietsub.glossary import assign_terms, locate_terms
-from vietsub.models import Cue, GlossaryTerm, Sentence
+from vietsub.models import Cue, GlossaryTerm, Sentence, Word
 
 # Điểm ngắt ưu tiên: ngắt TRƯỚC liên từ / hư từ mở đầu cụm — gần như không bao giờ cắt giữa từ ghép
 # (D11; danh sách hiệu chỉnh sau khi xem cue thật của video 6FkRvTtUc-o — Open Questions).
@@ -41,6 +43,7 @@ class CueLayout:
     max_lines: int = 2
     max_chars: int = 42
     min_seconds: float = 1.0
+    linger_seconds: float = 0.0  # D73 — pipeline truyền `cue_linger_seconds` (mặc định 0,5)
 
 
 _GLUE = "\u00a0"  # khoảng trắng không ngắt — giữ thuật ngữ nhiều từ trên cùng một dòng
@@ -148,11 +151,14 @@ def allocate_durations(weights: Sequence[int], total: float, min_seconds: float)
             fixed[i] = min_seconds
 
 
-def split_en(text: str, fractions: Sequence[float], glossary: Sequence[GlossaryTerm]) -> list[str]:
+def split_en(
+    text: str, fractions: Sequence[float], glossary: Sequence[GlossaryTerm]
+) -> tuple[list[str], list[int]]:
     """Chia EN thành len(fractions)+1 phần tại ranh giới từ gần vị trí tỉ lệ nhất.
 
     Không cắt giữa từ hay thuật ngữ glossary nhiều từ; nếu điểm gần nhất nằm trong thuật ngữ
     thì dời ra trước/sau thuật ngữ (phía gần hơn) — vì chỉ xét khoảng trắng ngoài thuật ngữ.
+    Trả thêm chỉ số token (tách theo khoảng trắng) bắt đầu của mỗi phần (D72).
     """
     text = " ".join(text.split())
     cands = _space_positions(text, _protected(text, glossary))
@@ -169,7 +175,49 @@ def split_en(text: str, fractions: Sequence[float], glossary: Sequence[GlossaryT
         cuts.append(p)
         last = p
     bounds = [0, *cuts, len(text)]
-    return [text[a:b].strip() for a, b in zip(bounds, bounds[1:])]
+    parts = [text[a:b].strip() for a, b in zip(bounds, bounds[1:])]
+    starts = [len(text[:a].split()) for a in bounds[:-1]]
+    return parts, starts
+
+
+def _word_index(words: Sequence[Word], token_index: int) -> int:
+    """Chỉ số từ chứa token thứ `token_index` (từ có thể gồm nhiều token, vd. "here —");
+    token nằm giữa một từ → từ kế tiếp."""
+    acc = 0
+    for i, w in enumerate(words):
+        if acc >= token_index:
+            return i
+        acc += len(w.text.split())
+    return len(words)
+
+
+def word_boundaries(
+    words: Sequence[Word], token_starts: Sequence[int], start: float, end: float, min_seconds: float
+) -> list[float]:
+    """Mốc ranh giới giữa các cue của câu theo thời gian từ (D72).
+
+    Ranh giới trước cue k+1 = `start` của từ EN đầu tiên của cue đó. Nếu thời lượng câu cho phép
+    mọi cue dài ít nhất `min_seconds`, ranh giới được dời ít nhất có thể, ưu tiên dời về sau.
+    """
+    bounds: list[float] = []
+    prev = start
+    for tok in token_starts[1:]:
+        i = _word_index(words, tok)
+        b = words[i].start if i < len(words) else end
+        b = min(max(b, prev), end)
+        bounds.append(b)
+        prev = b
+    n = len(bounds) + 1
+    if n * min_seconds <= end - start + 1e-9:
+        prev = start
+        for k in range(len(bounds)):          # dời về sau cho cue phía trước đủ dài
+            bounds[k] = max(bounds[k], prev + min_seconds)
+            prev = bounds[k]
+        nxt = end
+        for k in reversed(range(len(bounds))):  # kéo về trước nếu cue phía sau thiếu
+            bounds[k] = min(bounds[k], nxt - min_seconds)
+            nxt = bounds[k]
+    return bounds
 
 
 def sentence_to_cues(
@@ -187,20 +235,26 @@ def sentence_to_cues(
     for length in lengths[:-1]:
         acc += length
         fractions.append(acc / total_len)
-    en_parts = split_en(sentence.text, fractions, glossary)
-
-    span = max(0.0, sentence.end - sentence.start)
-    durs = allocate_durations(lengths, span, layout.min_seconds)
+    en_parts, token_starts = split_en(sentence.text, fractions, glossary)
     terms = assign_terms(sentence.text, vi_parts, glossary)
 
-    cues: list[Cue] = []
-    t = sentence.start
-    for k, (en, part, d) in enumerate(zip(en_parts, vi_parts, durs)):
-        end = sentence.end if k == len(vi_parts) - 1 else t + d
-        cues.append(Cue(id=first_id + k, start=round(t, 3), end=round(end, 3), en=en, vi=part,
-                        terms=terms[k]))
-        t = end
-    return cues
+    words = sentence.words
+    if words and any(w.timed for w in words):
+        inner = word_boundaries(words, token_starts, sentence.start, sentence.end, layout.min_seconds)
+    else:  # không có thời gian từ thật → chia theo tỉ lệ độ dài VI như trước
+        span = max(0.0, sentence.end - sentence.start)
+        durs = allocate_durations(lengths, span, layout.min_seconds)
+        inner, t = [], sentence.start
+        for d in durs[:-1]:
+            t += d
+            inner.append(t)
+    bounds = [sentence.start, *inner, sentence.end]
+
+    return [
+        Cue(id=first_id + k, start=round(bounds[k], 3), end=round(bounds[k + 1], 3), en=en, vi=part,
+            terms=terms[k])
+        for k, (en, part) in enumerate(zip(en_parts, vi_parts))
+    ]
 
 
 def build_cues(
@@ -210,18 +264,25 @@ def build_cues(
     layout: CueLayout,
 ) -> list[Cue]:
     cues: list[Cue] = []
+    last_of_sentence: list[int] = []  # chỉ số cue cuối của mỗi câu
     prev_end = 0.0
     for s in sentences:
         vi = translations.get(s.id)
         if vi is None:
             continue
         start = max(s.start, prev_end)  # bảo đảm không chồng thời gian giữa các câu
-        adjusted = Sentence(id=s.id, start=start, end=max(start, s.end), text=s.text)
+        adjusted = s.model_copy(update={"start": start, "end": max(start, s.end)})
         new = sentence_to_cues(adjusted, vi, layout, glossary, first_id=len(cues) + 1)
         cues.extend(new)
+        last_of_sentence.append(len(cues) - 1)
         prev_end = new[-1].end
+    if layout.linger_seconds > 0:
+        # D73: giữ cue cuối của câu thêm một chút, không vượt thời điểm bắt đầu của cue kế tiếp.
+        for i in last_of_sentence:
+            limit = cues[i + 1].start if i + 1 < len(cues) else float("inf")
+            end = min(cues[i].end + layout.linger_seconds, max(limit, cues[i].end))
+            cues[i] = cues[i].model_copy(update={"end": round(end, 3)})
     return cues
-
 
 
 def reassign_terms(

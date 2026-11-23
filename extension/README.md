@@ -36,6 +36,7 @@ script mỗi giây, nên tiến độ dịch tự cập nhật khi popup đang m
 | **Kiểm tra** (kèm "n mục cần xem") | phụ đề từ server local | mở bảng Kiểm tra bản dịch trên trang |
 | **Tải lại trang** | tab mở trước khi extension được cài/tải lại (chưa có content script) | tải lại trang video |
 | **Tải cues.json** | phụ đề từ server local | lưu `cues.json` của video vào thư mục tải về (`<video_id>.cues.json`) để nạp ở dòng **Đầy đủ** trên máy khác |
+| **Làm mới** (kèm dòng "⚠ Phụ đề tạo bằng phiên bản cũ (từ bước …) — làm mới có thể tốn phí.") | phụ đề từ server local được tạo bằng phiên bản cũ (server trả `stale_from`) | bấm là đồng ý chi phí: server chạy lại từ bước đã cũ (bước Ghép câu trở đi thường chỉ tốn phí dịch lại, không chép lời lại). Trong lúc chạy, thẻ và nút Vietsub hiện tiến độ, phụ đề cũ vẫn hiện trên video; xong thì phụ đề mới thay vào, không cần tải lại trang. Lỗi (vd. API key hết hạn) → thẻ ghi "Làm mới thất bại: …", phụ đề cũ giữ nguyên. Phụ đề nạp tay không bao giờ có dòng này |
 | **Đóng hộp nổi** | hộp phụ đề nổi đang mở (thẻ ghi "Hộp nổi: đang mở") | đóng hộp, phụ đề hiện lại trên video. Khi hộp đóng, thẻ chỉ có dòng hướng dẫn bấm nút **Hộp nổi** trên player — popup không mở được hộp (xem [Hộp phụ đề nổi](#hộp-phụ-đề-nổi)) |
 
 Ngoài trang xem video, thẻ chỉ có dòng nhắc mở một video YouTube (không có khối File phụ đề); các tuỳ chọn hiển thị

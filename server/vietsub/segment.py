@@ -1,93 +1,108 @@
-"""Ghép mảnh transcript thành câu bằng quy tắc (design D4, task 4.1)."""
+"""Ghép mảnh transcript thành câu bằng quy tắc (design D4, task 4.1; align-cue-timing D71).
+
+Ghép câu chạy trên luồng từ của mọi mảnh (`align.segment_words`). Luồng được chia thành các
+"khối" tại những chỗ có thể ngắt câu:
+
+- ranh giới mảnh (luôn là chỗ có thể ngắt, như trước);
+- ranh giới giữa hai từ có thời gian thật (khoảng trống đo được);
+- điểm tách câu bên trong mảnh (D25), khi bật `split_inner` (nhánh transcription).
+
+Rồi áp thuật toán D4 trên các khối: ngắt khi khối kết thúc câu (dấu câu, trừ viết tắt và số
+thập phân — chỉ xét ở ranh giới mảnh và điểm tách D25), khi khoảng trống tới khối sau lớn hơn
+`silence_gap_seconds`, hoặc khi vượt giới hạn — khi đó cắt tại khoảng trống dài nhất. Từ ước lượng
+không có khoảng trống nên phụ đề tác giả ra đúng kết quả như trước.
+"""
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 
-from vietsub.models import Segment, Sentence
+from vietsub.align import ABBREVIATIONS, ends_sentence, inner_ends, is_inner_end, segment_words
+from vietsub.models import Segment, Sentence, Word
 
-# Viết tắt phổ biến kết thúc bằng dấu chấm nhưng không kết thúc câu (so khớp chữ thường).
-ABBREVIATIONS = frozenset(
-    {
-        "e.g.", "i.e.", "cf.", "vs.", "approx.", "fig.", "eq.", "no.", "vol.", "al.",
-        "mr.", "mrs.", "ms.", "dr.", "prof.", "sr.", "jr.", "st.", "inc.", "ltd.",
-    }
-)
-
-_TRAILING_CLOSERS = "\"'”’)]»"
-_END_RE = re.compile(r"[.?!…]$")
-_DECIMAL_TAIL_RE = re.compile(r"\d\.$")
-_STARTS_WITH_DIGIT_RE = re.compile(r"^\d")
+__all__ = ["ABBREVIATIONS", "build_sentences", "ends_sentence", "split_segments"]
 
 
 def _normalize(text: str) -> str:
     return " ".join(text.split())
 
 
-def _word_count(text: str) -> int:
-    return len(text.split())
-
-
-def ends_sentence(text: str, next_text: str | None) -> bool:
-    """`text` (mảnh hiện tại) có kết thúc câu không, xét viết tắt và số thập phân."""
-    stripped = text.rstrip().rstrip(_TRAILING_CLOSERS)
-    if not _END_RE.search(stripped):
-        return False
-    last_word = stripped.split()[-1].lower() if stripped.split() else ""
-    if last_word in ABBREVIATIONS:
-        return False
-    # "giá trị là 3." + "5 phần trăm" → số thập phân bị cắt ngang hai mảnh.
-    if _DECIMAL_TAIL_RE.search(stripped) and next_text and _STARTS_WITH_DIGIT_RE.match(next_text):
-        return False
-    return True
-
-
-# Điểm tách bên trong mảnh (D25): dấu kết thúc câu + ký tự đóng, khoảng trắng, rồi chữ hoa,
-# chữ số hoặc ngoặc mở. Nhóm 1 kết thúc ngay sau ký tự đóng cuối cùng.
-_INNER_END_RE = re.compile(r"([.?!…][\"'”’)\]»]*)\s+(?=[A-Z0-9\"'“‘(\[«])")
-
-
 def split_segments(segments: Sequence[Segment]) -> list[Segment]:
     """Tách mảnh tại dấu kết thúc câu nằm giữa mảnh (D25, nhánh transcription).
 
-    Điểm tách chỉ hợp lệ khi `ends_sentence(phần trước, phần sau)` (loại viết tắt, số thập phân).
-    Thời gian của mảnh chia cho các phần theo tỉ lệ số ký tự (không tính khoảng trắng ở mép);
-    phần cuối kết thúc đúng tại `end` của mảnh gốc.
+    Wrapper trên luồng từ: điểm tách là `align.inner_ends`, thời gian lấy theo từ (có thời gian
+    thật thì dùng, không thì chia theo tỉ lệ số ký tự). Phần cuối kết thúc đúng tại `end` của mảnh.
     """
     result: list[Segment] = []
     for seg in segments:
-        text = _normalize(seg.text)
-        pieces: list[str] = []
-        rest_start = 0
-        for m in _INNER_END_RE.finditer(text):
-            head = text[rest_start:m.end(1)]
-            tail = text[m.end():]
-            if ends_sentence(head, tail):
-                pieces.append(head.strip())
-                rest_start = m.end()
-        pieces.append(text[rest_start:].strip())
-        pieces = [p for p in pieces if p]
-        if len(pieces) <= 1:
+        words = segment_words(seg.model_copy(update={"text": _normalize(seg.text)}))
+        cuts = inner_ends([w.text for w in words])
+        if not cuts:
             result.append(seg)
             continue
-        total = sum(len(p) for p in pieces)
-        duration = seg.end - seg.start
-        t = seg.start
-        for i, piece in enumerate(pieces):
-            end = seg.end if i == len(pieces) - 1 else t + duration * len(piece) / total
-            result.append(Segment(start=round(t, 3), end=round(end, 3), text=piece))
-            t = end
+        bounds = [0, *[i + 1 for i in cuts], len(words)]
+        for a, z in zip(bounds, bounds[1:]):
+            part = words[a:z]
+            timed = any(w.timed for w in part)
+            result.append(Segment(
+                start=part[0].start,
+                end=seg.end if z == len(words) else part[-1].end,
+                text=" ".join(w.text for w in part),
+                words=part if timed else None,
+            ))
     return result
 
 
-def _too_long(buf: Sequence[Segment], max_words: int, max_seconds: float) -> bool:
-    words = sum(_word_count(s.text) for s in buf)
+@dataclass
+class _Block:
+    """Dãy từ liền nhau không có chỗ ngắt câu bên trong."""
+
+    words: list[Word]
+    # Ranh giới sau khối được xét dấu kết thúc câu (ranh giới mảnh hoặc điểm tách D25).
+    punct_end: bool
+
+    @property
+    def start(self) -> float:
+        return self.words[0].start
+
+    @property
+    def end(self) -> float:
+        return self.words[-1].end
+
+    @property
+    def n_words(self) -> int:
+        return sum(len(w.text.split()) for w in self.words)
+
+
+def _blocks(segments: Sequence[Segment], split_inner: bool) -> list[_Block]:
+    blocks: list[_Block] = []
+    for seg in segments:
+        text = _normalize(seg.text)
+        if not text:
+            continue
+        words = segment_words(seg.model_copy(update={"text": text}))
+        cur: list[Word] = []
+        for i, w in enumerate(words):
+            cur.append(w)
+            if i == len(words) - 1:
+                blocks.append(_Block(cur, punct_end=True))
+                break
+            nxt = words[i + 1]
+            inner_end = split_inner and is_inner_end(w.text, nxt.text)
+            if inner_end or (w.timed and nxt.timed):
+                blocks.append(_Block(cur, punct_end=inner_end))
+                cur = []
+    return blocks
+
+
+def _too_long(buf: Sequence[_Block], max_words: int, max_seconds: float) -> bool:
+    words = sum(b.n_words for b in buf)
     return words > max_words or (buf[-1].end - buf[0].start) > max_seconds
 
 
-def _best_cut(buf: Sequence[Segment]) -> int:
-    """Chỉ số ranh giới (1..len-1) có khoảng lặng dài nhất; hoà → ranh giới muộn nhất."""
+def _best_cut(buf: Sequence[_Block]) -> int:
+    """Chỉ số ranh giới (1..len-1) có khoảng trống dài nhất; hoà → ranh giới muộn nhất."""
     best, best_gap = len(buf) - 1, float("-inf")
     for i in range(1, len(buf)):
         gap = buf[i].start - buf[i - 1].end
@@ -102,45 +117,49 @@ def build_sentences(
     silence_gap_seconds: float = 1.2,
     max_words: int = 40,
     max_seconds: float = 15.0,
+    split_inner: bool = False,
 ) -> list[Sentence]:
-    """Ghép mảnh liên tiếp thành câu; mỗi câu lấy start/end từ các mảnh tạo nên nó.
+    """Ghép luồng từ thành câu; mỗi câu lấy start/end từ từ đầu và từ cuối của nó (D71).
 
-    Ngắt câu khi: mảnh kết thúc bằng `. ? !` (trừ viết tắt, số thập phân), khoảng lặng tới
-    mảnh sau > `silence_gap_seconds`, hoặc câu vượt `max_words`/`max_seconds` — khi đó ngắt
-    tại ranh giới mảnh có khoảng lặng dài nhất trong phần đã gom (không vượt giới hạn).
+    Ngắt câu khi: khối kết thúc bằng `. ? !` (trừ viết tắt, số thập phân), khoảng trống tới khối
+    sau > `silence_gap_seconds`, hoặc câu vượt `max_words`/`max_seconds` — khi đó ngắt tại ranh
+    giới có khoảng trống dài nhất trong phần đã gom (không vượt giới hạn). `split_inner`: tách tại
+    dấu kết thúc câu nằm giữa mảnh (D25). `Sentence.words` chỉ ghi khi câu có từ có thời gian thật.
     """
-    items = [Segment(start=s.start, end=s.end, text=_normalize(s.text)) for s in segments]
-    items = [s for s in items if s.text]
+    blocks = _blocks(segments, split_inner)
 
-    groups: list[list[Segment]] = []
-    buf: list[Segment] = []
+    groups: list[list[_Block]] = []
+    buf: list[_Block] = []
 
-    for idx, seg in enumerate(items):
-        buf.append(seg)
+    for idx, block in enumerate(blocks):
+        buf.append(block)
         # Vượt giới hạn: buf[:-1] còn trong giới hạn nên mọi phần đầu buf[:cut] (cut ≤ len-1)
-        # đều hợp lệ; chọn ranh giới có khoảng lặng dài nhất, giữ phần còn lại để gom tiếp.
-        # Một mảnh đơn lẻ đã vượt giới hạn thì giữ nguyên (không cắt giữa mảnh).
+        # đều hợp lệ; chọn ranh giới có khoảng trống dài nhất, giữ phần còn lại để gom tiếp.
+        # Một khối đơn lẻ đã vượt giới hạn thì giữ nguyên (không cắt giữa mảnh ước lượng).
         while len(buf) > 1 and _too_long(buf, max_words, max_seconds):
             cut = _best_cut(buf)
             groups.append(buf[:cut])
             buf = buf[cut:]
 
-        nxt = items[idx + 1] if idx + 1 < len(items) else None
+        nxt = blocks[idx + 1] if idx + 1 < len(blocks) else None
         if nxt is None:
             break
-        if ends_sentence(seg.text, nxt.text) or (nxt.start - seg.end) > silence_gap_seconds:
+        punct = block.punct_end and ends_sentence(block.words[-1].text, nxt.words[0].text)
+        if punct or (nxt.start - block.end) > silence_gap_seconds:
             groups.append(buf)
             buf = []
 
     if buf:
         groups.append(buf)
 
-    return [
-        Sentence(
+    sentences: list[Sentence] = []
+    for i, group in enumerate(groups, start=1):
+        words = [w for b in group for w in b.words]
+        sentences.append(Sentence(
             id=i,
-            start=group[0].start,
-            end=group[-1].end,
-            text=" ".join(s.text for s in group),
-        )
-        for i, group in enumerate(groups, start=1)
-    ]
+            start=words[0].start,
+            end=words[-1].end,
+            text=" ".join(w.text for w in words),
+            words=words if any(w.timed for w in words) else None,
+        ))
+    return sentences

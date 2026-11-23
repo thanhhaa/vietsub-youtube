@@ -25,9 +25,10 @@ from vietsub.glossary import Overrides, generate_glossary, load_overrides, merge
 from vietsub.llm import LLMClient
 from vietsub.models import PIPELINE_VERSION, GlossaryEntry, GlossaryLLMResult, GlossaryTerm, Meta, VideoResult, Segment, Sentence, Usage
 from vietsub.resegment import CueLayout, build_cues
-from vietsub.segment import build_sentences, split_segments
+from vietsub.align import load_silences, snap_segments
+from vietsub.segment import build_sentences
 from vietsub.srt import to_srt
-from vietsub.transcribe import AudioTools, Transcriber, reset_audio_cache, transcribe_audio
+from vietsub.transcribe import SILENCE_DB, AudioTools, Transcriber, reset_audio_cache, transcribe_audio
 from vietsub.translate import TranslateConfig, Translator
 from vietsub.validate import allowed_words, compute_review, compute_warnings, gloss_issues
 
@@ -253,17 +254,32 @@ class Pipeline:
         self._save()
         return outcome.segments
 
+    def _silence_tools(self) -> AudioTools | None:
+        """Công cụ đo khoảng lặng; chỉ tạo khi audio còn trong cache."""
+        if self._audio_tools is None and (self.cache.path("audio") / "full.ogg").exists():
+            from vietsub.transcribe import FfmpegTools
+
+            self._audio_tools = FfmpegTools()
+        return self._audio_tools
+
     def _step_sentences(self, keys: Mapping[str, str], segments: list[Segment]) -> list[Sentence]:
         if self._fresh("sentences", keys):
             return [Sentence.model_validate(s) for s in self.cache.read_step("sentences")]
         s = self.settings
-        if self.meta.source == "transcribed" and s.split_transcribed_segments:
-            segments = split_segments(segments)  # D25: chỉ nhánh transcription
+        split_inner = self.meta.source == "transcribed" and s.split_transcribed_segments  # D25
+        if split_inner and any(not seg.words for seg in segments):
+            # D70: mảnh không có thời gian từ → bám ranh giới câu ước lượng vào khoảng lặng
+            # (miễn phí, chỉ khi audio còn trong cache; không tải lại).
+            silences = load_silences(self.cache.path("audio"), self._silence_tools(), SILENCE_DB,
+                                     s.snap_min_silence_seconds)
+            segments = snap_segments(segments, silences, window=s.snap_window_seconds,
+                                     min_silence=s.snap_min_silence_seconds)
         sentences = build_sentences(
             segments,
             silence_gap_seconds=s.silence_gap_seconds,
             max_words=s.sentence_max_words,
             max_seconds=s.sentence_max_seconds,
+            split_inner=split_inner,
         )
         self.cache.write_step("sentences", sentences)
         self._mark_ran("sentences", keys)
@@ -334,7 +350,8 @@ class Pipeline:
             result.meta = self.meta  # cue giữ nguyên; meta (chi phí, cảnh báo) luôn mới nhất
         else:
             s = self.settings
-            layout = CueLayout(s.cue_max_lines, s.cue_max_chars_per_line, s.cue_min_seconds)
+            layout = CueLayout(s.cue_max_lines, s.cue_max_chars_per_line, s.cue_min_seconds,
+                               s.cue_linger_seconds)
             cues = build_cues(sentences, translations, glossary, layout)
             result = VideoResult(video_id=self.video_id, glossary=glossary, cues=cues, meta=self.meta)
         write_outputs(self.cache, result, self.settings.cue_max_chars_per_line, glossary,
