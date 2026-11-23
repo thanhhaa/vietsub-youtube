@@ -46,3 +46,35 @@ def test_job_status_defaults_and_result() -> None:
     job = JobStatus(job_id="j", video_id="v", status="done", kind="suggest",
                     result={"items": [{"en": "linear layer", "vi": "lớp tuyến tính"}]})
     assert JobStatus.model_validate(job.model_dump(mode="json")) == job
+
+
+# --- align-cue-timing 2.1: Word, `words` tuỳ chọn (D67) ------------------------------------
+
+from pathlib import Path as _Path  # noqa: E402
+
+from vietsub.cache import atomic_write_json as _write  # noqa: E402
+from vietsub.models import Segment as _Seg, Sentence as _Sent, Word  # noqa: E402
+
+_FIX = _Path(__file__).parent / "fixtures"
+
+
+def test_cache_without_words_is_byte_identical(tmp_path: _Path) -> None:
+    """Đọc rồi ghi lại source.json/sentences.json của fixture thật → giống hệt từng byte."""
+    import json
+
+    for name, model in [("golden_6FkRvTtUc-o_source.json", _Seg),
+                        ("golden_6FkRvTtUc-o_sentences.json", _Sent)]:
+        original = (_FIX / name).read_bytes()
+        items = [model.model_validate(x) for x in json.loads(original)]
+        _write(tmp_path / name, items)
+        assert (tmp_path / name).read_bytes() == original, name
+
+
+def test_words_written_when_present() -> None:
+    seg = _Seg(start=0.0, end=1.0, text="Hi.", words=[Word(text="Hi.", start=0.1, end=0.4)])
+    assert seg.model_dump(mode="json") == {
+        "start": 0.0, "end": 1.0, "text": "Hi.",
+        "words": [{"text": "Hi.", "start": 0.1, "end": 0.4, "timed": True}],
+    }
+    assert _Seg.model_validate(seg.model_dump(mode="json")) == seg
+    assert "words" not in _Sent(id=1, start=0, end=1, text="x").model_dump()

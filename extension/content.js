@@ -31,6 +31,9 @@
     serverUrl: null,
     source: null, // nguồn đọc của phụ đề đang dùng: "file" | "local" | … (D38)
     files: null, // {en?, vi?} tên file khi source === "file"
+    staleFrom: null, // bước sớm nhất có kết quả cũ trên server (align-cue-timing D75), chỉ nguồn local
+    refresh: null, // {from: "on"|"off"} khi đang chạy "Làm mới" — phụ đề cũ vẫn hiện (D76)
+    refreshError: "", // lỗi của lần "Làm mới" gần nhất, hiện trong popup
     retry: null,
     pollTimer: 0,
     rafId: 0,
@@ -99,7 +102,7 @@
     getPlayer,
     getVideo,
     getView: () => ({
-      status: state.status,
+      status: subsVisible() ? "on" : state.status,
       message: state.message,
       cues: state.cues,
       glossaryMap: state.glossaryMap,
@@ -131,6 +134,7 @@
   function rememberSource(result) {
     state.source = result.source || null;
     state.files = result.source === "file" ? (result.data && result.data.files) || {} : null;
+    state.staleFrom = result.source === "local" ? result.staleFrom || null : null;
   }
 
   /** Trạng thái cho thẻ trong popup (D38) — đúng những gì nút trên player đang thể hiện. */
@@ -146,6 +150,8 @@
       source: hasSubs ? state.source : null,
       cueCount: hasSubs ? state.cues.length : 0,
       files: hasSubs ? state.files : null,
+      staleFrom: hasSubs ? state.staleFrom : null,
+      refreshError: hasSubs ? state.refreshError : "",
       floating: { supported: floating.supported, open: floatingOpen },
     };
   }
@@ -156,6 +162,9 @@
       sendResponse({ ok: panel.open() });
     } else if (msg.type === "getStatus") {
       sendResponse({ ok: true, result: statusSnapshot() });
+    } else if (msg.type === "refreshStale") {
+      // popup bấm "Làm mới" (D76) — coi như Accept thao tác có thể tốn phí
+      sendResponse({ ok: startRefresh(), result: statusSnapshot() });
     } else if (msg.type === "setEnabled") {
       // như bấm nút Vietsub, nhưng chỉ khi đã có phụ đề — popup không tạo job dịch
       if (state.status === "on" || state.status === "off") setStatus(msg.on ? "on" : "off");
@@ -362,7 +371,7 @@
     clearTimeout(ui.noticeTimer);
     if (!ui.notice) return;
     ui.notice.hidden = true;
-    if ((state.status !== "on" || floatingOpen) && ui.root) ui.root.hidden = true;
+    if ((!subsVisible() || floatingOpen) && ui.root) ui.root.hidden = true;
   }
 
   function setLine(line, text) {
@@ -415,7 +424,7 @@
 
   function applyHideNative() {
     const player = getPlayer();
-    if (player) player.classList.toggle("vietsub-hide-native", state.status === "on" && settings.hideNative);
+    if (player) player.classList.toggle("vietsub-hide-native", subsVisible() && settings.hideNative);
   }
 
   function applySettings() {
@@ -431,11 +440,16 @@
 
   // ---------------------------------------------------------------- state machine
 
+  /** Phụ đề đang hiện trên video: bật, hoặc đang "Làm mới" từ trạng thái bật (D76). */
+  function subsVisible() {
+    return state.status === "on" || (state.status === "processing" && !!state.refresh && state.refresh.from === "on");
+  }
+
   function setStatus(status, extra = {}) {
     state.status = status;
     Object.assign(state, extra);
     floating.refresh();
-    if (status === "on" && !floatingOpen) {
+    if (subsVisible() && !floatingOpen) {
       ensureOverlay();
       if (ui.root) ui.root.hidden = false;
       startLoop();
@@ -485,9 +499,55 @@
     setStatus("processing", { stage: null, progress: 0 });
     const res = await send({ type: "createJob", videoId: state.videoId });
     if (session !== state.session) return;
-    if (!res.ok) return handleError(res.error, startJob);
-    if (res.result.status === "done") return loadSubs();
+    if (!res.ok) return jobFailed(res.error);
+    if (res.result.status === "done") return jobDone(session);
     poll(res.result.job_id, session);
+  }
+
+  /** Job xong: tải phụ đề (lần đầu), hoặc thay phụ đề tại chỗ sau "Làm mới". */
+  function jobDone(session) {
+    return state.refresh ? finishRefresh(session) : loadSubs();
+  }
+
+  /** Job lỗi: như cũ, trừ khi đang "Làm mới" — khi đó giữ phụ đề cũ (D76). */
+  function jobFailed(error) {
+    return state.refresh ? failRefresh(error) : handleError(error, startJob);
+  }
+
+  /** "Làm mới" phụ đề cũ (D76): job không kèm force, server tự chạy lại từ bước đã cũ. */
+  function startRefresh() {
+    const hasSubs = state.status === "on" || state.status === "off";
+    if (!hasSubs || state.source !== "local" || !state.staleFrom || state.refresh) return false;
+    state.refresh = { from: state.status };
+    state.refreshError = "";
+    startJob();
+    return true;
+  }
+
+  async function finishRefresh(session) {
+    const res = await send({ type: "getSubs", videoId: state.videoId });
+    if (session !== state.session) return;
+    if (!res.ok) return failRefresh(res.error);
+    if (res.result.status !== "found") return failRefresh({ message: "server không trả phụ đề sau khi làm mới" });
+    const data = res.result.data || {};
+    state.cues = Array.isArray(data.cues) ? data.cues : [];
+    state.glossaryMap = C.buildGlossaryMap(data.glossary);
+    rememberSource(res.result);
+    const from = state.refresh.from;
+    state.refresh = null;
+    state.lastIdx = -2;
+    state.dirty = true;
+    setStatus(from, { stage: null, progress: 0 });
+    panel.setVideo(res.result.source === "local" ? state.videoId : null);
+  }
+
+  function failRefresh(error) {
+    const message = (error && error.message) || "lỗi không rõ";
+    const from = state.refresh ? state.refresh.from : "on";
+    state.refresh = null;
+    state.refreshError = message;
+    setStatus(from, { stage: null, progress: 0 }); // phụ đề cũ vẫn hiện, bật/tắt như trước
+    showNotice(`Làm mới phụ đề thất bại: ${message}`);
   }
 
   function poll(jobId, session) {
@@ -497,13 +557,13 @@
       if (!res.ok) {
         if (res.error.kind === "http" && res.error.status === 404) {
           // server khởi động lại → registry job trong bộ nhớ đã mất
-          return handleError({ kind: "http", message: "server đã khởi động lại, job bị mất" }, startJob);
+          return jobFailed({ kind: "http", message: "server đã khởi động lại, job bị mất" });
         }
-        return handleError(res.error, startJob);
+        return jobFailed(res.error);
       }
       const job = res.result;
-      if (job.status === "done") return loadSubs();
-      if (job.status === "error") return handleError({ kind: "http", message: job.message || "job thất bại" }, startJob);
+      if (job.status === "done") return jobDone(session);
+      if (job.status === "error") return jobFailed({ kind: "http", message: job.message || "job thất bại" });
       setStatus("processing", { stage: job.stage, progress: job.progress || 0 });
       poll(jobId, session);
     }, POLL_MS);
@@ -518,6 +578,9 @@
     state.glossaryMap = new Map();
     state.source = null;
     state.files = null;
+    state.staleFrom = null;
+    state.refresh = null;
+    state.refreshError = "";
     state.retry = null;
     floating.refresh(); // hộp bỏ chữ của video cũ
     setStatus("checking", { stage: null, progress: 0, message: "" });

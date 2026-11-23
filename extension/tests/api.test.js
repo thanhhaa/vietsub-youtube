@@ -63,7 +63,7 @@ test("getSubs: server có phụ đề → found, gọi đúng địa chỉ cấu
   const cues = { video_id: VID, glossary: [], cues: [] };
   const fetch = fakeFetch({ [`GET /subs/${VID}`]: () => jsonResponse(200, cues) });
   const res = await client(fetch, "http://localhost:9000").getSubs(VID);
-  assert.deepEqual(res, { status: "found", source: "local", data: cues });
+  assert.deepEqual(res, { status: "found", source: "local", data: cues, staleFrom: null });
   assert.equal(fetch.calls[0].url, `http://localhost:9000/subs/${VID}`);
 });
 
@@ -97,7 +97,7 @@ test("readSubs: nguồn sau thắng khi nguồn đầu không kết nối đư�
   const c = client(networkDown, DEFAULT_SERVER_URL, {
     extraReadSources: [{ name: "extra", getSubs: async () => cues }],
   });
-  assert.deepEqual(await c.getSubs(VID), { status: "found", source: "extra", data: cues });
+  assert.deepEqual(await c.getSubs(VID), { status: "found", source: "extra", data: cues, staleFrom: null });
 });
 
 test("readSubs: nguồn đầu không kết nối được, nguồn sau trả 'không có' → not_found", async () => {
@@ -286,7 +286,7 @@ test("nguồn file: có bản nạp tay → source file, không gọi server", a
   const res = await handleMessage(c, { type: "getSubs", videoId: VID });
   assert.deepEqual(res, {
     ok: true,
-    result: { status: "found", source: "file", data: { cues: SRT_VALUE.cues, glossary: [], files: SRT_VALUE.files } },
+    result: { status: "found", source: "file", data: { cues: SRT_VALUE.cues, glossary: [], files: SRT_VALUE.files }, staleFrom: null },
   });
   assert.deepEqual(asked, [`srt:${VID}`]);
   assert.equal(fetch.calls.length, 0);
@@ -297,7 +297,7 @@ test("nguồn file: không có bản nạp tay → gọi server như cũ", async
   const fetch = fakeFetch({ [`GET /subs/${VID}`]: () => jsonResponse(200, cues) });
   const { c } = fileClient(fetch, { "srt:zzzzzzzzzzz": SRT_VALUE });
   const res = await handleMessage(c, { type: "getSubs", videoId: VID });
-  assert.deepEqual(res.result, { status: "found", source: "local", data: cues });
+  assert.deepEqual(res.result, { status: "found", source: "local", data: cues, staleFrom: null });
   assert.equal(fetch.calls.length, 1);
   const missing = await handleMessage(client(fakeFetch({}), DEFAULT_SERVER_URL, {
     firstReadSources: [createFileSource({ getItem: async () => undefined })],
@@ -352,7 +352,7 @@ test("nguồn file: bản nạp từ cues.json → getSubs trả glossary và fi
   const res = await handleMessage(c, { type: "getSubs", videoId: VID });
   assert.deepEqual(res, {
     ok: true,
-    result: { status: "found", source: "file", data: { cues: value.cues, glossary: value.glossary, files: { cues: "cues.json" } } },
+    result: { status: "found", source: "file", data: { cues: value.cues, glossary: value.glossary, files: { cues: "cues.json" } }, staleFrom: null },
   });
 });
 
@@ -425,4 +425,27 @@ test("allowWord kèm resolve dùng timeout 30 giây (có reglossary)", async () 
     global.setTimeout = realSetTimeout;
   }
   assert.deepEqual(seen, [30000, 5000]);
+});
+
+// --- align-cue-timing 6.1: stale_from ---------------------------------------------------------
+
+test("getSubs: server trả stale_from → có trong kết quả", async () => {
+  const cues = { video_id: VID, cues: [{ id: 1, start: 0, end: 1, en: "a", vi: "b" }], stale_from: "sentences" };
+  const c = client(fakeFetch({ [`GET /subs/${VID}`]: () => jsonResponse(200, cues) }));
+  const res = await c.getSubs(VID);
+  assert.equal(res.source, "local");
+  assert.equal(res.staleFrom, "sentences");
+  const fresh = client(fakeFetch({ [`GET /subs/${VID}`]: () => jsonResponse(200, { ...cues, stale_from: null }) }));
+  assert.equal((await fresh.getSubs(VID)).staleFrom, null);
+});
+
+test("getSubs: phụ đề nạp tay → staleFrom luôn null, kể cả khi bản trên server đã cũ", async () => {
+  const value = { v: 1, files: { en: "a.srt" }, cues: [{ id: 1, start: 0, end: 1, en: "a", vi: "" }] };
+  const fetch = fakeFetch({ [`GET /subs/${VID}`]: () => jsonResponse(200, { cues: [], stale_from: "glossary" }) });
+  const c = client(fetch, DEFAULT_SERVER_URL, {
+    firstReadSources: [createFileSource({ getItem: async () => value })],
+  });
+  const res = await c.getSubs(VID);
+  assert.equal(res.source, "file");
+  assert.equal(res.staleFrom, null);
 });

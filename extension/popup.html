@@ -53,6 +53,18 @@
       background: var(--accent-soft);
     }
     .review span { flex: 1; font-weight: 600; }
+    .stale {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--warn-dot) 14%, transparent);
+    }
+    .stale p { margin: 0; color: var(--warn); font-weight: 600; }
+    .stale .hint { font-weight: 400; }
     .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .card-actions:not(:has(> :not([hidden]))) { display: none; }
 
@@ -133,6 +145,12 @@
           </ul>
           <div class="progress" id="card-progress" hidden><span></span></div>
           <p class="hint" id="card-detail" hidden></p>
+          <!-- Phụ đề trên server tạo bằng phiên bản cũ (align-cue-timing D76) -->
+          <div class="stale" id="card-stale" hidden>
+            <p id="card-stale-text"></p>
+            <p class="hint bad" id="card-stale-error" hidden></p>
+            <button class="btn btn-primary" id="card-refresh" type="button">Làm mới</button>
+          </div>
           <div class="review" id="review-row" hidden>
             <span id="review-count"></span>
             <button class="btn btn-primary" id="review-open" type="button">Kiểm tra</button>

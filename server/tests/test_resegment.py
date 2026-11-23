@@ -34,8 +34,9 @@ def check_invariants(sentences: list[Sentence], tr: dict[int, str], cues: list[C
         group = by_sentence[s.id]
         en = " ".join(s.text.split())
         assert " ".join(c.en for c in group if c.en) == en           # nối EN = câu gốc
-        assert all(s.start - 1e-9 <= c.start <= c.end <= s.end + 1e-9 for c in group)
-        assert group[-1].end == pytest.approx(s.end)
+        linger = layout.linger_seconds
+        assert all(s.start - 1e-9 <= c.start <= c.end <= s.end + 1e-9 for c in group[:-1])
+        assert s.start - 1e-9 <= group[-1].start and s.end - 1e-9 <= group[-1].end <= s.end + linger + 1e-9
         words = en.split()
         for c in group:
             if c.en:                                               # không cắt giữa từ
@@ -139,3 +140,114 @@ def test_priority_function_words_and_keep_together() -> None:
     assert _priority(t3, t3.index(" vì")) == 0
     t4 = "làm cho mạng trở nên dễ huấn luyện"
     assert _priority(t4, t4.index(" nên")) == 0
+
+
+# --- align-cue-timing 5.1–5.2: thời gian cue theo từ (D72) và giữ cue (D73) ------------------
+
+from vietsub.models import Word  # noqa: E402
+from vietsub.resegment import sentence_to_cues, split_en, word_boundaries  # noqa: E402
+
+
+def timed_sentence(sid: int, words: list[tuple[str, float, float]]) -> Sentence:
+    ws = [Word(text=w, start=s, end=e) for w, s, e in words]
+    return Sentence(id=sid, start=ws[0].start, end=ws[-1].end, text=" ".join(w.text for w in ws), words=ws)
+
+
+def test_split_en_returns_start_token_indices() -> None:
+    parts, starts = split_en("I just calmly waited near them and walked back.", [0.6], [])
+    assert len(parts) == 2 and starts[0] == 0
+    assert starts[1] == len(parts[0].split())
+
+
+def test_cue_boundary_at_english_word_start() -> None:
+    """Scenario "Ranh giới cue theo từ tiếng Anh": cue 2 bắt đầu bằng "walked" (390.1 s)."""
+    s = timed_sentence(1, [("I", 388.3, 388.4), ("just", 388.4, 388.7), ("calmly", 388.7, 389.2),
+                           ("waited", 389.2, 389.6), ("near", 389.6, 389.8), ("them", 389.8, 389.95),
+                           ("and", 389.95, 390.05), ("walked", 390.1, 390.4), ("back", 390.4, 390.8),
+                           ("to", 390.8, 391.0), ("the", 391.0, 391.1), ("harbor.", 391.1, 391.6)])
+    assert word_boundaries(s.words or [], [0, 7], s.start, s.end, 1.0) == [390.1]
+    vi = "Tôi chỉ bình tĩnh đứng đợi gần họ, rồi đi bộ về bến cảng mà không nói thêm một lời nào cả."
+    cues = sentence_to_cues(s, vi, LAYOUT, [], first_id=1)
+    assert len(cues) >= 2
+    for prev, cue in zip(cues, cues[1:]):
+        first = cue.en.split()[0]
+        w = next(x for x in s.words or [] if x.text == first)
+        assert prev.end == cue.start == w.start
+    assert cues[0].start == 388.3 and cues[-1].end == 391.6
+
+
+def test_short_cue_boundary_moved_minimally() -> None:
+    """Scenario "Cue quá ngắn theo thời gian từ": câu 3,0–6,0 s, từ đầu cue 2 lúc 3,4 s → 4,0 s."""
+    words = [Word(text="a", start=3.0, end=3.3), Word(text="b", start=3.4, end=5.0),
+             Word(text="c", start=5.0, end=6.0)]
+    assert word_boundaries(words, [0, 1], 3.0, 6.0, 1.0) == [4.0]
+    assert word_boundaries(words, [0, 2], 3.0, 6.0, 1.0) == [5.0]  # đã đủ dài → giữ
+    assert word_boundaries(words, [0, 2], 3.0, 5.5, 1.0) == [4.5]  # cue sau thiếu → kéo về trước
+    # 3 cue × 1,0 s > 1,5 s: không đủ tổng → giữ mốc từ, chỉ kẹp vào cuối câu
+    assert word_boundaries(words, [0, 1, 2], 3.0, 4.5, 1.0) == [3.4, 4.5]
+
+
+def test_sentence_without_word_times_keeps_proportional_timing() -> None:
+    """Scenario "Câu không có thời gian từ" (phụ đề tác giả, hoặc chỉ có từ ước lượng)."""
+    vi = "Chúng ta tối thiểu hoá loss bằng gradient descent, rồi kiểm tra lại mô hình trên tập kiểm định."
+    plain = Sentence(id=1, start=0.0, end=6.0, text="We minimize the loss with gradient descent and check it.")
+    est = plain.model_copy(update={"words": [Word(text=w, start=0.0, end=6.0, timed=False)
+                                             for w in plain.text.split()]})
+    a = sentence_to_cues(plain, vi, LAYOUT, G, first_id=1)
+    assert len(a) >= 2
+    durs = allocate_durations([len(c.vi) for c in a], 6.0, 1.0)
+    assert a[0].end == pytest.approx(durs[0], abs=1e-3)
+    assert sentence_to_cues(est, vi, LAYOUT, G, first_id=1) == a
+
+
+LINGER = CueLayout(max_lines=2, max_chars=42, min_seconds=1.0, linger_seconds=0.5)
+
+
+def test_linger_into_pause_after_sentence() -> None:
+    """Scenario "Khoảng lặng sau câu": từ cuối 390,5 s, câu sau 391,1 s → cue cuối tới 391,0 s."""
+    s1 = timed_sentence(1, [("I", 389.0, 389.5), ("left.", 389.5, 390.5)])
+    s2 = timed_sentence(2, [("Then", 391.1, 391.5), ("nothing.", 391.5, 392.9)])
+    s3 = timed_sentence(3, [("Okay.", 393.2, 394.0)])
+    cues = build_cues([s1, s2, s3], {1: "Tôi đi.", 2: "Rồi chẳng có gì.", 3: "Được."}, [], LINGER)
+    assert [c.end for c in cues] == [391.0, 393.2, 394.5]
+    assert [c.start for c in cues] == [389.0, 391.1, 393.2]  # scenario "Khoảng lặng ngắn sau câu"
+
+
+def test_reassign_terms_after_linger() -> None:
+    from vietsub.resegment import reassign_terms
+
+    s = [timed_sentence(1, [("We", 0.0, 0.5), ("minimize", 0.5, 1.0), ("the", 1.0, 1.2), ("loss.", 1.2, 2.0)])]
+    tr = {1: "Chúng ta tối thiểu hoá loss."}
+    cues = build_cues(s, tr, G, LINGER)
+    assert cues[-1].end == 2.5
+    assert reassign_terms(cues, s, tr, G) == cues
+
+
+def _no_overlap(cues: list[Cue]) -> None:
+    assert all(c.start <= c.end for c in cues)
+    assert all(a.end <= b.start + 1e-9 for a, b in zip(cues, cues[1:])), "cue chồng thời gian"
+
+
+def test_no_overlap_on_all_fixtures() -> None:
+    """Kiểm trên fixture thật: phụ đề tác giả và transcript 29RNfxge9ws (không có từ), cộng một
+    bản có từ giả lập từ chính transcript đó."""
+    fixtures = Path(__file__).parent / "fixtures"
+    manual = build_sentences(parse_json3((fixtures / "manual_6FkRvTtUc-o.json3").read_text(encoding="utf-8")))
+    from vietsub.models import Segment
+
+    raw = json.loads((fixtures / "transcribed_29RNfxge9ws_source.json").read_text(encoding="utf-8"))
+    segs = [Segment.model_validate(x) for x in raw]
+    transcribed = build_sentences(segs, split_inner=True)
+    from vietsub.align import estimate_words
+
+    timed_segs = [s.model_copy(update={"words": [w.model_copy(update={"timed": True})
+                                                 for w in estimate_words(s)]}) for s in segs]
+    timed = build_sentences(timed_segs, split_inner=True)
+    assert all(s.words for s in timed)
+    for sentences in (manual, transcribed, timed):
+        tr = {s.id: ("Câu dịch dài vừa phải cho phép chia thành nhiều cue khác nhau, " * 2).strip()
+              for s in sentences}
+        for layout in (LAYOUT, LINGER):
+            cues = build_cues(sentences, tr, [], layout)
+            _no_overlap(cues)
+            check_invariants(sentences, tr, cues, [], layout)

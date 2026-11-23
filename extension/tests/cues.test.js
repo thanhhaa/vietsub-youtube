@@ -16,6 +16,7 @@ const {
   splitTrack,
   planSrtApply,
   saveWithRetry,
+  staleNotice,
 } = require("../cues.js");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -549,4 +550,17 @@ test("captionWindow: dữ liệu rỗng / thời điểm không hợp lệ", () 
   assert.deepEqual(captionWindow([], 3), { items: [], current: -1 });
   assert.deepEqual(captionWindow(null, 3), { items: [], current: -1 });
   assert.deepEqual(captionWindow(WIN, NaN), { items: [], current: -1 });
+});
+
+// --- align-cue-timing 6.2: dòng báo phụ đề cũ --------------------------------------------------
+
+test("staleNotice: nhãn bước viết hoa chữ đầu, có lưu ý tốn phí; null khi không cũ", () => {
+  const text = staleNotice("sentences");
+  assert.match(text, /phiên bản cũ/);
+  assert.match(text, /"Ghép câu"/);
+  assert.match(text, /tốn phí/);
+  assert.match(staleNotice("glossary"), /"Tạo glossary"/);
+  assert.match(staleNotice("source"), /"Lấy transcript"/);
+  assert.equal(staleNotice(null), null);
+  assert.equal(staleNotice(""), null);
 });

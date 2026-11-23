@@ -5,7 +5,7 @@
 | GET  | /health | `{ok: true, version, export_dir}` (`export_dir`: thư mục xuất tuyệt đối hoặc `null`) |
 | POST | /jobs | `{video_id, force?}` → `{job_id, status}`; `force` sai → 422 |
 | GET  | /jobs/{job_id} | `{status, stage, progress, message, cost_usd}` |
-| GET  | /subs/{video_id} | `cues.json` hoặc 404 |
+| GET  | /subs/{video_id} | `cues.json` + `stale_from` (D75) hoặc 404 |
 | POST | /subs/{video_id}/reglossary | áp lại glossary ghi đè, trả `cues.json` mới |
 | GET  | /subs/{video_id}/review | báo cáo kiểm tra ($0, D31) hoặc 404 |
 | POST | /subs/{video_id}/review/retranslate | `{ids}` → job `retranslate`; 422 id lạ/rỗng, 409 đang có job |
@@ -149,10 +149,12 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
     @app.get("/subs/{video_id}")
     def get_subs(video_id: str) -> JSONResponse:
         _check_video_id(video_id)
-        path = VideoCache(settings.cache_dir, video_id).step_path("cues")
+        cache = VideoCache(settings.cache_dir, video_id)
+        path = cache.step_path("cues")
         if not path.exists():
             raise HTTPException(status_code=404, detail="Video chưa có phụ đề")
-        return JSONResponse(read_json(path))
+        # `stale_from` chỉ có trong phản hồi; cues.json trên đĩa và bản xuất không có (D75)
+        return JSONResponse({**read_json(path), "stale_from": cache.stale_from(settings)})
 
     @app.post("/subs/{video_id}/reglossary")
     def post_reglossary(video_id: str) -> JSONResponse:

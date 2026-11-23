@@ -2,7 +2,8 @@
  * Popup (improve-extension-ux, design D38–D40):
  * - Thẻ trạng thái video của tab đang mở: hỏi content script bằng `getStatus` lúc mở và mỗi 1 giây
  *   (popup không tự suy luận lại từ server); nút Bật/Tắt (`setEnabled`); số mục cần xem + nút "Kiểm tra"
- *   (D35) chỉ khi phụ đề lấy từ server local.
+ *   (D35) chỉ khi phụ đề lấy từ server local. Phụ đề server tạo bằng phiên bản cũ (`staleFrom`) → dòng báo
+ *   kèm nút "Làm mới" (align-cue-timing D76), gửi `refreshStale` tới content script.
  * - Khối "FILE PHỤ ĐỀ" dưới thẻ (D40): chọn file `.srt` EN/VI, hoặc một `cues.json` ở dòng "Đầy đủ"
  *   (add-cues-json-import D49–D50), ngay trong popup; file chọn xong được đọc và lưu nháp ngay
  *   (`storage.local["srtDraft"]`) nên popup có đóng cũng không mất. Nháp `.srt` và nháp `cues.json` loại trừ nhau.
@@ -22,6 +23,7 @@
     normalizeSettings,
     FONT_SCALES,
     STAGE_LABELS,
+    staleNotice,
     videoIdFromUrl,
     parseSrt,
     parseCuesJson,
@@ -142,6 +144,10 @@
     reviewOpen: $("review-open"),
     reviewStatus: $("review-status"),
     floating: $("card-floating"),
+    stale: $("card-stale"),
+    staleText: $("card-stale-text"),
+    staleError: $("card-stale-error"),
+    refresh: $("card-refresh"),
   };
 
   function makeButton(text) {
@@ -200,6 +206,7 @@
     card.progress.hidden = true;
     card.reviewRow.hidden = true;
     card.reviewStatus.hidden = true;
+    card.stale.hidden = true;
     btnReload.hidden = true;
     btnDownload.hidden = true;
     hideFloating();
@@ -217,6 +224,7 @@
     card.progress.hidden = true;
     card.reviewRow.hidden = true;
     card.reviewStatus.hidden = true;
+    card.stale.hidden = true;
     $("srt-section").hidden = true;
     btnDownload.hidden = true;
     hideFloating();
@@ -300,6 +308,7 @@
     card.toggle.className = s.status === "off" ? "btn btn-primary" : "btn btn-secondary";
 
     renderFloating(s, hasSubs);
+    renderStale(s, hasSubs);
 
     // Số mục cần xem: chỉ phụ đề từ server local (nguồn file không có báo cáo)
     const showReview = hasSubs && s.source === "local";
@@ -314,6 +323,16 @@
     }
 
     renderSrt();
+  }
+
+  /** Dòng báo phụ đề cũ + nút "Làm mới" (D76): chỉ phụ đề từ server local có `staleFrom`. */
+  function renderStale(s, hasSubs) {
+    const text = hasSubs && s.source === "local" ? staleNotice(s.staleFrom) : null;
+    card.stale.hidden = !text;
+    if (!text) return;
+    card.staleText.textContent = text;
+    card.staleError.textContent = s.refreshError ? `Làm mới thất bại: ${s.refreshError}` : "";
+    card.staleError.hidden = !s.refreshError;
   }
 
   function loadReview(videoId) {
@@ -339,6 +358,18 @@
       render(res.result);
     });
   }
+
+  // "Làm mới" (D76): bấm là đồng ý thao tác có thể tốn phí; content script tạo job không kèm force
+  card.refresh.addEventListener("click", () => {
+    if (!tab || !current) return;
+    card.refresh.disabled = true;
+    chrome.tabs.sendMessage(tab.id, { type: "refreshStale" }, (res) => {
+      card.refresh.disabled = false;
+      if (chrome.runtime.lastError || !res) return;
+      review = { videoId: null, text: "", cls: "", count: undefined }; // đếm lại sau khi có bản mới
+      render(res.result);
+    });
+  });
 
   card.toggle.addEventListener("click", () => {
     if (!tab || !current) return;

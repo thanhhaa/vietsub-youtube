@@ -150,3 +150,18 @@ def test_retranslate_updates_export(settings: Settings) -> None:
     retranslate(settings, VID, [5], llm=FakeLLM(fixed))
     assert "tham số" in (settings.export_dir / VID / "vi.srt").read_text(encoding="utf-8")
     assert_export_matches(cache, settings.export_dir)
+
+
+def test_export_has_no_stale_from(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scenario "File cues.json xuất ra không chứa cờ" (align-cue-timing D75)."""
+    import json
+
+    from vietsub import cache as cache_mod
+
+    cache = translate(settings)
+    monkeypatch.setitem(cache_mod.STEP_VERSIONS, "sentences", cache_mod.STEP_VERSIONS["sentences"] + 1)
+    assert cache.stale_from(settings) == "sentences"
+    reglossary(settings, VID)  # ghi lại kết quả + bản xuất khi cache đang cũ
+    exported = json.loads((settings.export_dir / VID / "cues.json").read_text(encoding="utf-8"))
+    assert "stale_from" not in exported
+    assert "stale_from" not in cache.read_step("cues")

@@ -29,6 +29,17 @@
   });
 
   /**
+   * Dòng báo phụ đề cũ trong popup (align-cue-timing D76): nhãn bước theo `STAGE_LABELS`, viết hoa
+   * chữ đầu, kèm lưu ý có thể tốn phí. `stage` rỗng/null → null (phụ đề không cũ).
+   */
+  function staleNotice(stage) {
+    if (!stage || typeof stage !== "string") return null;
+    const label = STAGE_LABELS[stage] || stage;
+    const title = label.charAt(0).toUpperCase() + label.slice(1);
+    return `⚠ Phụ đề tạo bằng phiên bản cũ (từ bước "${title}") — làm mới có thể tốn phí.`;
+  }
+
+  /**
    * Chỉ số cue cuối cùng có `start <= t` (binary search), hoặc -1 khi `t` trước cue đầu / dữ liệu không hợp lệ.
    * `cues` sắp theo `start` tăng dần, không chồng thời gian (bất biến của resegment.py).
    */
@@ -354,6 +365,7 @@
     FONT_SCALES,
     DEFAULT_SETTINGS,
     STAGE_LABELS,
+    staleNotice,
     findCueIndex,
     captionWindow,
     buildGlossaryMap,

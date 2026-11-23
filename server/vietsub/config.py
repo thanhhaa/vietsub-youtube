@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     sentence_max_seconds: float = 15.0
     # Tách mảnh transcription tại dấu kết thúc câu nằm giữa mảnh (D25).
     split_transcribed_segments: bool = True
+    # Bám ranh giới câu ước lượng vào khoảng lặng của audio (align-cue-timing D70).
+    snap_window_seconds: float = 1.0
+    snap_min_silence_seconds: float = 0.25
 
     # --- Dịch (D5, D6) ----------------------------------------------------
     chunk_size: int = 40
@@ -64,6 +67,8 @@ class Settings(BaseSettings):
     cue_max_lines: int = 2
     cue_max_chars_per_line: int = 42
     cue_min_seconds: float = 1.0
+    # Giữ cue cuối của câu thêm tối đa chừng này giây, không chồng câu sau (align-cue-timing D73).
+    cue_linger_seconds: float = 0.5
 
     # --- Server (D14) -----------------------------------------------------
     host: str = "127.0.0.1"

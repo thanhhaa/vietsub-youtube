@@ -137,7 +137,8 @@ def test_default_prompts_read_from_files(settings: Settings, tmp_path: Path) -> 
 
 def test_translation_key_unchanged_by_translation_review(settings: Settings) -> None:
     """D26/D36: video đã cache không bị dịch lại sau add-translation-review. Khoá vàng tính bằng
-    code trước thay đổi (commit 89e1884) với cấu hình mặc định; chỉ khoá `sentences` được phép đổi (D25)."""
+    code trước thay đổi (commit 89e1884) với cấu hình mặc định; chỉ khoá `sentences` được phép đổi (D25).
+    align-cue-timing cố ý đổi khoá `cues` (phiên bản bước D68, cấu hình `cue_linger_seconds` D73)."""
     from vietsub.cache import step_key
     from vietsub.glossary import glossary_prompt_text
     from vietsub.translate import translate_prompt_text
@@ -149,7 +150,98 @@ def test_translation_key_unchanged_by_translation_review(settings: Settings) -> 
         "dec84863f18ac2c3708b68307a34c6bf0fda7ae13081d7574934c1b7fed219ad")
     assert step_key("glossary_llm", settings, hashes, **prompts) == (
         "eebcf9928aec021de85deeb3c556b727eb95e1df791233866084e21aa379ad4e")
-    assert step_key("cues", settings, hashes, **prompts) == (
+    assert step_key("cues", settings, hashes, **prompts) != (
         "a7a101fcaca7e9404c8f6c9134257c0b44affa4fa4b79f4fe69b2b70cff27f34")
     assert step_key("sentences", settings, hashes, **prompts) != (
         "9e688ba46249815b3ab1f04125efcf28c20e6b2f3949f9dba7c6950c88a8f62c")
+
+
+# --- D68: phiên bản theo bước ------------------------------------------------
+
+# Khoá tính bằng công thức trước align-cue-timing (Settings mặc định, INPUTS/PROMPTS ở trên).
+# Khoá `source` trùng `meta.json` thật của 29RNfxge9ws và 6FkRvTtUc-o.
+OLD_KEYS = {
+    "source": "11545394db4763b0d9428aea3c81cbc1ef6bf3a43e2a1340e8e7c0ea43b60354",
+    "sentences": "0cd20a94a00593977e9abbbfba6ec2b5672eb1307e579a2de418b70202e75eb8",
+    "glossary_llm": "623c70a6459ffd5b2330a19b44ca0bb0705fd4a2426aa607f169efeefbab05a9",
+    "translation": "600e13a98fac1635b2bf6b47e5ebccac9fd90a799555bc25501c70c92b866db3",
+    "cues": "f49a8f1b12333568112f1e552a6fafe84072a496726222be0f578e18d2869266",
+}
+
+
+def test_unversioned_steps_keep_old_keys(settings: Settings) -> None:
+    k = keys(settings)
+    for step in ("source", "glossary_llm", "translation"):
+        assert k[step] == OLD_KEYS[step], step
+
+
+def test_versioned_steps_get_new_keys(settings: Settings) -> None:
+    k = keys(settings)
+    assert k["sentences"] != OLD_KEYS["sentences"]
+    assert k["cues"] != OLD_KEYS["cues"]
+
+
+def test_step_version_bump_changes_only_that_step(settings: Settings) -> None:
+    from vietsub.cache import STEP_VERSIONS
+
+    bumped = {**STEP_VERSIONS, "sentences": STEP_VERSIONS["sentences"] + 1}
+    assert changed(keys(settings), keys(settings, step_versions=bumped)) == ["sentences"]
+
+
+# --- D75: stale_from ---------------------------------------------------------
+
+
+def _fresh_cache(settings: Settings) -> VideoCache:
+    """Cache đủ 5 bước với khoá khớp cấu hình hiện tại."""
+    cache = VideoCache(settings.cache_dir, "abcdefghijk")
+    contents = {
+        "source": [{"start": 0.0, "end": 1.0, "text": "Hi."}],
+        "sentences": [{"id": 1, "start": 0.0, "end": 1.0, "text": "Hi."}],
+        "glossary_llm": {"summary": "s", "terms": []},
+        "translation": {"1": "Chào."},
+        "cues": {"video_id": "abcdefghijk", "glossary": [], "cues": [], "meta": {}},
+    }
+    meta = Meta()
+    for step in STEPS:
+        cache.write_step(step, contents[step])
+        meta.step_keys[step] = StepKeys(settings, cache)[step]
+    cache.save_meta(meta)
+    return cache
+
+
+def test_stale_from_null_when_all_fresh(settings: Settings) -> None:
+    assert _fresh_cache(settings).stale_from(settings) is None
+
+
+def test_stale_from_sentences_after_version_bump(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from vietsub import cache as cache_mod
+
+    cache = _fresh_cache(settings)
+    monkeypatch.setitem(cache_mod.STEP_VERSIONS, "sentences", cache_mod.STEP_VERSIONS["sentences"] + 1)
+    assert cache.stale_from(settings) == "sentences"
+
+
+def test_stale_from_glossary_after_partial_run(settings: Settings) -> None:
+    # Lần chạy lỗi: sentences.json đã ghi mới (khoá mới), glossary/translation/cues còn cũ.
+    cache = _fresh_cache(settings)
+    cache.write_step("sentences", [{"id": 1, "start": 0.0, "end": 1.2, "text": "Hi there."}])
+    meta = cache.load_meta()
+    meta.step_keys["sentences"] = StepKeys(settings, cache)["sentences"]
+    cache.save_meta(meta)
+    before = {p.name: p.read_bytes() for p in cache.dir.iterdir()}
+    assert cache.stale_from(settings) == "glossary"
+    assert {p.name: p.read_bytes() for p in cache.dir.iterdir()} == before  # chỉ đọc
+
+
+def test_stale_from_null_on_broken_meta(settings: Settings) -> None:
+    cache = _fresh_cache(settings)
+    cache.meta_path.write_text("{hỏng", encoding="utf-8")
+    assert cache.stale_from(settings) is None
+
+
+def test_stale_from_missing_output(settings: Settings) -> None:
+    cache = _fresh_cache(settings)
+    cache.step_path("translation").unlink()
+    assert cache.stale_from(settings) == "translation"

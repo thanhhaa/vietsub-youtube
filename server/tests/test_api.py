@@ -146,6 +146,55 @@ def test_cached_video_done_immediately_and_subs(make_client: Any) -> None:
     assert r["status"] == "done" and runner.calls == []
     subs = client.get(f"/subs/{VID}")
     assert subs.status_code == 200 and subs.json()["video_id"] == VID and subs.json()["cues"]
+    assert subs.json()["stale_from"] is None  # scenario "Kết quả khớp code hiện tại"
+
+
+def test_subs_stale_from_sentences(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scenario "Kết quả tạo bằng thuật toán ghép câu cũ": vẫn trả cue cũ, cờ là `sentences`."""
+    from vietsub import cache as cache_mod
+    from vietsub.cache import VideoCache
+
+    client, s, _ = make_client()
+    run_pipeline(s, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
+    on_disk = VideoCache(s.cache_dir, VID).read_step("cues")
+    monkeypatch.setitem(cache_mod.STEP_VERSIONS, "sentences", cache_mod.STEP_VERSIONS["sentences"] + 1)
+    body = client.get(f"/subs/{VID}").json()
+    assert body["stale_from"] == "sentences"
+    assert body["cues"] == on_disk["cues"]
+    assert "stale_from" not in VideoCache(s.cache_dir, VID).read_step("cues")
+
+
+def test_subs_stale_from_glossary_after_partial_run(make_client: Any) -> None:
+    """Scenario "Cache dở dang sau lần chạy lỗi"."""
+    from vietsub.cache import StepKeys, VideoCache
+
+    client, s, _ = make_client()
+    run_pipeline(s, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
+    cache = VideoCache(s.cache_dir, VID)
+    old_cues = cache.read_step("cues")["cues"]
+    sentences = cache.read_step("sentences")
+    sentences[0]["text"] += " (mới)"
+    cache.write_step("sentences", sentences)
+    meta = cache.load_meta()
+    meta.step_keys["sentences"] = StepKeys(s, cache)["sentences"]
+    cache.save_meta(meta)
+    body = client.get(f"/subs/{VID}").json()
+    assert body["stale_from"] == "glossary" and body["cues"] == old_cues
+
+
+def test_stale_cache_without_force_queues_job(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """D75/D76: "Làm mới" gửi POST /jobs không kèm force; cache cũ → chạy job (force=None)."""
+    from vietsub import cache as cache_mod
+
+    runner = ControlledRunner()
+    client, s, _ = make_client(runner)
+    run_pipeline(s, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
+    monkeypatch.setitem(cache_mod.STEP_VERSIONS, "sentences", cache_mod.STEP_VERSIONS["sentences"] + 1)
+    job = client.post("/jobs", json={"video_id": VID}).json()
+    assert job["status"] in ("queued", "running")
+    assert runner.started.wait(5) and runner.calls[-1] == (VID, None)
+    runner.release.set()
+    wait_status(client, job["job_id"], "done")
 
 
 def test_force_on_cached_video_queues_job(make_client: Any) -> None:

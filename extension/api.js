@@ -188,6 +188,8 @@
 
     return {
       name: "local",
+      /** Bước sớm nhất có kết quả cũ trong cache (`stale_from` của `GET /subs`), hoặc null. */
+      staleFrom: (data) => (data && typeof data.stale_from === "string" ? data.stale_from : null),
       health: () => request("/health"),
       /** cues.json, hoặc null khi server trả 404 (chưa có phụ đề). */
       async getSubs(videoId) {
@@ -242,7 +244,11 @@
     for (const source of sources) {
       try {
         const data = await source.getSubs(videoId);
-        if (data) return { status: "found", source: source.name, data };
+        // `staleFrom` (align-cue-timing D75): chỉ server local tính được; nguồn khác luôn null
+        if (data) {
+          const staleFrom = source.staleFrom ? source.staleFrom(data) : null;
+          return { status: "found", source: source.name, data, staleFrom };
+        }
         if (!source.quietMiss) anyAnswered = true;
       } catch (err) {
         if (err instanceof ApiError && err.kind === "unreachable") unreachable.push(err);
