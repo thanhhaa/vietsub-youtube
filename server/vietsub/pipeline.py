@@ -16,6 +16,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from vietsub import cloud
 from vietsub.cache import STEPS, StepKeys, VideoCache, atomic_write_text
 from vietsub.config import Settings
 from vietsub.cost import CostTracker, Pricing
@@ -407,6 +408,8 @@ class Pipeline:
             self._save_safely()
             raise PipelineError(stage, exc) from exc
 
+        # meta.json đã có khoá bước `cues` (_mark_ran) → danh sách trên cloud không báo nhầm là cũ (D88)
+        cloud.sync_after_write(self.settings, self.video_id)
         if self.tracker.over_threshold(self.settings.cost_warn_usd):
             log.warning(
                 "Chi phí video %s là $%.4f, vượt ngưỡng cảnh báo $%.2f.",
@@ -504,4 +507,5 @@ def reglossary(settings: Settings, video_id: str) -> VideoResult:
         raise
     except Exception as exc:
         raise PipelineError("reglossary", exc) from exc
+    cloud.sync_after_write(settings, video_id)  # meta đã lưu trước write_outputs (D88)
     return result

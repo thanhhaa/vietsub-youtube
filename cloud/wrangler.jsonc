@@ -1,0 +1,20 @@
+// Worker chỉ đọc của dashboard vietsub (add-cloud-dashboard D91).
+// Không ghi giá trị gắn với tài khoản vào đây: TEAM_DOMAIN và POLICY_AUD đặt bằng
+// `npx wrangler secret put` (xem docs/cloud-dashboard.md).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vietsub-dashboard",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-23",
+  // Chỉ phục vụ trên <name>.<subdomain>.workers.dev, có Cloudflare Access đứng trước.
+  "workers_dev": true,
+  // Preview URL không được Access bảo vệ cùng ứng dụng → tắt (spec "Truy cập từ mọi nơi").
+  "preview_urls": false,
+  "r2_buckets": [
+    { "binding": "BUCKET", "bucket_name": "vietsub-dashboard" }
+  ],
+  // dashboard.html của server được import như chuỗi.
+  "rules": [
+    { "type": "Text", "globs": ["**/*.html"], "fallthrough": true }
+  ]
+}

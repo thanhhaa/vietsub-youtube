@@ -15,6 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from vietsub import cloud
 from vietsub.cache import StepKeys, VideoCache
 from vietsub.config import Settings
 from vietsub.cost import CostTracker, Pricing, load_pricing, token_cost
@@ -245,6 +246,8 @@ def retranslate(
     write_outputs(cache, result, settings.cue_max_chars_per_line, ctx.glossary,
                   export_dir=settings.export_dir)
     cache.save_meta(meta)
+    # kết quả đã vào cache (kể cả khi lỗi một phần) → đồng bộ trước khi báo lỗi (D88)
+    cloud.sync_after_write(settings, video_id)
     if error is not None:
         raise error
     return run_cost()

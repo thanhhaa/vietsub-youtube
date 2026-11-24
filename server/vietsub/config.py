@@ -82,6 +82,23 @@ class Settings(BaseSettings):
     # Thư mục xuất en.srt/vi.srt/cues.json theo <video_id>/ (add-export-dir D52); rỗng = tắt.
     export_dir: Path | None = Path("~/Documents/Vietsub")
 
+    # --- Đồng bộ lên Cloudflare R2 (add-cloud-dashboard D95) ---------------
+    # Đủ bốn giá trị thì bật; không có giá trị nào thì tắt; thiếu một phần thì tắt và cảnh báo.
+    r2_account_id: str | None = None
+    r2_access_key_id: str | None = None
+    r2_secret_access_key: SecretStr | None = None
+    r2_bucket: str | None = None
+
+    @field_validator("r2_account_id", "r2_access_key_id", "r2_secret_access_key", "r2_bucket",
+                     mode="before")
+    @classmethod
+    def _empty_r2(cls, value: Any) -> Any:
+        if isinstance(value, SecretStr):
+            value = value.get_secret_value()
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        return value.strip() if isinstance(value, str) else value
+
     @field_validator("export_dir", mode="before")
     @classmethod
     def _empty_export_dir(cls, value: Any) -> Any:
@@ -101,6 +118,29 @@ class Settings(BaseSettings):
     @classmethod
     def _expand_user(cls, value: Path | None) -> Path | None:
         return value.expanduser() if value is not None else None
+
+    def _r2_values(self) -> dict[str, str | None]:
+        secret = self.r2_secret_access_key.get_secret_value() if self.r2_secret_access_key else None
+        return {
+            "VIETSUB_R2_ACCOUNT_ID": self.r2_account_id,
+            "VIETSUB_R2_ACCESS_KEY_ID": self.r2_access_key_id,
+            "VIETSUB_R2_SECRET_ACCESS_KEY": secret or None,
+            "VIETSUB_R2_BUCKET": self.r2_bucket,
+        }
+
+    @property
+    def cloud_sync_enabled(self) -> bool:
+        """Đồng bộ lên R2 chỉ bật khi có đủ bốn giá trị `VIETSUB_R2_*` (D95)."""
+        return all(self._r2_values().values())
+
+    def missing_cloud_settings(self) -> list[str]:
+        """Tên biến `VIETSUB_R2_*` còn thiếu khi cấu hình chỉ có một phần.
+
+        Không có giá trị nào (chưa cấu hình) hoặc đủ cả bốn → danh sách rỗng."""
+        values = self._r2_values()
+        if not any(values.values()):
+            return []
+        return [name for name, value in values.items() if not value]
 
     def require_api_key(self) -> str:
         """Trả key dạng chuỗi cho client OpenAI; lỗi rõ ràng (không lộ giá trị) nếu thiếu."""

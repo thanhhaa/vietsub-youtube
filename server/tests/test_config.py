@@ -155,3 +155,66 @@ def test_missing_key_error_has_no_value(settings_factory: SettingsFactory) -> No
     s = settings_factory(openai_api_key=None)
     with pytest.raises(RuntimeError, match="OPENAI_API_KEY"):
         s.require_api_key()
+
+
+# --- add-cloud-dashboard 2.1: cấu hình R2 (D95) ---------------------------------------
+
+R2_SECRET = "s3cr3t-value"
+R2_FULL = {
+    "r2_account_id": "acc123",
+    "r2_access_key_id": "AKID",
+    "r2_secret_access_key": R2_SECRET,
+    "r2_bucket": "vietsub",
+}
+
+
+def test_cloud_sync_off_without_any_value(settings: Settings) -> None:
+    assert settings.cloud_sync_enabled is False
+    assert settings.missing_cloud_settings() == []
+
+
+def test_cloud_sync_on_with_all_four(settings_factory: SettingsFactory) -> None:
+    s = settings_factory(**R2_FULL)
+    assert s.cloud_sync_enabled is True
+    assert s.missing_cloud_settings() == []
+
+
+def test_cloud_sync_partial_reports_missing_secret(settings_factory: SettingsFactory) -> None:
+    s = settings_factory(**{**R2_FULL, "r2_secret_access_key": None})
+    assert s.cloud_sync_enabled is False
+    assert s.missing_cloud_settings() == ["VIETSUB_R2_SECRET_ACCESS_KEY"]
+
+
+def test_cloud_sync_empty_values_count_as_missing(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VIETSUB_R2_ACCOUNT_ID", "acc123")
+    monkeypatch.setenv("VIETSUB_R2_ACCESS_KEY_ID", "AKID")
+    monkeypatch.setenv("VIETSUB_R2_SECRET_ACCESS_KEY", "")
+    monkeypatch.setenv("VIETSUB_R2_BUCKET", "  ")
+    s = settings_factory()
+    assert s.r2_secret_access_key is None and s.r2_bucket is None
+    assert s.cloud_sync_enabled is False
+    assert s.missing_cloud_settings() == ["VIETSUB_R2_SECRET_ACCESS_KEY", "VIETSUB_R2_BUCKET"]
+    for name in ("VIETSUB_R2_ACCOUNT_ID", "VIETSUB_R2_ACCESS_KEY_ID"):
+        monkeypatch.setenv(name, "")
+    assert settings_factory().missing_cloud_settings() == []
+
+
+def test_cloud_sync_from_environment(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VIETSUB_R2_ACCOUNT_ID", "acc123")
+    monkeypatch.setenv("VIETSUB_R2_ACCESS_KEY_ID", "AKID")
+    monkeypatch.setenv("VIETSUB_R2_SECRET_ACCESS_KEY", R2_SECRET)
+    monkeypatch.setenv("VIETSUB_R2_BUCKET", "vietsub")
+    s = settings_factory()
+    assert s.cloud_sync_enabled is True
+    assert s.r2_secret_access_key is not None
+    assert s.r2_secret_access_key.get_secret_value() == R2_SECRET
+
+
+def test_repr_does_not_leak_r2_secret(settings_factory: SettingsFactory) -> None:
+    s = settings_factory(**R2_FULL)
+    for text in (repr(s), str(s), str(s.model_dump()), s.model_dump_json()):
+        assert R2_SECRET not in text
