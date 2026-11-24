@@ -655,3 +655,79 @@ def test_real_29RNfxge9ws_without_audio_keeps_estimate(settings: Settings) -> No
     assert s["start"] == pytest.approx(384.1, abs=0.1)
     assert "I didn't need tickets." in [x["text"] for x in sents]
     assert not (settings.cache_dir / REAL_VID / "audio").exists()
+
+
+# --- add-cloud-dashboard 4.1: đồng bộ sau lần lưu meta cuối (D88) -----------------------
+
+
+def record_sync(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """Thay `cloud.sync_after_write`: ghi lại trạng thái meta.json trên đĩa tại lúc gọi."""
+    from vietsub import cloud
+    from vietsub.cache import VideoCache
+
+    calls: list[dict[str, Any]] = []
+
+    def rec(s: Settings, video_id: str) -> None:
+        cache = VideoCache(s.cache_dir, video_id)
+        meta = cache.load_meta()
+        calls.append({"video_id": video_id, "cues_key": meta.step_keys.get("cues"),
+                      "stale_from": cache.stale_from(s), "review_open": meta.review_open,
+                      "has_cues": cache.step_path("cues").is_file()})
+
+    monkeypatch.setattr(cloud, "sync_after_write", rec)
+    return calls
+
+
+def test_pipeline_syncs_once_after_meta_saved(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = record_sync(monkeypatch)
+    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
+    assert len(calls) == 1
+    assert calls[0]["video_id"] == VID and calls[0]["has_cues"]
+    assert calls[0]["cues_key"] is not None and calls[0]["stale_from"] is None
+
+
+def test_pipeline_failure_does_not_sync(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = record_sync(monkeypatch)
+    with pytest.raises(PipelineError):
+        run_pipeline(settings, VID, llm=FakeLLM(Responder(fail_ids={45})), source=CountingSource(60))
+    assert calls == []
+
+
+def test_reglossary_syncs_once(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    from vietsub.pipeline import reglossary
+
+    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
+    calls = record_sync(monkeypatch)
+    reglossary(settings, VID)
+    assert len(calls) == 1 and calls[0]["stale_from"] is None
+
+
+def test_job_done_when_r2_store_fails(settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch,
+                                      caplog: pytest.LogCaptureFixture) -> None:
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from tests.test_cloud import R2, SECRET, FakeStore
+    from vietsub import cloud
+    from vietsub.api import create_app
+    from vietsub.cache import VideoCache
+    from vietsub.jobs import JobManager, RunCallbacks
+
+    s = settings_factory(**R2)
+    store = FakeStore(fail=ConnectionError("R2 không kết nối được"))
+    monkeypatch.setattr(cloud, "cloud_store", lambda _: store)
+
+    def runner(video_id: str, force: str | None, cb: RunCallbacks) -> float:
+        return run_pipeline(s, video_id, llm=FakeLLM(Responder()), source=CountingSource(5)).run_cost_usd
+
+    with caplog.at_level("WARNING"), TestClient(create_app(s, JobManager(s, runner=runner))) as client:
+        job_id = client.post("/jobs", json={"video_id": VID}).json()["job_id"]
+        deadline = time.monotonic() + 5
+        while (status := client.get(f"/jobs/{job_id}").json()["status"]) not in ("done", "error"):
+            assert time.monotonic() < deadline
+            time.sleep(0.02)
+    assert status == "done"
+    assert VideoCache(s.cache_dir, VID).step_path("cues").is_file()
+    assert VID in caplog.text and "R2 không kết nối được" in caplog.text
+    assert SECRET not in caplog.text

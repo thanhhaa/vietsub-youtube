@@ -26,7 +26,6 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import quote
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
@@ -37,6 +36,7 @@ from pydantic import BaseModel
 from vietsub import __version__
 from vietsub.cache import VideoCache, read_json
 from vietsub.config import Settings
+from vietsub.downloads import DOWNLOAD_MEDIA_TYPES, content_disposition, download_filename
 from vietsub.ids import is_valid_video_id
 from vietsub.glossary import OverridesError
 from vietsub.jobs import JobConflict, JobManager, JobSpec
@@ -105,27 +105,6 @@ class AllowRequest(BaseModel):
 
 
 MAX_PHRASES = 20
-
-
-DOWNLOAD_MEDIA_TYPES = {
-    "en.srt": "application/x-subrip; charset=utf-8",
-    "vi.srt": "application/x-subrip; charset=utf-8",
-    "cues.json": "application/json",
-}
-
-
-def download_filename(title: str | None, video_id: str, name: str) -> str:
-    """`<tiêu đề> [<id>].<name>` — tiêu đề làm sạch như tên file mặc định của yt-dlp (D84)."""
-    from yt_dlp.utils import sanitize_filename
-
-    clean = sanitize_filename(title).strip() if title else ""
-    return f"{clean} [{video_id}].{name}" if clean else f"{video_id}.{name}"
-
-
-def content_disposition(filename: str) -> str:
-    """`attachment` kèm `filename` ASCII dự phòng và `filename*` UTF-8 (RFC 6266/5987)."""
-    fallback = "".join(c if 32 <= ord(c) < 127 and c not in '"\\' else "_" for c in filename)
-    return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
 
 def _check_video_id(video_id: str) -> None:

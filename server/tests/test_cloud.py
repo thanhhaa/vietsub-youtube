@@ -1,0 +1,217 @@
+"""add-cloud-dashboard task 3.2, 3.3: module đồng bộ lên R2 (D86, D87, D89, D90)."""
+
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.conftest import SettingsFactory
+from tests.fakes import FakeLLM
+from tests.test_api import ControlledRunner
+from tests.test_pipeline import CountingSource, Responder
+from vietsub import cloud
+from vietsub.api import create_app
+from vietsub.cache import VideoCache
+from vietsub.config import Settings
+from vietsub.jobs import JobManager
+from vietsub.pipeline import run_pipeline
+
+A = "abc123def45"
+B = "xyz987uvw65"
+SECRET = "s3cr3t-value"
+R2 = {"r2_account_id": "acc123", "r2_access_key_id": "AKID", "r2_secret_access_key": SECRET,
+      "r2_bucket": "vietsub"}
+
+
+class FakeStore:
+    """Store giả: ghi lại mọi lần `put`. Không có `delete` — đồng bộ không được xoá gì."""
+
+    def __init__(self, fail: Exception | None = None) -> None:
+        self.puts: list[dict[str, Any]] = []
+        self.fail = fail
+        self.attempts = 0
+
+    def put(self, key: str, data: bytes, *, content_type: str,
+            content_disposition: str | None = None) -> None:
+        self.attempts += 1
+        if self.fail is not None:
+            raise self.fail
+        self.puts.append({"key": key, "data": data, "content_type": content_type,
+                          "content_disposition": content_disposition})
+
+    @property
+    def keys(self) -> list[str]:
+        return [p["key"] for p in self.puts]
+
+    def last(self, key: str) -> dict[str, Any]:
+        return [p for p in self.puts if p["key"] == key][-1]
+
+
+def translated(s: Settings, video_id: str, title: str | None = "Lec 1: Dot product | MIT") -> VideoCache:
+    run_pipeline(s, video_id, llm=FakeLLM(Responder()), source=CountingSource(5))
+    cache = VideoCache(s.cache_dir, video_id)
+    meta = cache.load_meta()
+    meta.title = title
+    cache.save_meta(meta)
+    return cache
+
+
+def snapshot(root: Path) -> dict[str, tuple[bytes, int]]:
+    return {str(p.relative_to(root)): (p.read_bytes(), p.stat().st_mtime_ns)
+            for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+# --- 3.2: cloud_store / R2Store -------------------------------------------------------
+
+
+def test_cloud_store_none_when_not_configured(settings: Settings, settings_factory: SettingsFactory) -> None:
+    assert cloud.cloud_store(settings) is None
+    assert cloud.cloud_store(settings_factory(**{**R2, "r2_bucket": None})) is None
+
+
+def test_r2_store_client_endpoint_and_config(settings_factory: SettingsFactory) -> None:
+    store = cloud.cloud_store(settings_factory(**R2))
+    assert isinstance(store, cloud.R2Store)
+    client = store.client
+    assert client.meta.endpoint_url == "https://acc123.r2.cloudflarestorage.com"
+    assert client.meta.region_name == "auto"
+    cfg = client.meta.config
+    assert (cfg.connect_timeout, cfg.read_timeout) == (10, 10)
+    assert cfg.retries["total_max_attempts"] == 2  # lần đầu + tối đa 1 lần thử lại
+    creds = client._request_signer._credentials
+    assert (creds.access_key, creds.secret_key) == ("AKID", SECRET)
+
+
+def test_r2_store_put_params(settings_factory: SettingsFactory) -> None:
+    from botocore.stub import Stubber
+
+    store = cloud.cloud_store(settings_factory(**R2))
+    assert isinstance(store, cloud.R2Store)
+    with Stubber(store.client) as stub:
+        stub.add_response("put_object", {}, {
+            "Bucket": "vietsub", "Key": f"videos/{A}/vi.srt", "Body": b"1\n",
+            "ContentType": "application/x-subrip; charset=utf-8",
+            "ContentDisposition": "attachment; filename=\"x.srt\"",
+        })
+        stub.add_response("put_object", {}, {
+            "Bucket": "vietsub", "Key": "index.json", "Body": b"{}", "ContentType": "application/json",
+        })
+        store.put(f"videos/{A}/vi.srt", b"1\n", content_type="application/x-subrip; charset=utf-8",
+                  content_disposition="attachment; filename=\"x.srt\"")
+        store.put("index.json", b"{}", content_type="application/json")
+        stub.assert_no_pending_responses()
+
+
+# --- 3.3: sync_video / sync_index / sync_after_write -----------------------------------
+
+
+def test_sync_video_order_and_files_match_api(settings: Settings) -> None:
+    cache = translated(settings, A)
+    cache.path("en.srt").unlink()  # cache rất cũ thiếu .srt: vẫn sinh từ cues.json như endpoint
+    store = FakeStore()
+    assert cloud.sync_video(settings, A, store) is True
+    assert store.keys == [f"videos/{A}/cues.json", f"videos/{A}/en.srt", f"videos/{A}/vi.srt",
+                          "index.json"]
+    manager = JobManager(settings, runner=ControlledRunner())
+    with TestClient(create_app(settings, manager)) as client:
+        for name in ("en.srt", "vi.srt", "cues.json"):
+            r = client.get(f"/videos/{A}/files/{name}")
+            put = store.last(f"videos/{A}/{name}")
+            assert put["data"] == r.content, name
+            assert put["content_type"] == r.headers["content-type"], name
+            assert put["content_disposition"] == r.headers["content-disposition"], name
+    assert not cache.path("en.srt").exists()  # đồng bộ không ghi vào cache
+
+
+def test_index_matches_get_videos_without_running(settings: Settings) -> None:
+    translated(settings, A)
+    VideoCache(settings.cache_dir, B).dir.mkdir(parents=True)  # video dở dang, đang "dịch"
+    store = FakeStore()
+    cloud.sync_index(settings, store)
+    index = json.loads(store.last("index.json")["data"])
+    assert store.last("index.json")["content_type"] == "application/json"
+
+    manager = JobManager(settings, runner=ControlledRunner())
+    manager.active_job = lambda v: object()  # type: ignore[method-assign] — API báo mọi video đang chạy
+    with TestClient(create_app(settings, manager)) as client:
+        api = client.get("/videos").json()
+    assert {v["status"] for v in api["videos"]} == {"running"}
+
+    synced_at = index.pop("synced_at")
+    assert datetime.fromisoformat(synced_at).tzinfo is not None
+    assert set(index) == set(api)
+    assert index["totals"] == api["totals"]
+    by_id = {v["video_id"]: v for v in index["videos"]}
+    assert by_id[A]["status"] == "done" and by_id[B]["status"] == "incomplete"
+    for got, want in zip(index["videos"], api["videos"], strict=True):
+        assert {**got, "status": None} == {**want, "status": None}
+
+
+def test_sync_after_write_disabled_does_nothing(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    translated(settings, A)
+    monkeypatch.setattr(cloud, "cloud_store", lambda s: pytest.fail("không được tạo store"))
+    cloud.sync_after_write(settings, A)
+
+
+def test_sync_after_write_swallows_errors(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    s = settings_factory(**R2)
+    translated(s, A)
+    store = FakeStore(fail=RuntimeError("AccessDenied: R2 từ chối"))
+    monkeypatch.setattr(cloud, "cloud_store", lambda _: store)
+    with caplog.at_level(logging.WARNING):
+        cloud.sync_after_write(s, A)  # không ném
+    assert A in caplog.text and "AccessDenied" in caplog.text
+    assert SECRET not in caplog.text
+
+
+def test_first_put_failure_stops_sync(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Lệnh ghi đầu tiên lỗi (vd. quá thời gian chờ) thì dừng: không ghi file khác, không ghi index.json."""
+    s = settings_factory(**R2)
+    translated(s, A)
+    store = FakeStore(fail=TimeoutError("Connect timeout on endpoint URL"))
+    monkeypatch.setattr(cloud, "cloud_store", lambda _: store)
+    with caplog.at_level(logging.WARNING):
+        cloud.sync_after_write(s, A)
+    assert store.attempts == 1
+    assert store.puts == []
+    assert A in caplog.text and "TimeoutError" in caplog.text
+
+
+def test_sync_after_write_real_r2_store_failure_hides_secret(
+    settings_factory: SettingsFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    """R2Store thật, mạng bị chặn (fixture no_network): lỗi kết nối chỉ thành cảnh báo."""
+    s = settings_factory(**R2)
+    translated(s, A)
+    with caplog.at_level(logging.WARNING):
+        cloud.sync_after_write(s, A)
+    assert A in caplog.text
+    assert SECRET not in caplog.text
+
+
+def test_sync_does_not_change_cache(settings: Settings) -> None:
+    translated(settings, A)
+    VideoCache(settings.cache_dir, B).dir.mkdir(parents=True)
+    before = snapshot(settings.cache_dir)
+    store = FakeStore()
+    cloud.sync_video(settings, A, store)
+    cloud.sync_video(settings, B, store)
+    assert snapshot(settings.cache_dir) == before
+    assert not hasattr(store, "delete")
+
+
+def test_sync_video_without_cues_pushes_only_index(settings: Settings) -> None:
+    VideoCache(settings.cache_dir, B).dir.mkdir(parents=True)
+    store = FakeStore()
+    assert cloud.sync_video(settings, B, store) is False
+    assert store.keys == ["index.json"]

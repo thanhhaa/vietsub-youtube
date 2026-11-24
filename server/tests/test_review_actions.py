@@ -208,3 +208,34 @@ def test_report_counts_same_with_or_without_conflict(settings: Settings, transla
     assert len(clash.conflicts) == 1 and plain.conflicts == []
     assert (clash.counts, clash.open, clash.ignored) == (plain.counts, plain.open, plain.ignored)
     assert clash.sentences == plain.sentences and clash.glossary == plain.glossary
+
+
+# --- add-cloud-dashboard 4.1: đồng bộ sau khi dịch lại (D88) ----------------------------
+
+
+def test_retranslate_syncs_after_meta_saved(settings: Settings, translated: VideoCache,
+                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.test_pipeline import record_sync
+
+    before = translated.load_meta().review_open
+    calls = record_sync(monkeypatch)
+    retranslate(settings, VID, [5], llm=FakeLLM(fixed))
+    after = translated.load_meta().review_open
+    assert after != before
+    assert len(calls) == 1 and calls[0]["review_open"] == after and calls[0]["stale_from"] is None
+
+
+def test_retranslate_partial_failure_syncs_before_raising(settings_factory, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from tests.test_pipeline import record_sync
+
+    s = settings_factory(chunk_size=1)
+    run_pipeline(s, VID, llm=FakeLLM(ParamsResponder()), source=CountingSource(10))
+    calls = record_sync(monkeypatch)
+
+    def respond(call: LLMCall) -> dict:
+        return {"items": [{"id": i["id"], "vi": "" if i["id"] == 7 else f"Mới {i['id']} loss gradient descent."}
+                          for i in _items(call)]}
+
+    with pytest.raises(TranslationError):
+        retranslate(s, VID, [5, 7], llm=FakeLLM(respond))
+    assert len(calls) == 1 and calls[0]["has_cues"]

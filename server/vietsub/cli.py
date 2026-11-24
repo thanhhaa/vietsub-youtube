@@ -1,5 +1,5 @@
-"""Dòng lệnh `vietsub`: `run [--force[=BƯỚC]]`, `review`, `reglossary`, `export`, `serve`
-(task 5.5, 8.2; add-export-dir D54)."""
+"""Dòng lệnh `vietsub`: `run [--force[=BƯỚC]]`, `review`, `reglossary`, `export`, `push`, `serve`
+(task 5.5, 8.2; add-export-dir D54; add-cloud-dashboard D90)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import sys
 import time
 from collections.abc import Sequence
 
-from vietsub import config
+from vietsub import cloud, config
 from vietsub.config import Settings
 from vietsub.cache import STEP_OUTPUTS, VideoCache
 from vietsub.export import export_video
@@ -18,6 +18,8 @@ from vietsub.ids import InvalidVideoId, parse_video_id
 from vietsub.llm import LLMClient
 from vietsub.pipeline import PipelineError, parse_force, reglossary, run_pipeline
 from vietsub.review import ReviewError, render_review
+
+log = logging.getLogger(__name__)
 
 STAGE_LABELS = {
     "source": "Lấy phụ đề",
@@ -49,6 +51,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     export.add_argument("videos", nargs="*", metavar="video", help="URL hoặc ID video YouTube")
     export.add_argument("--all", action="store_true", help="mọi video đã có cues.json trong cache")
+    push = sub.add_parser(
+        "push", help="đồng bộ lại en.srt, vi.srt, cues.json và danh sách video lên Cloudflare R2 (không tốn phí)"
+    )
+    push.add_argument("videos", nargs="*", metavar="video", help="URL hoặc ID video YouTube")
+    push.add_argument("--all", action="store_true", help="mọi video đã có cues.json trong cache")
     sub.add_parser("serve", help="chạy server local cho Chrome extension")
     return parser
 
@@ -163,6 +170,57 @@ def cmd_export(settings: Settings, video_ids: Sequence[str], *, all_videos: bool
     return 1 if failed else 0
 
 
+R2_ENV_VARS = ("VIETSUB_R2_ACCOUNT_ID", "VIETSUB_R2_ACCESS_KEY_ID", "VIETSUB_R2_SECRET_ACCESS_KEY",
+               "VIETSUB_R2_BUCKET")
+
+
+def _translated_ids(settings: Settings) -> list[str]:
+    root = settings.cache_dir
+    cues_name = STEP_OUTPUTS["cues"]
+    return sorted(p.name for p in root.iterdir() if (p / cues_name).is_file()) if root.is_dir() else []
+
+
+def cmd_push(settings: Settings, video_ids: Sequence[str], *, all_videos: bool = False) -> int:
+    """Đồng bộ lại lên R2 (D90): ba file của từng video có `cues.json`, rồi `index.json` một lần.
+
+    Chỉ đọc cache, không gọi dịch vụ trả phí, không xoá object nào trên R2."""
+    if not settings.cloud_sync_enabled:
+        names = settings.missing_cloud_settings() or list(R2_ENV_VARS)
+        print("Lỗi: đồng bộ lên Cloudflare đang tắt — đặt " + ", ".join(names)
+              + " trong server/.env (xem docs/cloud-dashboard.md).", file=sys.stderr)
+        return 1
+    try:
+        store = cloud.cloud_store(settings)
+    except Exception as exc:  # noqa: BLE001 — vd. thiếu boto3
+        print(f"Lỗi: không tạo được kết nối R2: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    assert store is not None
+    cues_name = STEP_OUTPUTS["cues"]
+    ids = _translated_ids(settings) if all_videos else list(video_ids)
+    failed = 0
+    done = 0
+    for video_id in ids:
+        try:
+            pushed = cloud.push_files(settings, video_id, store)
+        except Exception as exc:  # noqa: BLE001 — một video lỗi không chặn các video khác
+            print(f"Lỗi: không đồng bộ được {video_id}: {type(exc).__name__}: {exc}", file=sys.stderr)
+            failed += 1
+            continue
+        if pushed:
+            done += 1
+        else:
+            print(f"Lỗi: video {video_id} chưa có {cues_name} trong cache — chạy `vietsub run` trước.",
+                  file=sys.stderr)
+            failed += 1
+    try:
+        cloud.sync_index(settings, store)
+    except Exception as exc:  # noqa: BLE001
+        print(f"Lỗi: không ghi được danh sách video lên R2: {type(exc).__name__}: {exc}", file=sys.stderr)
+        failed += 1
+    print(f"Đã đồng bộ {done} video")
+    return 1 if failed else 0
+
+
 def cmd_serve(settings: Settings) -> int:
     import uvicorn
 
@@ -172,6 +230,10 @@ def cmd_serve(settings: Settings) -> int:
         print(f"Lỗi: VIETSUB_HOST={settings.host!r} không phải loopback — server chỉ được chạy "
               "trên 127.0.0.1 (spec translation-jobs).", file=sys.stderr)
         return 2
+    missing = settings.missing_cloud_settings()
+    if missing:
+        log.warning("Đồng bộ lên Cloudflare đang tắt vì cấu hình R2 thiếu: %s (xem docs/cloud-dashboard.md).",
+                    ", ".join(missing))
     # Không cần VIETSUB_EXTENSION_ID cho extension: service worker có host_permissions không bị
     # CORS chặn (design D15). CORS chỉ còn tác dụng chặn trang web thường đọc phản hồi.
 
@@ -194,6 +256,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Lỗi: {exc}", file=sys.stderr)
             return 2
         return cmd_export(config.get_settings(), ids, all_videos=args.all)
+    if args.command == "push":
+        if bool(args.videos) == args.all:
+            parser.error("push: truyền ID video hoặc --all (chỉ một trong hai)")
+        try:
+            ids = [parse_video_id(v) for v in args.videos]
+        except InvalidVideoId as exc:
+            print(f"Lỗi: {exc}", file=sys.stderr)
+            return 2
+        return cmd_push(config.get_settings(), ids, all_videos=args.all)
     force: str | None = None
     if args.command == "run":
         try:
