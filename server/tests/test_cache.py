@@ -137,7 +137,7 @@ def test_default_prompts_read_from_files(settings: Settings, tmp_path: Path) -> 
 
 def test_translation_key_unchanged_by_translation_review(settings: Settings) -> None:
     """D26/D36: video đã cache không bị dịch lại sau add-translation-review. Khoá vàng tính bằng
-    code trước thay đổi (commit 89e1884) với cấu hình mặc định; chỉ khoá `sentences` được phép đổi (D25).
+    code trước thay đổi (commit 03c29e6) với cấu hình mặc định; chỉ khoá `sentences` được phép đổi (D25).
     align-cue-timing cố ý đổi khoá `cues` (phiên bản bước D68, cấu hình `cue_linger_seconds` D73)."""
     from vietsub.cache import step_key
     from vietsub.glossary import glossary_prompt_text
