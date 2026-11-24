@@ -36,8 +36,11 @@ def _atomic_write_bytes(path: Path, data: bytes) -> None:
         raise
 
 
-def _file_bytes(cache: VideoCache, name: str, max_chars: int) -> bytes:
-    """Nội dung file trong cache; `.srt` thiếu (cache rất cũ) thì sinh lại từ `cues.json`."""
+def file_bytes(cache: VideoCache, name: str, max_chars: int) -> bytes:
+    """Nội dung file trong cache; `.srt` thiếu (cache rất cũ) thì sinh lại từ `cues.json`.
+
+    Chỉ đọc. Dùng cho bản xuất và cho endpoint tải file của dashboard (add-video-dashboard D84).
+    """
     path = cache.path(name)
     if path.exists() or name == "cues.json":
         return path.read_bytes()
@@ -55,7 +58,7 @@ def export_video(cache: VideoCache, export_dir: Path | None, *, max_chars: int =
         return False
     target = export_dir / cache.video_id
     try:
-        contents = {name: _file_bytes(cache, name, max_chars) for name in EXPORT_FILES}
+        contents = {name: file_bytes(cache, name, max_chars) for name in EXPORT_FILES}
         target.mkdir(parents=True, exist_ok=True)
         for name, data in contents.items():
             _atomic_write_bytes(target / name, data)

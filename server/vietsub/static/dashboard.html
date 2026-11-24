@@ -1,0 +1,530 @@
+<!doctype html>
+<!--
+  Dashboard video đã vietsub (add-video-dashboard D77, D82, D83).
+  Một file, CSS/JS nội tuyến, không tải tài nguyên ngoài. Dữ liệu lấy từ GET /videos cùng server.
+  Mọi chữ lấy từ dữ liệu gán bằng textContent; link dùng href + textContent (không dùng HTML thô).
+  Lọc, sắp xếp và dòng tổng chạy ở trình duyệt trên dữ liệu của một lần gọi /videos.
+  Bố cục theo độ rộng (D83): ≥1024px bảng đủ cột; 720–1023px bảng gọn (nguồn dưới tiêu đề);
+  <720px mỗi video là một thẻ — cùng một DOM bảng, CSS đổi cách hiển thị.
+  Trạng thái là chấm màu trước tiêu đề; cột cuối "Tải về" có link EN/VI/JSON (D84).
+-->
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Vietsub — Video đã dịch</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --window: #ececee;
+    --group: #ffffff;
+    --fg: #1d1d1f;
+    --muted: #6e6e73;
+    --separator: rgba(0, 0, 0, 0.09);
+    --border: rgba(0, 0, 0, 0.14);
+    --control: #ffffff;
+    --row-hover: #f5f5f7;
+    --accent: #007aff;
+    --accent-soft: rgba(0, 122, 255, 0.1);
+    --warn: #b25000;
+    --warn-soft: rgba(255, 159, 10, 0.16);
+    --ok-dot: #34c759;
+    --bad-dot: #ff3b30;
+    --bad: #d70015;
+    --bad-soft: rgba(255, 59, 48, 0.1);
+    --shadow-group: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05);
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --window: #1e1e1e;
+      --group: #2a2a2c;
+      --fg: #f5f5f7;
+      --muted: #98989d;
+      --separator: rgba(255, 255, 255, 0.08);
+      --border: rgba(255, 255, 255, 0.16);
+      --control: #3a3a3c;
+      --row-hover: #323234;
+      --accent: #0a84ff;
+      --accent-soft: rgba(10, 132, 255, 0.2);
+      --warn: #ffb340;
+      --warn-soft: rgba(255, 159, 10, 0.2);
+      --ok-dot: #30d158;
+      --bad-dot: #ff453a;
+      --bad: #ff6961;
+      --bad-soft: rgba(255, 69, 58, 0.18);
+      --shadow-group: 0 0 0 0.5px rgba(255, 255, 255, 0.07);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--window);
+    color: var(--fg);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1240px; margin: 0 auto; padding: 28px 16px 48px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; margin-bottom: 16px; }
+  h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
+  #summary { color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 4px; }
+  #summary strong { color: var(--fg); font-weight: 600; }
+  .grow { flex: 1 1 auto; }
+  input, select, .sortbar button { font: inherit; color: var(--fg); }
+  #search {
+    width: min(320px, 100%);
+    padding: 7px 12px;
+    background: var(--control);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    outline: none;
+  }
+  #search:focus, select:focus-visible, .sortbar button:focus-visible {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+    outline: none;
+  }
+
+  /* Không đặt overflow trên .card: nếu có, .card thành vùng cuộn riêng và th không dính theo trang (D83). */
+  .card { background: var(--group); border-radius: var(--radius); box-shadow: var(--shadow-group); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 9px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--separator); }
+  th:first-child, td:first-child { padding-left: 14px; }
+  th:last-child, td:last-child { padding-right: 14px; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--row-hover); }
+  th {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    white-space: nowrap;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--group);
+  }
+  th:first-child { border-top-left-radius: var(--radius); }
+  th:last-child { border-top-right-radius: var(--radius); }
+  td:not(.title) { white-space: nowrap; }
+  th.num, td.num { text-align: right; }
+  th button {
+    all: unset;
+    cursor: pointer;
+    display: inline-flex;
+    gap: 4px;
+    align-items: baseline;
+  }
+  th button:hover, th button:focus-visible { color: var(--fg); }
+  th button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+  th[aria-sort] button { color: var(--fg); }
+  .arrow { font-size: 9px; color: var(--accent); }
+
+  td.date { color: var(--muted); }
+  td.title { width: 100%; overflow-wrap: anywhere; }
+  .tline { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 8px; }
+  /* Chấm trạng thái (D84): canh giữa dòng chữ đầu tiên của tiêu đề. */
+  .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; background: var(--muted); }
+  .dot.done { background: var(--ok-dot); }
+  .dot.running { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); animation: pulse 1.6s ease-in-out infinite; }
+  .dot.incomplete { background: var(--bad-dot); }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+  @media (prefers-reduced-motion: reduce) { .dot.running { animation: none; } }
+  td.dl a + a { margin-left: 8px; }
+  td.dl a { color: var(--accent); text-decoration: none; font-weight: 500; font-size: 12px; }
+  td.dl a:hover { text-decoration: underline; }
+  td.title a { color: var(--fg); text-decoration: none; font-weight: 500; }
+  td.title a:hover { color: var(--accent); text-decoration: underline; }
+  .sub { display: block; font-size: 11px; color: var(--muted); }
+  .vid { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .vid + .src-inline::before { content: " · "; }
+  .src-inline, .sub.only-src { display: none; }
+  .muted { color: var(--muted); }
+  .card-only { display: none; }
+
+  .badge {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .badge.warn { color: var(--warn); background: var(--warn-soft); }
+  .badge.stale { color: var(--warn); background: var(--warn-soft); font-size: 11px; }
+  .badge.stale .step { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+  .sortbar { display: none; align-items: center; gap: 8px; margin-bottom: 10px; color: var(--muted); }
+  .sortbar select, .sortbar button {
+    padding: 5px 10px;
+    background: var(--control);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .sortbar button { min-width: 36px; cursor: pointer; }
+
+  .notice { padding: 40px 24px; text-align: center; color: var(--muted); }
+  .notice.error { color: var(--bad); }
+  .notice strong { display: block; font-size: 15px; color: var(--fg); margin-bottom: 4px; }
+  .notice.error strong { color: var(--bad); }
+  footer { margin-top: 12px; color: var(--muted); font-size: 12px; }
+  [hidden] { display: none !important; }
+
+  /* --- 720–1023px: bảng gọn — nguồn chuyển xuống dòng phụ, ngày/giờ hai dòng (D83) --- */
+  @media (max-width: 1023.98px) {
+    th { white-space: normal; }
+    th.source, td.source { display: none; }
+    .src-inline { display: inline; }
+    .sub.only-src { display: block; }
+    td.date .t { display: block; }
+  }
+
+  /* --- < 720px: mỗi video là một thẻ (D83) --- */
+  @media (max-width: 719.98px) {
+    main { padding-top: 20px; }
+    header > div:first-child { flex: 1 1 100%; }
+    .grow { display: none; }
+    #search { width: 100%; }
+    .sortbar:not([hidden]) { display: flex; }
+    thead { display: none; }
+    table, tbody { display: block; }
+    tbody tr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--separator);
+    }
+    tbody tr:last-child { border-bottom: none; }
+    tbody td, tbody td:first-child, tbody td:last-child { display: block; padding: 0; border: none; text-align: left; }
+    td.title { order: 1; flex: 1 1 100%; }
+    td.title a { font-size: 14px; }
+    .dot { margin-top: 6.5px; }
+    td.duration { order: 2; color: var(--muted); }
+    td.review { order: 4; }
+    td.stale { order: 5; }
+    td.cost { order: 6; margin-left: auto; font-weight: 600; }
+    td.date { order: 7; flex: 1 1 100%; font-size: 11px; }
+    td.dl { order: 8; flex: 1 1 100%; }
+    td.dl a + a { margin-left: 0; }
+    td.dl a + a::before { content: "·"; margin: 0 8px; color: var(--muted); }
+    td.date .t { display: inline; }
+    tbody td.empty { display: none; } /* cùng độ ưu tiên với `tbody td:last-child`, đứng sau nên thắng */
+    .card-only { display: inline; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Video đã vietsub</h1>
+      <div id="summary" aria-live="polite">Đang tải…</div>
+    </div>
+    <div class="grow"></div>
+    <input id="search" type="search" placeholder="Tìm theo tiêu đề hoặc ID…" autocomplete="off"
+           aria-label="Tìm theo tiêu đề hoặc ID" disabled>
+  </header>
+
+  <div class="sortbar" id="sortbar" hidden>
+    <label for="sortKey">Sắp xếp</label>
+    <select id="sortKey">
+      <option value="updated_at">Cập nhật</option>
+      <option value="title">Tiêu đề</option>
+      <option value="duration">Thời lượng</option>
+      <option value="review_open">Kiểm tra</option>
+      <option value="cost_usd">Chi phí</option>
+    </select>
+    <button type="button" id="sortDir"></button>
+  </div>
+
+  <div class="card">
+    <table id="table" hidden>
+      <thead>
+        <tr>
+          <th data-key="updated_at"><button type="button">Cập nhật</button></th>
+          <th data-key="title"><button type="button">Tiêu đề</button></th>
+          <th data-key="duration" class="num"><button type="button">Thời lượng</button></th>
+          <th class="source">Nguồn</th>
+          <th data-key="review_open" class="num"><button type="button">Kiểm tra</button></th>
+          <th>Kết quả cũ</th>
+          <th data-key="cost_usd" class="num"><button type="button">Chi phí</button></th>
+          <th>Tải về</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="notice" class="notice">Đang tải danh sách video…</div>
+  </div>
+  <footer>Trang chỉ đọc. Tải lại trang để xem dữ liệu mới nhất.</footer>
+</main>
+
+<script>
+"use strict";
+
+// Nhãn nguồn rút gọn (D83): tiêu đề cột "Nguồn" / vị trí ở dòng phụ đã cho biết đây là nguồn.
+const SOURCE_LABELS = {
+  manual_subs: "Tác giả",
+  auto_captions: "Tự động",
+  transcribed: "Whisper",
+};
+// Trạng thái hiện bằng chấm màu trước tiêu đề (D84); nhãn chữ nằm ở title/aria-label.
+const STATUS_LABELS = { done: "Xong", running: "Đang dịch", incomplete: "Dở dang" };
+// Link tải (D84): tên file trên server → chữ trên link; phần ".srt" chỉ hiện ở dạng thẻ.
+const DOWNLOADS = [
+  { name: "en.srt", label: "EN", suffix: ".srt", hint: "phụ đề tiếng Anh" },
+  { name: "vi.srt", label: "VI", suffix: ".srt", hint: "phụ đề tiếng Việt" },
+  { name: "cues.json", label: "JSON", suffix: "", hint: "cues.json cho extension" },
+];
+// Chiều mặc định khi chọn một cột lần đầu: chữ A→Z, số và ngày lớn → nhỏ.
+const FIRST_DIR = { updated_at: "desc", title: "asc", duration: "desc", review_open: "desc", cost_usd: "desc" };
+
+const state = { videos: [], query: "", sortKey: "updated_at", sortDir: "desc" };
+
+const $ = (id) => document.getElementById(id);
+
+function el(tag, opts = {}, children = []) {
+  const node = document.createElement(tag);
+  if (opts.cls) node.className = opts.cls;
+  if (opts.text !== undefined) node.textContent = opts.text;
+  if (opts.title) node.title = opts.title;
+  for (const child of children) node.append(child);
+  return node;
+}
+
+function formatDuration(seconds) {
+  if (seconds === null || seconds === undefined) return "—";
+  const total = Math.round(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+function formatCost(usd) {
+  return `$${(usd || 0).toFixed(2)}`;
+}
+
+/** {day, time, full}: `day` bỏ năm nếu là năm hiện tại (D83); `full` luôn đủ năm (tooltip). */
+function formatDate(iso, now = new Date()) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { day: "—", time: "", full: "" };
+  const p = (n) => String(n).padStart(2, "0");
+  const dm = `${p(d.getDate())}/${p(d.getMonth() + 1)}`;
+  const time = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  const withYear = `${dm}/${d.getFullYear()}`;
+  return { day: d.getFullYear() === now.getFullYear() ? dm : withYear, time, full: `${withYear} ${time}` };
+}
+
+function displayTitle(v) {
+  return v.title || v.video_id;
+}
+
+function matches(v, query) {
+  if (!query) return true;
+  return displayTitle(v).toLowerCase().includes(query) || v.video_id.toLowerCase().includes(query);
+}
+
+function sortValue(v, key) {
+  switch (key) {
+    case "updated_at": return Date.parse(v.updated_at);
+    case "title": return displayTitle(v).toLocaleLowerCase("vi");
+    default: return v[key];
+  }
+}
+
+function compare(a, b) {
+  const va = sortValue(a, state.sortKey);
+  const vb = sortValue(b, state.sortKey);
+  // Giá trị thiếu (null) luôn nằm cuối, bất kể chiều.
+  const na = va === null || va === undefined || Number.isNaN(va);
+  const nb = vb === null || vb === undefined || Number.isNaN(vb);
+  if (na || nb) return na === nb ? 0 : na ? 1 : -1;
+  const sign = state.sortDir === "asc" ? 1 : -1;
+  if (typeof va === "string") return sign * va.localeCompare(vb, "vi");
+  return sign * (va - vb);
+}
+
+function td(cls, children = [], opts = {}) {
+  return el("td", { ...opts, cls }, children);
+}
+
+function renderRow(v) {
+  const tr = el("tr");
+  const source = v.source ? (SOURCE_LABELS[v.source] || v.source) : null;
+
+  const date = formatDate(v.updated_at);
+  tr.append(td("date", [el("span", { cls: "d", text: date.day }), " ", el("span", { cls: "t", text: date.time })],
+               { title: date.full }));
+
+  // Tiêu đề + dòng phụ: ID (khi có tiêu đề) và nguồn (chỉ hiện ở bảng gọn / thẻ).
+  const link = el("a", { text: displayTitle(v) });
+  link.href = v.url;
+  link.target = "_blank";
+  link.rel = "noopener";
+  const sub = el("span", { cls: "sub" });
+  if (v.title) sub.append(el("span", { cls: "vid", text: v.video_id }));
+  if (source) sub.append(el("span", { cls: "src-inline", text: source }));
+  if (!v.title && source) sub.classList.add("only-src");
+  const label = STATUS_LABELS[v.status] || v.status;
+  const dot = el("span", { cls: `dot ${v.status}`, title: label });
+  dot.setAttribute("role", "img");
+  dot.setAttribute("aria-label", label);
+  const text = el("div", {}, sub.childElementCount ? [link, sub] : [link]);
+  tr.append(td("title", [el("div", { cls: "tline" }, [dot, text])]));
+
+  tr.append(v.duration === null || v.duration === undefined
+    ? td("num duration empty muted", [], { text: "—" })
+    : td("num duration", [], { text: formatDuration(v.duration) }));
+
+  tr.append(source ? td("source", [], { text: source }) : td("source muted", [], { text: "—" }));
+
+  if (v.review_open === null || v.review_open === undefined) {
+    tr.append(td("num review empty muted", [], { text: "—" }));
+  } else if (v.review_open > 0) {
+    tr.append(td("num review", [el("span", { cls: "badge warn", title: "Mục kiểm tra còn mở" },
+      [String(v.review_open), el("span", { cls: "card-only", text: " kiểm tra" })])]));
+  } else {
+    tr.append(td("num review empty muted", [], { text: "0" }));
+  }
+
+  tr.append(v.stale_from
+    ? td("stale", [el("span", { cls: "badge stale", title: `Kết quả cũ từ bước ${v.stale_from}` },
+        [el("span", { cls: "card-only", text: "cũ: " }), el("span", { cls: "step", text: v.stale_from })])])
+    : td("stale empty muted", [], { text: "—" }));
+
+  tr.append(td("num cost", [], { text: formatCost(v.cost_usd) }));
+
+  const files = new Set(v.files || []);
+  const links = DOWNLOADS.filter((d) => files.has(d.name)).map((d) => {
+    const a = el("a", { title: `Tải ${d.name} (${d.hint})` }, [d.label, el("span", { cls: "card-only", text: d.suffix })]);
+    a.href = `/videos/${encodeURIComponent(v.video_id)}/files/${d.name}`;
+    a.setAttribute("download", "");
+    return a;
+  });
+  tr.append(links.length ? td("dl", links) : td("dl empty muted", [], { text: "—" }));
+  return tr;
+}
+
+function renderSummary(shown) {
+  const all = state.videos.length;
+  const duration = shown.reduce((sum, v) => sum + (v.duration || 0), 0);
+  const cost = shown.reduce((sum, v) => sum + (v.cost_usd || 0), 0);
+  const count = state.query ? `${shown.length}/${all} video` : `${all} video`;
+  $("summary").replaceChildren(
+    el("strong", { text: count }), " · ",
+    el("span", { text: `tổng ${formatDuration(duration)}` }), " · ",
+    el("span", { text: formatCost(cost) }),
+  );
+}
+
+function renderSortControls() {
+  for (const th of document.querySelectorAll("th[data-key]")) {
+    const button = th.querySelector("button");
+    button.querySelector(".arrow")?.remove();
+    if (th.dataset.key === state.sortKey) {
+      th.setAttribute("aria-sort", state.sortDir === "asc" ? "ascending" : "descending");
+      button.append(el("span", { cls: "arrow", text: state.sortDir === "asc" ? "▲" : "▼" }));
+    } else {
+      th.removeAttribute("aria-sort");
+    }
+  }
+  // Ô chọn ở dạng thẻ dùng chung trạng thái với tiêu đề cột của bảng.
+  $("sortKey").value = state.sortKey;
+  const dir = $("sortDir");
+  dir.textContent = state.sortDir === "asc" ? "▲" : "▼";
+  dir.title = dir.ariaLabel = state.sortDir === "asc" ? "Đang xếp tăng dần — bấm để đảo" : "Đang xếp giảm dần — bấm để đảo";
+}
+
+function showList(visible) {
+  $("table").hidden = !visible;
+  $("sortbar").hidden = !visible;
+  $("notice").hidden = visible;
+}
+
+function showNotice(title, detail, isError = false) {
+  showList(false);
+  const notice = $("notice");
+  notice.className = isError ? "notice error" : "notice";
+  notice.replaceChildren(el("strong", { text: title }), el("span", { text: detail }));
+}
+
+function render() {
+  const shown = state.videos.filter((v) => matches(v, state.query)).sort(compare);
+  renderSummary(shown);
+  renderSortControls();
+  if (state.videos.length === 0) {
+    showNotice("Chưa có video nào", "Dịch một video bằng extension hoặc lệnh vietsub, rồi tải lại trang.");
+    return;
+  }
+  if (shown.length === 0) {
+    showNotice("Không có video nào khớp", `Không tìm thấy “${$("search").value.trim()}” trong tiêu đề hoặc ID.`);
+    $("sortbar").hidden = false;
+    return;
+  }
+  showList(true);
+  $("rows").replaceChildren(...shown.map(renderRow));
+}
+
+function onSort(key) {
+  if (state.sortKey === key) {
+    state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+  } else {
+    state.sortKey = key;
+    state.sortDir = FIRST_DIR[key];
+  }
+  render();
+}
+
+async function load() {
+  let response;
+  try {
+    response = await fetch("/videos", { headers: { Accept: "application/json" }, cache: "no-store" });
+  } catch (err) {
+    $("summary").textContent = "Không tải được dữ liệu";
+    showNotice("Không tải được danh sách video", `Không kết nối được server: ${err.message || err}`, true);
+    return;
+  }
+  if (!response.ok) {
+    let detail = "";
+    try { detail = (await response.json()).detail || ""; } catch { /* phản hồi không phải JSON */ }
+    const reason = [`HTTP ${response.status}`, response.statusText, typeof detail === "string" ? detail : ""]
+      .filter(Boolean).join(" — ");
+    $("summary").textContent = "Không tải được dữ liệu";
+    showNotice("Không tải được danh sách video", reason, true);
+    return;
+  }
+  try {
+    state.videos = (await response.json()).videos || [];
+  } catch (err) {
+    $("summary").textContent = "Không tải được dữ liệu";
+    showNotice("Không đọc được danh sách video", `Phản hồi không hợp lệ: ${err.message || err}`, true);
+    return;
+  }
+  $("search").disabled = state.videos.length === 0;
+  render();
+}
+
+for (const th of document.querySelectorAll("th[data-key]")) {
+  th.querySelector("button").addEventListener("click", () => onSort(th.dataset.key));
+}
+$("sortKey").addEventListener("change", (event) => {
+  state.sortKey = event.target.value;
+  state.sortDir = FIRST_DIR[state.sortKey];
+  render();
+});
+$("sortDir").addEventListener("click", () => onSort(state.sortKey));
+$("search").addEventListener("input", (event) => {
+  state.query = event.target.value.trim().toLowerCase();
+  render();
+});
+
+load();
+</script>
+</body>
+</html>

@@ -172,6 +172,25 @@ xong ngay, có bước cũ thì chạy job từ bước đó (nút **Làm mới*
 curl -s http://127.0.0.1:8765/subs/29RNfxge9ws | python3 -c "import json,sys; print(json.load(sys.stdin)['stale_from'])"
 ```
 
+## 7. Dashboard
+
+Khi server đang chạy (`uv run vietsub serve`), mở trong trình duyệt:
+
+```
+http://127.0.0.1:8765/dashboard
+```
+
+Trang liệt kê mọi video trong cache (`VIETSUB_CACHE_DIR`), mới cập nhật nhất ở trên: thời điểm cập nhật, tiêu đề
+(link YouTube) với chấm trạng thái phía trước (xanh lá: xong, xanh dương: đang dịch, đỏ: dở dang), thời lượng, nguồn
+transcript, số mục kiểm tra còn mở, bước có kết quả cũ, chi phí và cột **Tải về** (`EN`, `VI`, `JSON` → `en.srt`,
+`vi.srt`, `cues.json`, tên file `<tiêu đề> [<id>].vi.srt` giống tên file yt-dlp đặt mặc định). Có ô tìm theo tiêu đề
+hoặc ID, bấm tiêu đề cột để sắp xếp. Cửa sổ hẹp (chia đôi màn hình) thì bảng gọn lại; dưới 720px mỗi video là một thẻ. Trang **chỉ đọc**: không sửa
+cache, không tạo job, không gọi dịch vụ ngoài. Muốn dịch lại hay làm mới thì vẫn dùng extension hoặc CLI. Trang không
+tự làm mới; tải lại để xem dữ liệu mới. Đổi `VIETSUB_PORT` thì URL đổi theo.
+
+Dữ liệu dạng JSON: `curl -s http://127.0.0.1:8765/videos | python3 -m json.tool`.
+Tải file bằng dòng lệnh: `curl -OJ http://127.0.0.1:8765/videos/<id>/files/vi.srt`.
+
 ## Sự cố thường gặp
 
 - **yt-dlp lỗi sau khi YouTube thay đổi:** `uv lock --upgrade-package yt-dlp && uv sync`.

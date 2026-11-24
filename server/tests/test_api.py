@@ -282,3 +282,177 @@ def test_no_response_contains_api_key(make_client: Any) -> None:
         text = r.text + json.dumps(dict(r.headers))
         assert key not in text, r.url
         assert not re.search(r"sk-[A-Za-z0-9_-]{16,}", text), r.url
+
+
+# --- add-video-dashboard 3.1: GET /videos -------------------------------------------
+
+
+def test_videos_empty_cache(make_client: Any) -> None:
+    client, _, _ = make_client()
+    r = client.get("/videos")
+    assert r.status_code == 200
+    assert r.json() == {"videos": [], "totals": {"count": 0, "duration": 0, "cost_usd": 0}}
+
+
+def test_videos_done_video_fields(make_client: Any) -> None:
+    from datetime import datetime
+
+    client, s, manager = make_client()
+    run_pipeline(s, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
+    body = client.get("/videos").json()
+    assert body["totals"]["count"] == 1
+    (v,) = body["videos"]
+    assert set(v) == {"video_id", "url", "title", "duration", "updated_at", "status", "source",
+                      "cost_usd", "review_open", "stale_from", "files"}
+    assert sorted(v["files"]) == ["cues.json", "en.srt", "vi.srt"]
+    assert v["video_id"] == VID and v["url"] == f"https://www.youtube.com/watch?v={VID}"
+    assert v["status"] == "done" and v["stale_from"] is None
+    assert isinstance(v["review_open"], int) and v["cost_usd"] == body["totals"]["cost_usd"]
+    assert re.search(r"[+-]\d\d:\d\d$|Z$", v["updated_at"])  # ISO 8601 kèm độ lệch múi giờ
+    assert datetime.fromisoformat(v["updated_at"]).tzinfo is not None
+    assert manager.jobs == {}  # chỉ đọc: không tạo job
+
+
+def test_videos_running_while_job_active(make_client: Any) -> None:
+    runner = ControlledRunner()
+    client, s, _ = make_client(runner)
+    run_pipeline(s, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
+    job = client.post("/jobs", json={"video_id": VID, "force": True}).json()
+    assert runner.started.wait(5)
+    assert client.get("/videos").json()["videos"][0]["status"] == "running"
+    runner.release.set()
+    wait_status(client, job["job_id"], "done")
+    assert client.get("/videos").json()["videos"][0]["status"] == "done"
+
+
+def test_videos_stale_from_matches_subs(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from vietsub import cache as cache_mod
+
+    client, s, _ = make_client()
+    run_pipeline(s, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
+    monkeypatch.setitem(cache_mod.STEP_VERSIONS, "sentences", cache_mod.STEP_VERSIONS["sentences"] + 1)
+    subs = client.get(f"/subs/{VID}").json()["stale_from"]
+    assert subs == "sentences"
+    assert client.get("/videos").json()["videos"][0]["stale_from"] == subs
+
+
+# --- add-video-dashboard 4.2: GET /dashboard ----------------------------------------
+
+
+def test_dashboard_html_with_csp(make_client: Any) -> None:
+    client, s, manager = make_client()
+    r = client.get("/dashboard")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
+    csp = r.headers["content-security-policy"]
+    assert "default-src 'self'" in csp and "img-src 'self'" in csp
+    assert r.headers["cache-control"] == "no-cache"  # không hiện bản cũ sau khi cập nhật server
+    assert "fetch(\"/videos\"" in r.text
+    assert manager.jobs == {} and not s.cache_dir.exists()  # chỉ đọc
+
+
+def test_dashboard_loads_nothing_external(make_client: Any) -> None:
+    client, _, _ = make_client()
+    text = client.get("/dashboard").text
+    urls = re.findall(r"https?://[^\s\"'<>)]*", text)
+    assert all(u.startswith("https://www.youtube.com/watch?v=") for u in urls), urls
+    assert "innerHTML" not in text and "outerHTML" not in text and "insertAdjacentHTML" not in text
+    assert "document.write" not in text
+
+
+def test_dashboard_packaged_with_vietsub() -> None:
+    from importlib.resources import files
+
+    page = files("vietsub") / "static" / "dashboard.html"
+    assert page.is_file() and "<!doctype html>" in page.read_text(encoding="utf-8")
+
+
+# --- add-video-dashboard 4.5: GET /videos/{id}/files/{name} (D84) --------------------
+
+
+def _translated_with_title(s: Settings, video_id: str, title: str | None) -> Any:
+    from vietsub.cache import VideoCache
+
+    run_pipeline(s, video_id, llm=FakeLLM(Responder()), source=CountingSource(5))
+    cache = VideoCache(s.cache_dir, video_id)
+    meta = cache.load_meta()
+    meta.title = title
+    cache.save_meta(meta)
+    return cache
+
+
+def _filename_star(header: str) -> str:
+    from urllib.parse import unquote
+
+    assert header.startswith("attachment;")
+    return unquote(header.split("filename*=UTF-8''", 1)[1])
+
+
+def test_download_files(make_client: Any) -> None:
+    client, s, manager = make_client()
+    cache = _translated_with_title(s, VID, "Lec 1: Dot product | MIT")
+    for name in ("en.srt", "vi.srt", "cues.json"):
+        r = client.get(f"/videos/{VID}/files/{name}")
+        assert r.status_code == 200, name
+        assert r.content == cache.path(name).read_bytes()
+        cd = r.headers["content-disposition"]
+        assert _filename_star(cd) == f"Lec 1： Dot product ｜ MIT [{VID}].{name}"
+        assert 'filename="Lec 1_ Dot product _ MIT [' in cd  # dự phòng ASCII
+    assert client.get(f"/videos/{VID}/files/cues.json").headers["content-type"].startswith("application/json")
+    assert manager.jobs == {}
+
+
+def test_download_without_title_or_with_broken_meta(make_client: Any) -> None:
+    client, s, _ = make_client()
+    cache = _translated_with_title(s, VID, None)
+    r = client.get(f"/videos/{VID}/files/cues.json")
+    assert _filename_star(r.headers["content-disposition"]) == f"{VID}.cues.json"
+    cache.meta_path.write_text("{hỏng", encoding="utf-8")
+    r = client.get(f"/videos/{VID}/files/vi.srt")
+    assert r.status_code == 200 and _filename_star(r.headers["content-disposition"]) == f"{VID}.vi.srt"
+
+
+@pytest.mark.parametrize("path, status", [
+    (f"/videos/{VID}/files/meta.json", 404),
+    (f"/videos/{VID}/files/source.json", 404),
+    (f"/videos/{VID}/files/..%2Fmeta.json", 404),
+    (f"/videos/{VID}/files/%2E%2E", 404),
+    ("/videos/bad id/files/vi.srt", 422),
+    ("/videos/zyxwvutsrqp/files/vi.srt", 404),  # chưa dịch
+])
+def test_download_rejects(make_client: Any, path: str, status: int) -> None:
+    client, s, _ = make_client()
+    _translated_with_title(s, VID, "x")
+    (s.cache_dir / "zyxwvutsrqp").mkdir()
+    assert client.get(path).status_code == status
+
+
+def test_download_missing_srt_regenerated_like_export(make_client: Any, tmp_path: Any) -> None:
+    from vietsub.export import export_video
+
+    client, s, _ = make_client()
+    cache = _translated_with_title(s, VID, "T")
+    cache.path("en.srt").unlink()
+    body = client.get(f"/videos/{VID}/files/en.srt")
+    assert body.status_code == 200
+    assert not cache.path("en.srt").exists()  # không ghi vào cache
+    export_video(cache, tmp_path / "out", max_chars=s.cue_max_chars_per_line)
+    assert body.content == (tmp_path / "out" / VID / "en.srt").read_bytes()
+
+
+def test_list_and_downloads_are_read_only(make_client: Any) -> None:
+    from tests.test_library import make_video, snapshot
+    from vietsub.models import Meta
+
+    client, s, manager = make_client()
+    cache = _translated_with_title(s, VID, "Xong")
+    _translated_with_title(s, "zyxwvutsrqp", "Thiếu srt").path("vi.srt").unlink()
+    make_video(s, "pz74r-4dGfQ", meta=Meta(title="dở"), cues=False)
+    before = snapshot(s.cache_dir)
+    assert client.get("/videos").status_code == 200
+    for vid in (VID, "zyxwvutsrqp", "pz74r-4dGfQ"):
+        for name in ("en.srt", "vi.srt", "cues.json"):
+            client.get(f"/videos/{vid}/files/{name}")
+    assert client.get("/dashboard").status_code == 200
+    assert snapshot(s.cache_dir) == before and manager.jobs == {}
+    assert cache.path("vi.srt").exists()
