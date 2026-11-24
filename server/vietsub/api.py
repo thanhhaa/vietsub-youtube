@@ -13,6 +13,9 @@
 | POST | /subs/{video_id}/review/glossary | `{terms, exclude, unallow?}` → (gỡ khỏi danh sách cho phép) + ghi file ghi đè + reglossary, trả báo cáo |
 | POST | /subs/{video_id}/review/ignore | `{key, ignored}` → trả báo cáo |
 | POST | /review/allowlist | `{word, resolve?, video_id?}` → `{ok, added, unexcluded}` (D45) |
+| GET  | /videos | `{videos, totals}`: mọi video trong cache, mới nhất trước; chỉ đọc (D78) |
+| GET  | /videos/{video_id}/files/{name} | tải `en.srt` / `vi.srt` / `cues.json` (attachment); 404 tên lạ hoặc chưa dịch (D84) |
+| GET  | /dashboard | trang HTML tĩnh liệt kê video, gọi `/videos` cùng origin; kèm CSP (D77, D82) |
 
 CORS chỉ cho origin `chrome-extension://<extension_id>`; không bao giờ `*`.
 Không phản hồi nào chứa API key (key chỉ nằm trong `Settings.openai_api_key`, `SecretStr`).
@@ -22,11 +25,13 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import quote
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 from vietsub import __version__
@@ -35,11 +40,17 @@ from vietsub.config import Settings
 from vietsub.ids import is_valid_video_id
 from vietsub.glossary import OverridesError
 from vietsub.jobs import JobConflict, JobManager, JobSpec
+from vietsub.library import VideoLibrary, list_videos
 from vietsub.models import GlossaryTerm
 from vietsub.pipeline import PipelineError, parse_force, reglossary
 from vietsub.validate import AllowlistError
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+DASHBOARD_HTML = Path(__file__).parent / "static" / "dashboard.html"
+# Trình duyệt chặn mọi tài nguyên không đến từ chính server (D82, spec "Trang dashboard").
+DASHBOARD_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                 "style-src 'self' 'unsafe-inline'; img-src 'self'")
 
 
 class JobRequest(BaseModel):
@@ -94,6 +105,27 @@ class AllowRequest(BaseModel):
 
 
 MAX_PHRASES = 20
+
+
+DOWNLOAD_MEDIA_TYPES = {
+    "en.srt": "application/x-subrip; charset=utf-8",
+    "vi.srt": "application/x-subrip; charset=utf-8",
+    "cues.json": "application/json",
+}
+
+
+def download_filename(title: str | None, video_id: str, name: str) -> str:
+    """`<tiêu đề> [<id>].<name>` — tiêu đề làm sạch như tên file mặc định của yt-dlp (D84)."""
+    from yt_dlp.utils import sanitize_filename
+
+    clean = sanitize_filename(title).strip() if title else ""
+    return f"{clean} [{video_id}].{name}" if clean else f"{video_id}.{name}"
+
+
+def content_disposition(filename: str) -> str:
+    """`attachment` kèm `filename` ASCII dự phòng và `filename*` UTF-8 (RFC 6266/5987)."""
+    fallback = "".join(c if 32 <= ord(c) < 127 and c not in '"\\' else "_" for c in filename)
+    return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
 
 def _check_video_id(video_id: str) -> None:
@@ -155,6 +187,39 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
             raise HTTPException(status_code=404, detail="Video chưa có phụ đề")
         # `stale_from` chỉ có trong phản hồi; cues.json trên đĩa và bản xuất không có (D75)
         return JSONResponse({**read_json(path), "stale_from": cache.stale_from(settings)})
+
+    @app.get("/videos", response_model=VideoLibrary)
+    def get_videos() -> VideoLibrary:
+        # chỉ đọc cache; trạng thái `running` lấy từ JobManager (D79)
+        return list_videos(settings, active=lambda v: jobs.active_job(v) is not None)
+
+    @app.get("/videos/{video_id}/files/{name}")
+    def get_video_file(video_id: str, name: str) -> Response:
+        from vietsub.export import file_bytes
+
+        _check_video_id(video_id)
+        if name not in DOWNLOAD_MEDIA_TYPES:  # danh sách cố định: không đọc file nào khác (D84)
+            raise HTTPException(status_code=404, detail=f"Không có file {name!r} để tải")
+        cache = VideoCache(settings.cache_dir, video_id)
+        if not cache.step_path("cues").is_file():
+            raise HTTPException(status_code=404, detail="Video chưa có phụ đề")
+        try:
+            data = file_bytes(cache, name, settings.cue_max_chars_per_line)
+        except Exception as exc:  # noqa: BLE001 — cues.json hỏng
+            raise HTTPException(status_code=500, detail=f"Không đọc được {name}: {exc}") from exc
+        try:
+            title = cache.load_meta().title
+        except Exception:  # noqa: BLE001 — meta.json hỏng chỉ làm mất tiêu đề trong tên file
+            title = None
+        return Response(data, media_type=DOWNLOAD_MEDIA_TYPES[name], headers={
+            "Content-Disposition": content_disposition(download_filename(title, video_id, name)),
+        })
+
+    @app.get("/dashboard", include_in_schema=False)
+    def get_dashboard() -> FileResponse:
+        return FileResponse(DASHBOARD_HTML, media_type="text/html; charset=utf-8",
+                            # no-cache: trình duyệt luôn hỏi lại (ETag) → không hiện trang cũ sau khi cập nhật
+                            headers={"Content-Security-Policy": DASHBOARD_CSP, "Cache-Control": "no-cache"})
 
     @app.post("/subs/{video_id}/reglossary")
     def post_reglossary(video_id: str) -> JSONResponse:

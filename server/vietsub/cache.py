@@ -269,16 +269,27 @@ class VideoCache:
         meta = meta if meta is not None else self.load_meta()
         return self.step_path(step).exists() and meta.step_keys.get(step) == keys[step]
 
-    def stale_from(self, settings: Settings) -> str | None:
+    def stale_from(
+        self,
+        settings: Settings,
+        *,
+        glossary_prompt: str | None = None,
+        translate_prompt: str | None = None,
+    ) -> str | None:
         """Bước sớm nhất (tên bên ngoài) có kết quả không còn khớp code và cấu hình hiện tại (D75).
 
         So khoá tính lại từ cấu hình và file trong cache với `meta.step_keys` theo thứ tự `STEPS`;
         thiếu file đầu ra cũng tính là cũ. Chỉ đọc. Lỗi (file hỏng…) → `None` kèm log, để không đẩy
         người dùng vào một lần chép lại tốn phí chỉ vì lỗi đọc file.
+
+        `glossary_prompt`/`translate_prompt`: prompt đã đọc sẵn, để khi tính cho nhiều video không
+        phải đọc lại file prompt mỗi lần (D81). `None` → `StepKeys` tự đọc file prompt.
         """
         try:
             meta = self.load_meta()
-            keys = StepKeys(settings, self)
+            keys = StepKeys(
+                settings, self, glossary_prompt=glossary_prompt, translate_prompt=translate_prompt
+            )
             for step in STEPS:
                 if not self.is_fresh(step, keys, meta):
                     return external_step_name(step)

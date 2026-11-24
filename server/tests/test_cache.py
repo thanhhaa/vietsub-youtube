@@ -245,3 +245,16 @@ def test_stale_from_missing_output(settings: Settings) -> None:
     cache = _fresh_cache(settings)
     cache.step_path("translation").unlink()
     assert cache.stale_from(settings) == "translation"
+
+
+def test_stale_from_uses_given_prompts(settings: Settings) -> None:
+    """D81: prompt truyền vào thay cho file prompt; mặc định vẫn đọc file như cũ."""
+    from vietsub.glossary import glossary_prompt_text
+    from vietsub.translate import translate_prompt_text
+
+    cache = _fresh_cache(settings)
+    assert cache.stale_from(settings) is None
+    real = {"glossary_prompt": glossary_prompt_text(), "translate_prompt": translate_prompt_text()}
+    assert cache.stale_from(settings, **real) is None
+    assert cache.stale_from(settings, **{**real, "glossary_prompt": "prompt khác"}) == "glossary"
+    assert cache.stale_from(settings, **{**real, "translate_prompt": "prompt khác"}) == "translation"
