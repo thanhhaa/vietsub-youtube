@@ -24,7 +24,9 @@ VERSION="$(tr -d '[:space:]' < "${SERVER_DIR}/.python-version")"
 
 echo "==> Cài Python ${VERSION} vào ${INSTALL_DIR}"
 mkdir -p "${INSTALL_DIR}"
-UV_PYTHON_INSTALL_DIR="${INSTALL_DIR}" uv python install --managed-python "${VERSION}"
+# --no-bin: không đặt lệnh python3.x vào ~/.local/bin. Nếu có, mọi script gọi python3.x trên PATH sẽ chạy
+# đúng bản Python mà Keychain tin, mất tác dụng của việc tách riêng.
+UV_PYTHON_INSTALL_DIR="${INSTALL_DIR}" uv python install --managed-python --no-bin "${VERSION}"
 
 FOUND="$(UV_PYTHON_INSTALL_DIR="${INSTALL_DIR}" uv python find --managed-python "${VERSION}")"
 PYTHON="$("${FOUND}" -c 'import os, sys; print(os.path.realpath(sys.executable))')"

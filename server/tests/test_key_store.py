@@ -210,3 +210,4 @@ def test_setup_script_is_valid_bash() -> None:
         subprocess.run(["shellcheck", str(script)], check=True)
     text = script.read_text(encoding="utf-8")
     assert '"${HOME}/.vietsub/python"' in text and "--identifier" in text and "uv sync" in text
+    assert "--no-bin" in text  # không đưa Python riêng lên PATH (~/.local/bin)
