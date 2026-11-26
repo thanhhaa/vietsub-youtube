@@ -857,3 +857,42 @@ Không video nào có "gonna" hay "gotta" trong kết quả của cả bốn d�
 Deepgram và Rev.ai giữ dạng nói tắt tốt nhất (94%). Rev.ai sai ít từ hơn nhưng phải đợi job bất đồng bộ. Deepgram trả
 kết quả ngay trong một request nhưng thỉnh thoảng bị treo. Thứ tự được chọn: Deepgram → Rev.ai → AssemblyAI →
 Whisper (D96–D106). Whisper xếp cuối vì gần như không giữ dạng nói tắt và `whisper-1` ngừng hoạt động 2027-02-26.
+
+## remove-glossary-add-word-lookup — so chất lượng dịch trước/sau (task 10.3, 2026-11-26)
+
+Video benchmark: [dtAJ2dOd3ko](https://www.youtube.com/watch?v=dtAJ2dOd3ko) "/handoff is my new favourite skill"
+(12:24, transcription, 134 câu, nhiều thuật ngữ lập trình). Chạy trên **bản sao cache** (cache thật không đổi), tắt
+đồng bộ R2, không xuất file: `vietsub run dtAJ2dOd3ko --force translation` với `gpt-5.4-mini`. "Trước" là
+`translation.json` hiện có (glossary 30 mục có nghĩa); "sau" là bước `summary` mới (27 thuật ngữ giữ nguyên, không
+nghĩa, có phiên âm IPA giọng Anh) + prompt dịch mới.
+
+| | Trước (glossary) | Sau (summary + danh sách giữ nguyên) |
+|---|---:|---:|
+| Thời gian / chi phí lần chạy | — | 47 s / $0.043 |
+| Câu có "từ tiếng Anh" — `review.md` của từng phiên bản | 39 | 22 |
+| Câu có "từ tiếng Anh" — cùng bộ đếm mới (danh sách tự động mới + allowlist 38 từ) | 30 | 22 |
+| Câu tỉ lệ độ dài thấp / chữ lạ / mất nhãn người nói | 0 / 0 / 0 | 0 / 0 / 0 |
+
+Hàng thứ hai chưa so được trực tiếp, vì cách đếm cũ dùng glossary làm ngoại lệ. Hàng thứ ba đếm cả hai bản dịch
+bằng cùng một bộ đếm.
+
+**Đọc thử 20 câu** (`random.Random(103)`, bảng: `docs/eval/dtAJ2dOd3ko-sample-remove-glossary.md`):
+- Không câu nào sai nghĩa, rút gọn hay mất ý.
+- 15 câu tương đương bản cũ.
+- Câu 20 tốt hơn: "tool calls", "file edits" được dịch thành "gọi tool", "chỉnh sửa file".
+- 3 câu (28, 31, 33) dịch "dumb zone" thành "vùng ngu ngốc". Glossary cũ giữ nguyên "dumb zone"/"smart zone" (khái
+  niệm do diễn giả đặt ra), còn danh sách tự động mới không chọn hai cụm này. Cả hai cách đều hiểu được, nhưng
+  bản cũ khớp lời nói hơn. Người dùng có thể thêm hai cụm vào danh sách cho phép để giữ nguyên.
+- Câu 87: "phiên prototype" trở thành "session prototype", thống nhất với thuật ngữ `session` được giữ nguyên.
+
+**Từ tiếng Anh còn sót ở bản mới (ngoài mẫu):**
+- Câu 46 để nguyên "essentially" ở cuối câu: đây là lỗi thật, `review.md` có báo.
+- Câu 73 "current Q2 collapses" là chỗ transcript nhận sai, không phải lỗi dịch.
+- Lỗi lặp nhiều nhất vẫn là "harness" (3 câu), giống bản cũ.
+
+**Lỗi tìm ra khi chạy thật (đã sửa):** sau khi làm mới, `meta.json` vẫn giữ `step_keys`/`step_usage` của bước
+`glossary_llm`, nên tổng chi phí trong cache bị cộng cả token của glossary cũ. Lần tạo lại tóm tắt giờ bỏ các mục
+này (`LEGACY_STEPS`). Test: `test_pipeline.py::test_refresh_drops_legacy_glossary_step_usage_and_key`.
+
+Kết luận: bỏ glossary không làm giảm chất lượng. Số câu có từ tiếng Anh giảm từ 30 xuống 22 khi đếm cùng một cách.
+Riêng khái niệm do diễn giả tự đặt ra có thể bị dịch thay vì giữ nguyên. Cần đọc bảng mẫu để kiểm lại.
