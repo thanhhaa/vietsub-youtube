@@ -54,6 +54,12 @@ Bản cài đặt duy nhất trong change này là `KeychainKeyStore`: dùng th�
 - *Phương án khác:* server ghi key vào `server/.env`. File chữ thường trên đĩa, dễ lọt vào backup hay commit nhầm, và Claude không được đọc/sửa `.env*`. Bị loại.
 - *Phương án khác:* file key mã hoá bằng passphrase. Phải nhập passphrase mỗi lần khởi động server. Keychain đã được khoá theo mật khẩu đăng nhập macOS nên không cần.
 
+**Python riêng cho vietsub (2026-11-26).** Keychain tin theo *chương trình* đọc mục (binary Python và chữ ký code của nó), không theo script hay dự án. Nếu server chạy bằng Python dùng chung (Homebrew hay bản uv mặc định), thì mọi script khác chạy bằng chính Python đó, ví dụ một repo demo tải từ GitHub, cũng đọc được các mục `vietsub` mà không có hộp hỏi. Vì vậy server chạy bằng một bản Python chỉ dành cho vietsub:
+- Script `server/scripts/setup-python.sh` cài CPython do uv quản lý (theo `server/.python-version`) vào thư mục riêng `~/.vietsub/python` (`UV_PYTHON_INSTALL_DIR`). Script ký lại binary đó kiểu ad-hoc với identifier `vietsub.python` (`codesign --force --sign - --identifier vietsub.python`), để code hash của nó khác mọi bản Python khác trên máy, kể cả bản uv cùng phiên bản. Sau đó script tạo lại `server/.venv` từ binary này (`uv venv --python <đường dẫn>`, `uv sync`). Script chạy lại nhiều lần được. Nâng cấp Python thì chạy lại script; chữ ký đổi nên macOS hỏi quyền lại một lần.
+- `make_key_store()` kiểm tra `sys.executable` (đã giải symlink) có nằm trong `~/.vietsub/python` không. Không nằm trong đó thì server vẫn chạy, nhưng log cảnh báo một lần, kèm lệnh chạy script. `GET /keys` trả thêm `dedicated_python: bool`, để tab "Dịch vụ AI" hiện lời nhắc.
+- *Giới hạn:* cách này chỉ chặn script lạ chạy bằng Python khác, là trường hợp phổ biến. Code độc nhắm đúng vietsub mà gọi thẳng `~/.vietsub/python/…/python3` thì Keychain vẫn tin, và nó vẫn đọc được `server/.env`. Biện pháp chính vẫn là key có giới hạn chi tiêu và không chạy code lạ trên tài khoản này (ghi trong README, task 9.2). Keychain so khớp ứng dụng đã ký ad-hoc theo code hash hay theo đường dẫn chưa được kiểm chứng trên máy. Task 4.7 phải xác nhận rằng đọc mục `vietsub` bằng Python Homebrew thì hiện hộp hỏi, còn bằng Python của vietsub thì không.
+- *Phương án khác:* đặt ACL của mục thành "Ask for Keychain password". An toàn nhất, nhưng mỗi job hay mỗi lần tra từ đều phải xác nhận, nên job chạy nền bị chặn. Không chọn.
+
 ### D109. Danh sách dịch vụ cố định, kiểm tra key qua server
 Server có `providers.py` khai báo đúng 4 dịch vụ: `id`, nhãn, loại key, request kiểm tra (đọc, không tốn phí). Request kiểm tra dự kiến: OpenAI `GET /v1/models`, Deepgram `GET /v1/projects`, Rev.ai `GET /speechtotext/v1/account`, AssemblyAI `GET /v2/transcript?limit=1`; phải đối chiếu tài liệu chính thức khi implement. Gọi bằng `urllib` như các adapter ASR. Extension có `providers.js` chỉ chứa id, nhãn và loại key để vẽ tab. `manifest.json` **không** thêm host của dịch vụ AI.
 
@@ -218,7 +224,8 @@ Lệnh chạy một lần lúc triển khai (Migration Plan bước 4). Sau đó
 ## Risks / Trade-offs
 
 - [Ai có quyền vào tài khoản macOS của bạn vẫn lấy được key] Keychain mở khoá theo mật khẩu đăng nhập, và key nằm trong bộ nhớ tiến trình Python khi đang dùng. → Không tránh được với bất kỳ cách nào có gọi API; mức này tương đương mọi ứng dụng desktop giữ key.
-- [Keychain hỏi quyền "python wants to use your confidential information" khi đường dẫn Python đổi, ví dụ sau khi tạo lại `.venv`] → Ghi trong README: chọn "Always Allow". Lỗi đọc Keychain được trả thành thông báo rõ ràng, không làm sập server.
+- [Keychain hỏi quyền "python wants to use your confidential information" khi binary Python đổi, ví dụ sau khi chạy lại `setup-python.sh` để nâng cấp] → Ghi trong README: chỉ chọn "Always Allow" khi hộp hỏi hiện đúng lúc vừa chạy script và đường dẫn là `~/.vietsub/python`. Lỗi đọc Keychain được trả thành thông báo rõ ràng, không làm sập server.
+- [Script lạ chạy bằng cùng Python với server đọc được key mà không có hộp hỏi] → Python riêng cho vietsub (D108). Phần còn lại (code độc nhắm đúng vietsub) chỉ giảm được bằng key có giới hạn chi tiêu và không chạy code lạ trên cùng tài khoản.
 - [Tra từ không chạy khi server tắt] → Chấp nhận. Hộp tra từ báo cần chạy server; phát âm và từ đã lưu vẫn dùng được.
 - [Mất private key trong Keychain (xoá nhầm)] → Server tạo cặp khoá mới lúc khởi động; popup luôn lấy public key mới trước mỗi lần lưu nên không lệch. Key dịch vụ đã cất không phụ thuộc cặp khoá này.
 - [Bấm từ trên overlay đụng với cử chỉ của player YouTube (bấm để dừng, bấm đúp để toàn màn hình)] → `stopPropagation` trên span; kiểm tra tay ở cả chế độ thường, rạp hát và toàn màn hình.
@@ -230,7 +237,7 @@ Lệnh chạy một lần lúc triển khai (Migration Plan bước 4). Sau đó
 
 1. ~~Merge `add-transcribe-providers` vào `main`, rồi rebase nhánh~~ Đã xong (rebase lên 5a6e0da, 644 test server và 108 test extension xanh). Trước khi implement: pull `main` và rebase lại lần nữa.
 2. Implement theo `tasks.md`; server và extension có thể làm song song sau nhóm 1.
-3. Triển khai: `uv sync` (thêm `keyring`, `cryptography`), khởi động lại `uv run vietsub serve` (lần đầu tạo cặp khoá trong Keychain), reload extension ở `chrome://extensions`, nhập key ở tab "Dịch vụ AI" hoặc để nguyên `server/.env`.
+3. Triển khai: `server/scripts/setup-python.sh` (Python riêng cho vietsub, tạo lại `.venv` và `uv sync`), khởi động lại `uv run vietsub serve` (lần đầu tạo cặp khoá trong Keychain), reload extension ở `chrome://extensions`, nhập key ở tab "Dịch vụ AI" hoặc để nguyên `server/.env`.
 4. Dữ liệu cũ: chạy `uv run vietsub cleanup-glossary --dry-run`, người dùng xem danh sách, rồi chạy không có `--dry-run` để xoá `glossary_llm.json` của mọi video và file glossary ghi đè (D121). Không dùng lại gì từ dữ liệu cũ.
 5. Rollback: `git revert` rồi reload. Code cũ đọc cache mới thì thấy thiếu `glossary_llm.json` và sẽ tạo lại glossary khi làm mới video; `summary.json` thừa không gây lỗi. File glossary ghi đè đã xoá thì không lấy lại được (code cũ coi như file rỗng).
 
