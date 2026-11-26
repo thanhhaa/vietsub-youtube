@@ -10,6 +10,7 @@
 
   const C = root.VietsubCues;
   const SEL = root.VietsubSelectors;
+  const G = root.VietsubGlossary;
 
   const BASE_FONT_PX = 20; // × fontScale / 100 (D60)
   const LINE_HEIGHT = 1.45;
@@ -157,11 +158,11 @@ body {
       );
 
       const cur = !notice && win3 && win3.current >= 0 ? view.cues[win3.current] : null;
-      const termLines = cur && settings.showTerms ? C.glossaryLines(cur, view.glossaryEntries || []) : [];
+      const termLines = cur && settings.showTerms ? G.termRows(cur, view.glossaryEntries || []) : [];
       dom.terms.replaceChildren(
-        ...termLines.map(({ term, meaning }) => {
+        ...termLines.map(({ head, rest }) => {
           const row = mk("div", "vf-term");
-          row.append(mk("b", null, term), dom.win.document.createTextNode(` — ${meaning}`));
+          row.append(mk("b", null, head), dom.win.document.createTextNode(rest));
           return row;
         }),
       );

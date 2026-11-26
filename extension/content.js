@@ -3,7 +3,8 @@
  * khung thuật ngữ, ẩn phụ đề gốc. Không gọi server trực tiếp — mọi request đi qua
  * background (api.js) bằng message theo ý nghĩa.
  * Bảng "Kiểm tra bản dịch" (panel.js, D35) có khi video có phụ đề từ server local; sau thao tác
- * làm đổi bản dịch/glossary, phụ đề được tải lại tại chỗ (không tải lại trang).
+ * làm đổi bản dịch, phụ đề được tải lại tại chỗ (không tải lại trang). Khung thuật ngữ lấy từ glossary của người
+ * dùng (`glossary:<src>-<tgt>` trong storage.local, D112) và vẽ lại khi glossary đổi.
  * Popup hỏi trạng thái qua message `getStatus` và bật/tắt qua `setEnabled` (D38). Phụ đề nạp tay
  * (`srt:<id>` trong storage.local, D42) đổi thì tải lại phụ đề của video đang xem.
  */
@@ -24,7 +25,7 @@
     videoId: null,
     status: "checking",
     cues: [],
-    glossaryEntries: [], // glossary của người dùng (D112), nạp ở task 8.1
+    glossaryEntries: [], // glossary của người dùng (D112), nạp bằng loadGlossary()
     stage: null,
     progress: 0,
     message: "",
@@ -98,10 +99,7 @@
     send,
     store: glossaryStore,
     speaker: self.VietsubSpeak.createSpeaker({ synth: self.speechSynthesis, Utterance: self.SpeechSynthesisUtterance }),
-    getTarget: async () => {
-      const got = await chrome.storage.local.get("aiSettings");
-      return (got.aiSettings && got.aiSettings.targetLang) || "";
-    },
+    getTarget: () => targetLang(),
     video: {
       isPlaying: () => {
         const v = getVideo();
@@ -114,6 +112,23 @@
       },
     },
   });
+  /** Ngôn ngữ đích từ cài đặt tab "Dịch vụ AI" (D119). */
+  async function targetLang() {
+    const got = await chrome.storage.local.get("aiSettings");
+    return self.VietsubLangs.normalizeTarget(got.aiSettings && got.aiSettings.targetLang);
+  }
+
+  /** Nạp glossary của cặp ngôn ngữ đang dùng vào khung thuật ngữ (overlay và hộp nổi), task 8.1. */
+  async function loadGlossary() {
+    try {
+      state.glossaryEntries = await glossaryStore.list(self.VietsubLangs.SOURCE_LANG, await targetLang());
+    } catch (_) {
+      state.glossaryEntries = [];
+    }
+    state.dirty = true;
+    floating.refresh();
+  }
+
   /** Vùng chọn trên dòng EN: chỉ số token của từ đầu/cuối, `dragging` khi đang giữ chuột. */
   const sel = { tokens: [], cue: null, anchor: -1, focus: -1, dragging: false };
   // Sự kiện chuột trên từ và trong hộp không được tới player (không phát/dừng, không toàn màn hình, D111).
@@ -221,7 +236,7 @@
     },
   });
 
-  /** Tải lại phụ đề tại chỗ sau khi bản dịch/glossary đổi: giữ trạng thái bật/tắt, không nháy. */
+  /** Tải lại phụ đề tại chỗ sau khi bản dịch đổi: giữ trạng thái bật/tắt, không nháy. */
   async function refreshSubs() {
     if (state.status !== "on" && state.status !== "off") return loadSubs();
     const session = state.session;
@@ -509,10 +524,10 @@
     setEnLine(cue ? cue.en : "");
     setLine(ui.vi, cue ? cue.vi : "");
     ui.terms.replaceChildren();
-    const lines = cue && settings.showTerms ? C.glossaryLines(cue, state.glossaryEntries) : [];
-    for (const { term, meaning } of lines) {
+    const lines = cue && settings.showTerms ? self.VietsubGlossary.termRows(cue, state.glossaryEntries) : [];
+    for (const { head, rest } of lines) {
       const row = el("div", "vietsub-term");
-      row.append(el("b", null, term), document.createTextNode(` — ${meaning}`));
+      row.append(el("b", null, head), document.createTextNode(rest));
       ui.terms.appendChild(row);
     }
     ui.terms.hidden = lines.length === 0;
@@ -744,6 +759,8 @@
       for (const [key, change] of Object.entries(changes)) next[key] = change.newValue;
       settings = C.normalizeSettings(next);
       applySettings();
+    } else if (area === "local" && Object.keys(changes).some((k) => k.startsWith("glossary:") || k === "aiSettings")) {
+      loadGlossary(); // thêm/sửa/xoá từ ở hộp tra từ hoặc tab Glossary → khung thuật ngữ vẽ lại ngay
     } else if (area === "local" && changes.serverUrl && state.videoId) {
       teardown(); // đổi địa chỉ server → tải lại phụ đề theo địa chỉ mới
       ensureUi();
@@ -770,5 +787,6 @@
     else ensureUi();
   }, 1000);
 
+  loadGlossary();
   onNavigate();
 })();

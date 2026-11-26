@@ -27,13 +27,27 @@
     return String(value == null ? "" : value).replace(/\s+/g, " ").trim().slice(0, max);
   }
 
-  /** Dạng hiển thị `<Từ> /<IPA>/ (<từ loại>): <Nghĩa>` (D112): `head` in đậm, `rest` là phần còn lại. */
+  /**
+   * Dạng hiển thị `<Từ> /<IPA>/ (<từ loại>): <Nghĩa>` (D112): `head` in đậm, `rest` là phần còn lại. Chữ cái đầu của
+   * từ viết hoa (từ đã có chữ hoa như "AI", "AlexNet", "iPhone" giữ nguyên).
+   */
   function entryLabel(entry) {
     const e = entry || {};
-    const head = e.lemma || e.term || "";
+    const word = String(e.lemma || e.term || "");
+    // đã có chữ hoa (AI, AlexNet, iPhone) → giữ nguyên cách viết; toàn chữ thường → viết hoa chữ cái đầu
+    const head = /\p{Lu}/u.test(word) ? word : word.charAt(0).toUpperCase() + word.slice(1);
     const reading = e.reading ? ` /${e.reading}/` : "";
     const pos = e.pos || e.part_of_speech ? ` (${e.pos || e.part_of_speech})` : "";
     return { head, rest: `${reading}${pos}: ${e.meaning || ""}` };
+  }
+
+  /**
+   * Dòng của khung thuật ngữ cho một cue (task 8.1): các mục sổ từ có trong câu EN (`glossaryLines`, D113) theo
+   * dạng `entryLabel`. Dùng chung cho overlay và hộp nổi.
+   */
+  function termRows(cue, entries) {
+    const Cues = root.VietsubCues || (typeof require === "function" ? require("./cues.js") : null);
+    return Cues.glossaryLines(cue, entries).map(entryLabel);
   }
 
   const byNewest = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
@@ -130,7 +144,7 @@
     return { list, get, upsert, remove, eviction, clearEviction };
   }
 
-  const api = { LIMIT, normKey, storageKey, evictionKey, entryLabel, createGlossaryStore };
+  const api = { LIMIT, normKey, storageKey, evictionKey, entryLabel, termRows, createGlossaryStore };
   root.VietsubGlossary = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof self !== "undefined" ? self : globalThis);
