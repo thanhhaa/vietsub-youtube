@@ -157,11 +157,11 @@ body {
       );
 
       const cur = !notice && win3 && win3.current >= 0 ? view.cues[win3.current] : null;
-      const termLines = cur && settings.showTerms ? C.termLines(cur, view.glossaryMap || new Map()) : [];
+      const termLines = cur && settings.showTerms ? C.glossaryLines(cur, view.glossaryEntries || []) : [];
       dom.terms.replaceChildren(
-        ...termLines.map(({ en, vi }) => {
+        ...termLines.map(({ term, meaning }) => {
           const row = mk("div", "vf-term");
-          row.append(mk("b", null, en), dom.win.document.createTextNode(` — ${vi}`));
+          row.append(mk("b", null, term), dom.win.document.createTextNode(` — ${meaning}`));
           return row;
         }),
       );

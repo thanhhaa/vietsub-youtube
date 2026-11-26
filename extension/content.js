@@ -24,7 +24,7 @@
     videoId: null,
     status: "checking",
     cues: [],
-    glossaryMap: new Map(),
+    glossaryEntries: [], // glossary của người dùng (D112), nạp ở task 8.1
     stage: null,
     progress: 0,
     message: "",
@@ -105,7 +105,7 @@
       status: subsVisible() ? "on" : state.status,
       message: state.message,
       cues: state.cues,
-      glossaryMap: state.glossaryMap,
+      glossaryEntries: state.glossaryEntries,
       settings,
       videoId: state.videoId,
     }),
@@ -124,7 +124,6 @@
     if (session !== state.session || !res.ok || res.result.status !== "found") return;
     const data = res.result.data || {};
     state.cues = Array.isArray(data.cues) ? data.cues : [];
-    state.glossaryMap = C.buildGlossaryMap(data.glossary);
     rememberSource(res.result);
     state.lastIdx = -2;
     state.dirty = true;
@@ -386,10 +385,10 @@
     setLine(ui.en, cue ? cue.en : "");
     setLine(ui.vi, cue ? cue.vi : "");
     ui.terms.replaceChildren();
-    const lines = cue && settings.showTerms ? C.termLines(cue, state.glossaryMap) : [];
-    for (const { en, vi } of lines) {
+    const lines = cue && settings.showTerms ? C.glossaryLines(cue, state.glossaryEntries) : [];
+    for (const { term, meaning } of lines) {
       const row = el("div", "vietsub-term");
-      row.append(el("b", null, en), document.createTextNode(` — ${vi}`));
+      row.append(el("b", null, term), document.createTextNode(` — ${meaning}`));
       ui.terms.appendChild(row);
     }
     ui.terms.hidden = lines.length === 0;
@@ -489,7 +488,6 @@
     }
     const data = res.result.data || {};
     state.cues = Array.isArray(data.cues) ? data.cues : [];
-    state.glossaryMap = C.buildGlossaryMap(data.glossary);
     rememberSource(res.result);
     setStatus("on"); // video đã dịch → hiện ngay, không phải bấm
     panel.setVideo(res.result.source === "local" ? videoId : null); // nguồn file không có báo cáo
@@ -532,7 +530,6 @@
     if (res.result.status !== "found") return failRefresh({ message: "server không trả phụ đề sau khi làm mới" });
     const data = res.result.data || {};
     state.cues = Array.isArray(data.cues) ? data.cues : [];
-    state.glossaryMap = C.buildGlossaryMap(data.glossary);
     rememberSource(res.result);
     const from = state.refresh.from;
     state.refresh = null;
@@ -576,7 +573,6 @@
     stopPolling();
     hideNotice();
     state.cues = [];
-    state.glossaryMap = new Map();
     state.source = null;
     state.files = null;
     state.staleFrom = null;

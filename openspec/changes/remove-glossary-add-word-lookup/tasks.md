@@ -48,9 +48,9 @@ Commit: mỗi nhóm task xong và test xanh thì commit một lần trên nhánh
 
 ## 5. Extension: nền tảng ngôn ngữ, sổ từ, so khớp (D112, D113, D119)
 
-- [ ] 5.1 Tạo `langs.js` (`TARGET_LANGS` chỉ có `vi`, `READING_SYSTEMS = {en: "IPA"}`, `pairKey(src, tgt)`). Xác minh bằng `tests/langs.test.js`.
-- [ ] 5.2 Tạo `glossary-store.js`: `normKey`, `upsert` (cập nhật tại chỗ, không trùng), `remove`, `list` (mới nhất trước, lọc theo chữ), giới hạn 5000 mục bỏ mục cũ nhất. Nhận vào một đối tượng storage để test không cần `chrome`. Xác minh bằng `tests/glossary-store.test.js` theo các scenario "Tra lại từ đã có", "Vượt giới hạn" và "Lọc".
-- [ ] 5.3 Trong `cues.js`, thay `buildGlossaryMap`/`termLines` bằng `glossaryLines(cue, entries)` theo D113. Bỏ `terms`/`glossary` khỏi `parseCuesJson` và `mergeSrt`, bỏ nhãn bước `glossary`/`overrides`. Xác minh bằng `tests/cues.test.js`: các scenario "Số nhiều", "Từ nằm trong từ khác", "Cụm nhiều từ"; "File cũ có glossary" trả cue không có `terms`; fixture `pipeline_cues_full.json` vẫn đọc đủ số cue.
+- [x] 5.1 Tạo `langs.js` (`TARGET_LANGS` chỉ có `vi`, `READING_SYSTEMS = {en: "IPA"}`, `pairKey(src, tgt)`). Xác minh bằng `tests/langs.test.js`.
+- [x] 5.2 Tạo `glossary-store.js`: `normKey`, `upsert` (cập nhật tại chỗ, không trùng), `remove`, `list` (mới nhất trước, lọc theo chữ), giới hạn 5000 mục bỏ mục cũ nhất. Nhận vào một đối tượng storage để test không cần `chrome`. Xác minh bằng `tests/glossary-store.test.js` theo các scenario "Tra lại từ đã có", "Vượt giới hạn" và "Lọc".
+- [x] 5.3 Trong `cues.js`, thay `buildGlossaryMap`/`termLines` bằng `glossaryLines(cue, entries)` theo D113. Bỏ `terms`/`glossary` khỏi `parseCuesJson` và `mergeSrt`, bỏ nhãn bước `glossary`/`overrides`. Xác minh bằng `tests/cues.test.js`: các scenario "Số nhiều", "Từ nằm trong từ khác", "Cụm nhiều từ"; "File cũ có glossary" trả cue không có `terms`; fixture `pipeline_cues_full.json` vẫn đọc đủ số cue.
 
 ## 6. Extension: popup chia tab và tab Dịch vụ AI (D109, D118, D124)
 

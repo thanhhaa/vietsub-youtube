@@ -142,9 +142,9 @@
         }
         if (!value || typeof value !== "object" || !Array.isArray(value.cues)) return null;
         const files = value.files && typeof value.files === "object" ? value.files : {};
-        // nạp từ cues.json (`kind: "cues"`, add-cues-json-import D48) có glossary; nạp từ .srt thì không
-        const glossary = Array.isArray(value.glossary) ? value.glossary : [];
-        return { cues: value.cues, glossary, files };
+        // bản lưu cũ từ cues.json có thể còn `glossary`/`terms`: bỏ qua (D116)
+        const cues = value.cues.map((c) => (c && "terms" in c ? (({ terms, ...rest }) => rest)(c) : c));
+        return { cues, files };
       },
     };
   }

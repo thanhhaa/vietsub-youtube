@@ -269,7 +269,7 @@ test("saveGlossary dùng timeout 30 giây, các message khác 5 giây", async ()
 const SRT_VALUE = {
   v: 1,
   files: { en: "en.srt", vi: "vi.srt" },
-  cues: [{ start: 1, end: 2, en: "Hello", vi: "Xin chào", terms: [] }],
+  cues: [{ start: 1, end: 2, en: "Hello", vi: "Xin chào" }],
   savedAt: 1,
 };
 
@@ -286,7 +286,7 @@ test("nguồn file: có bản nạp tay → source file, không gọi server", a
   const res = await handleMessage(c, { type: "getSubs", videoId: VID });
   assert.deepEqual(res, {
     ok: true,
-    result: { status: "found", source: "file", data: { cues: SRT_VALUE.cues, glossary: [], files: SRT_VALUE.files }, staleFrom: null },
+    result: { status: "found", source: "file", data: { cues: SRT_VALUE.cues, files: SRT_VALUE.files }, staleFrom: null },
   });
   assert.deepEqual(asked, [`srt:${VID}`]);
   assert.equal(fetch.calls.length, 0);
@@ -334,12 +334,12 @@ test("nguồn file: dữ liệu hỏng hoặc storage lỗi → đi tiếp tới
 
 test("nguồn file thiếu `files` → files rỗng", async () => {
   const src = createFileSource({ getItem: async () => ({ cues: [] }) });
-  assert.deepEqual(await src.getSubs(VID), { cues: [], glossary: [], files: {} });
+  assert.deepEqual(await src.getSubs(VID), { cues: [], files: {} });
 });
 
-// --- add-cues-json-import 2.1: nguồn file trả glossary (D48) ---------------------------------
+// --- remove-glossary-add-word-lookup: bản lưu cũ từ cues.json còn glossary/terms (D116) ------
 
-test("nguồn file: bản nạp từ cues.json → getSubs trả glossary và files.cues", async () => {
+test("nguồn file: bản lưu cũ từ cues.json có glossary và terms → getSubs bỏ cả hai", async () => {
   const value = {
     v: 1,
     kind: "cues",
@@ -352,17 +352,13 @@ test("nguồn file: bản nạp từ cues.json → getSubs trả glossary và fi
   const res = await handleMessage(c, { type: "getSubs", videoId: VID });
   assert.deepEqual(res, {
     ok: true,
-    result: { status: "found", source: "file", data: { cues: value.cues, glossary: value.glossary, files: { cues: "cues.json" } }, staleFrom: null },
+    result: {
+      status: "found",
+      source: "file",
+      data: { cues: [{ start: 1, end: 2, en: "Use gradient descent", vi: "Dùng gradient descent" }], files: { cues: "cues.json" } },
+      staleFrom: null,
+    },
   });
-});
-
-test("nguồn file: giá trị cũ không có glossary hoặc glossary sai kiểu → glossary rỗng", async () => {
-  for (const glossary of [undefined, null, "x", { en: "a" }]) {
-    const src = createFileSource({ getItem: async () => ({ ...SRT_VALUE, glossary }) });
-    assert.deepEqual((await src.getSubs(VID)).glossary, [], String(glossary));
-  }
-  const old = await createFileSource({ getItem: async () => SRT_VALUE }).getSubs(VID);
-  assert.deepEqual(old, { cues: SRT_VALUE.cues, glossary: [], files: SRT_VALUE.files });
 });
 
 // --- improve-extension-ux 4.2: resolve / unallow (D45) ---------------------------------------
