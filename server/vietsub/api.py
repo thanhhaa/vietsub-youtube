@@ -21,7 +21,8 @@
 | DELETE | /keys/{provider} | xoá mục Keychain (key trong `server/.env` không xoá được), trả trạng thái |
 | POST | /keys/{provider}/verify | gửi request đọc tới dịch vụ bằng key đang dùng → `{valid, reason, message, status}` (D109) |
 
-Endpoint `/keys*` và `/lookup` chỉ nhận request có `Origin: chrome-extension://<extension_id>` (D125).
+Endpoint `/keys*` và `/lookup` chỉ nhận request có `Origin: chrome-extension://<extension_id>` (D125); không thì 403
+`{error: "extension_id_missing" | "forbidden_origin", message}`.
 
 CORS chỉ cho origin `chrome-extension://<extension_id>`; không bao giờ `*`.
 Không phản hồi nào chứa API key (key chỉ nằm trong `Settings.openai_api_key`, `SecretStr`).
@@ -58,6 +59,17 @@ from vietsub.pipeline import parse_force
 from vietsub.validate import AllowlistError
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+EXTENSION_ID_MISSING = ("Server chưa đặt VIETSUB_EXTENSION_ID trong server/.env nên từ chối tab Dịch vụ AI và tra từ.")
+FORBIDDEN_ORIGIN = "Chỉ extension Vietsub được gọi endpoint này (VIETSUB_EXTENSION_ID khác ID của extension)."
+
+
+class ExtensionOriginError(Exception):
+    """403 của D125, trả `{error, message}`: `extension_id_missing` hoặc `forbidden_origin`."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code, self.message = code, message
 
 DASHBOARD_HTML = Path(__file__).parent / "static" / "dashboard.html"
 # Trình duyệt chặn mọi tài nguyên không đến từ chính server (D82, spec "Trang dashboard").
@@ -122,9 +134,10 @@ def create_app(
 
     def require_extension_origin(request: Request) -> None:
         """D125: chỉ popup/content script của extension đã cấu hình; thiếu `Origin` cũng bị từ chối."""
-        origin = request.headers.get("origin")
-        if extension_origin is None or origin != extension_origin:
-            raise HTTPException(status_code=403, detail="Chỉ extension Vietsub được gọi endpoint này")
+        if extension_origin is None:
+            raise ExtensionOriginError("extension_id_missing", EXTENSION_ID_MISSING)
+        if request.headers.get("origin") != extension_origin:
+            raise ExtensionOriginError("forbidden_origin", FORBIDDEN_ORIGIN)
 
     def _provider(provider: str) -> str:
         if provider not in providers.PROVIDERS:
@@ -142,6 +155,10 @@ def create_app(
     app = FastAPI(title="vietsub", version=__version__, lifespan=lifespan)
     app.state.jobs = jobs
     app.state.key_store = store
+
+    @app.exception_handler(ExtensionOriginError)
+    async def origin_error(request: Request, exc: ExtensionOriginError) -> JSONResponse:
+        return JSONResponse({"error": exc.code, "message": exc.message}, status_code=403)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

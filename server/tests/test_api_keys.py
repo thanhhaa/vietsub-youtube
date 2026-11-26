@@ -48,7 +48,7 @@ def client_for(settings_factory: SettingsFactory, store: MemoryKeyStore):
     clients: list[TestClient] = []
 
     def make(http: FakeHttp | None = None, **overrides: Any) -> TestClient:
-        s = settings_factory(extension_id=EXT, **overrides)
+        s = settings_factory(**{"extension_id": EXT, **overrides})
         app = create_app(s, JobManager(s, runner=lambda *a: 0.0), key_store=store, http=http or FakeHttp())
         c = TestClient(app)
         c.__enter__()
@@ -155,6 +155,15 @@ def test_other_origin_forbidden(client_for: Any, store: MemoryKeyStore, headers:
     assert client.get("/keys/public-key", headers=headers).status_code == 403
     assert client.post("/keys/openai/verify", headers=headers).status_code == 403
     assert store.get("openai") is not None
+
+
+def test_origin_errors_have_codes(client_for: Any) -> None:
+    """403 phân biệt server chưa đặt ID và origin sai, để popup chỉ đúng cách sửa."""
+    wrong = client_for().get("/keys", headers={"Origin": "chrome-extension://otherextensionidxxxxxxxxxxxxxxxx"})
+    assert wrong.status_code == 403 and wrong.json()["error"] == "forbidden_origin"
+    missing = client_for(extension_id="").get("/keys", headers=ORIGIN)
+    assert missing.status_code == 403 and missing.json()["error"] == "extension_id_missing"
+    assert "VIETSUB_EXTENSION_ID" in missing.json()["message"]
 
 
 def test_dashboard_origin_forbidden(client_for: Any) -> None:

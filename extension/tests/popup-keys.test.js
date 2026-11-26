@@ -6,6 +6,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { fakeDocument, serialize, memoryStorage } = require("./fake-dom.js");
 const { encryptKey, createKeysTab, statusText, normalizeAiSettings, SERVER_HINT, PYTHON_HINT } = require("../popup-keys.js");
+const EXT_ID = "abcdefghijklmnopabcdefghijklmnop";
 
 const KEY = "sk-proj-AbCdEf123456";
 const SERVER_DIR = path.join(__dirname, "..", "..", "server");
@@ -42,6 +43,7 @@ function fakeBackground(opts = {}) {
   async function send(msg) {
     sent.push(structuredClone(msg));
     if (opts.down) return { ok: false, error: { kind: "unreachable", message: "down" } };
+    if (opts.forbidden) return { ok: false, error: { kind: "http", status: 403, code: opts.forbidden, message: "Server chưa đặt VIETSUB_EXTENSION_ID." } };
     switch (msg.type) {
       case "getKeys":
         return { ok: true, result: { keys: ids.map(status), dedicated_python: opts.dedicated !== false, default_lookup_model: "gpt-5.4-mini" } };
@@ -81,7 +83,7 @@ function setup(opts = {}) {
     modelMsg: fakeDocument.createElement("p"),
   };
   const storage = memoryStorage(opts.storage);
-  const tab = createKeysTab({ doc: fakeDocument, els, send: bg.send, storage, crypto: globalThis.crypto });
+  const tab = createKeysTab({ doc: fakeDocument, els, send: bg.send, storage, crypto: globalThis.crypto, extensionId: EXT_ID });
   const row = (p) => tab.rows.get(p);
   return { bg, els, storage, tab, row };
 }
@@ -171,6 +173,17 @@ test("Server không chạy: báo cần chạy server, mọi nút và ô bị vô
     for (const b of ["input", "save", "verify", "del", "toggle"]) assert.equal(row(p)[b].disabled, true, `${p}.${b}`);
   }
 });
+
+for (const code of ["extension_id_missing", "forbidden_origin"]) {
+  test(`Server từ chối origin (${code}): chỉ đúng dòng VIETSUB_EXTENSION_ID, không bảo chạy server`, async () => {
+    const { tab, row, els } = setup({ forbidden: code });
+    assert.equal(await tab.refresh(), false);
+    assert.match(els.notice.textContent, new RegExp(`VIETSUB_EXTENSION_ID=${EXT_ID}`));
+    assert.match(els.notice.textContent, /server\/\.env/);
+    assert.ok(!els.notice.textContent.includes(SERVER_HINT));
+    assert.equal(row("openai").input.disabled, true);
+  });
+}
 
 test("Server chạy bằng Python dùng chung → nhắc chạy setup-python.sh", async () => {
   const { tab, els } = setup({ dedicated: false });

@@ -439,8 +439,9 @@ def cmd_serve(settings: Settings) -> int:
     if missing:
         log.warning("Đồng bộ lên Cloudflare đang tắt vì cấu hình R2 thiếu: %s (xem docs/cloud-dashboard.md).",
                     ", ".join(missing))
-    # Không cần VIETSUB_EXTENSION_ID cho extension: service worker có host_permissions không bị
-    # CORS chặn (design D15). CORS chỉ còn tác dụng chặn trang web thường đọc phản hồi.
+    if not settings.extension_id:
+        log.warning("VIETSUB_EXTENSION_ID trống: tab Dịch vụ AI và tra từ của extension sẽ bị từ chối (403). "
+                    "Đặt VIETSUB_EXTENSION_ID=<ID ở chrome://extensions> trong server/.env rồi khởi động lại.")
 
     uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
     return 0

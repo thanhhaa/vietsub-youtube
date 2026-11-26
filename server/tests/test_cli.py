@@ -195,6 +195,22 @@ def test_serve_no_warning_without_r2_config(
     assert "R2" not in caplog.text
 
 
+def test_serve_warns_without_extension_id(
+    settings_factory: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """remove-glossary-add-word-lookup D125: thiếu ID thì tab Dịch vụ AI và tra từ luôn 403 — báo ngay khi serve."""
+    import uvicorn
+
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
+    with caplog.at_level("WARNING"):
+        assert cli.cmd_serve(settings_factory(extension_id="")) == 0
+    assert "VIETSUB_EXTENSION_ID" in caplog.text
+    caplog.clear()
+    with caplog.at_level("WARNING"):
+        assert cli.cmd_serve(settings_factory(extension_id="abcdefghijklmnopabcdefghijklmnop")) == 0
+    assert "VIETSUB_EXTENSION_ID" not in caplog.text
+
+
 # --- add-cloud-dashboard 5.1: vietsub push (D90) ---------------------------------------
 
 A_ID = "abc123def45"

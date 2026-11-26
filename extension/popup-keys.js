@@ -6,7 +6,8 @@
  *   bọc bằng RSA-OAEP SHA-256), gửi payload đã mã hoá; ô nhập được xoá trắng ngay, hàng chỉ hiện dạng che do server
  *   trả. Ô rỗng không gửi gì.
  * - "Xoá" chỉ gỡ key trong Keychain; key từ `server/.env` không có nút "Xoá". "Kiểm tra" nhờ server gửi request đọc.
- * - Server tắt → báo cần chạy server, mọi nút và ô bị vô hiệu.
+ * - Server tắt → báo cần chạy server, mọi nút và ô bị vô hiệu. Server từ chối origin (403 D125) → chỉ dòng
+ *   `VIETSUB_EXTENSION_ID=<id của extension>` cần thêm vào `server/.env`.
  * - Cài đặt không bí mật `aiSettings = {targetLang, lookupModel}` ở `chrome.storage.local`.
  *
  * `createKeysTab(deps)` nhận DOM, hàm `send` (message tới background), storage và Web Crypto qua tham số để test
@@ -22,6 +23,13 @@
   const PYTHON_HINT =
     "Server đang chạy bằng Python dùng chung, script khác chạy cùng Python đọc được key trong Keychain. " +
     "Chạy server/scripts/setup-python.sh rồi khởi động lại server.";
+  const ORIGIN_CODES = new Set(["extension_id_missing", "forbidden_origin"]);
+
+  /** Server từ chối vì `VIETSUB_EXTENSION_ID` trống/khác (D125): chỉ đúng dòng cần thêm vào `server/.env`. */
+  function originHint(extensionId) {
+    const line = `VIETSUB_EXTENSION_ID=${extensionId || "<ID ở chrome://extensions>"}`;
+    return `Server từ chối extension này. Thêm (hoặc sửa) dòng sau trong server/.env rồi khởi động lại server:\n${line}`;
+  }
   const MODEL_RE = /^[A-Za-z0-9._:-]{1,64}$/;
   const AI_SETTINGS_KEY = "aiSettings";
 
@@ -86,7 +94,8 @@
   /**
    * @param {{doc: Document, els: {list: Element, notice: Element, target: HTMLSelectElement,
    *          model: HTMLInputElement, modelMsg: Element}, send: (msg: object) => Promise<{ok: boolean, result?: any,
-   *          error?: any}>, storage: {get: Function, set: Function}, crypto?: Crypto, now?: () => number}} deps
+   *          error?: any}>, storage: {get: Function, set: Function}, crypto?: Crypto, now?: () => number,
+   *          extensionId?: string}} deps (`extensionId`: hiện trong gợi ý khi server từ chối origin)
    */
   function createKeysTab(deps) {
     const { doc, els, send, storage } = deps;
@@ -199,7 +208,10 @@
       const res = await send({ type: "getKeys" });
       if (!res || !res.ok) {
         serverUp = false;
-        setNotice([res && res.error && res.error.kind === "unreachable" ? SERVER_HINT : `${errorText(res)}\n${SERVER_HINT}`]);
+        const err = (res && res.error) || {};
+        if (err.kind === "unreachable") setNotice([SERVER_HINT]);
+        else if (ORIGIN_CODES.has(err.code)) setNotice([err.message, originHint(deps.extensionId)]);
+        else setNotice([`${errorText(res)}\n${SERVER_HINT}`]);
         renderAll();
         return false;
       }
@@ -322,7 +334,7 @@
     return { refresh, loadAiSettings, saveAiSettings, rows, onSave, onVerify, onDelete };
   }
 
-  const api = { encryptKey, statusText, normalizeAiSettings, createKeysTab, AI_SETTINGS_KEY, SERVER_HINT, PYTHON_HINT };
+  const api = { encryptKey, statusText, normalizeAiSettings, createKeysTab, originHint, AI_SETTINGS_KEY, SERVER_HINT, PYTHON_HINT };
   root.VietsubPopupKeys = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 
@@ -339,6 +351,7 @@
       },
       send: (msg) => new Promise((resolve) => chrome.runtime.sendMessage(msg, (res) => resolve(res || { ok: false, error: {} }))),
       storage: chrome.storage.local,
+      extensionId: chrome.runtime.id,
     });
     tab.loadAiSettings();
     tab.refresh();
