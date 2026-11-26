@@ -153,3 +153,60 @@ def test_status_all_lists_four_providers(settings_factory: SettingsFactory) -> N
     assert [r.provider for r in rows] == ["openai", "deepgram", "revai", "assemblyai"]
     assert rows[0].mask == "sk-pro****" and rows[0].updated_at == "2026-11-26T10:00:00Z"
     assert "AbCdEf" not in str([r.model_dump() for r in rows])
+
+
+# --- Python riêng cho vietsub (task 4.8, D108) ---------------------------------------
+
+
+@pytest.fixture
+def python_dirs(tmp_path: Path) -> tuple[Path, Path, Path]:
+    root = tmp_path / "vietsub-python"
+    exe = root / "cpython-3.14.4-macos-x86_64-none" / "bin" / "python3.14"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("")
+    venv = tmp_path / "server" / ".venv" / "bin"
+    venv.mkdir(parents=True)
+    (venv / "python").symlink_to(exe)
+    other = tmp_path / "homebrew" / "python3.14"
+    other.parent.mkdir()
+    other.write_text("")
+    return root, venv / "python", other
+
+
+def test_dedicated_python_detected_through_venv_symlink(python_dirs: tuple[Path, Path, Path]) -> None:
+    root, venv_python, other = python_dirs
+    assert ks.is_dedicated_python(str(venv_python), root) is True
+    assert ks.is_dedicated_python(str(other), root) is False
+
+
+def test_shared_python_warns_once(python_dirs: tuple[Path, Path, Path], caplog: pytest.LogCaptureFixture,
+                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    root, venv_python, other = python_dirs
+    monkeypatch.setattr(ks, "_python_warning", threading.Event())
+    assert ks.warn_if_shared_python(str(venv_python), root) is False
+    assert ks.warn_if_shared_python(str(other), root) is True
+    assert ks.warn_if_shared_python(str(other), root) is False
+    warnings = [r for r in caplog.records if "setup-python.sh" in r.getMessage()]
+    assert len(warnings) == 1 and str(other.resolve()) in warnings[0].getMessage()
+
+
+def test_make_key_store_checks_python(settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[bool] = []
+    monkeypatch.setattr(ks, "warn_if_shared_python", lambda *a, **k: calls.append(True) or False)
+    ks.make_key_store(settings_factory())
+    assert calls == [True]
+
+
+def test_setup_script_is_valid_bash() -> None:
+    import shutil
+    import subprocess
+
+    script = SERVER_DIR / "scripts" / "setup-python.sh"
+    assert script.stat().st_mode & 0o111, "script phải có quyền chạy"
+    subprocess.run(["bash", "-n", str(script)], check=True)
+    if shutil.which("shellcheck"):
+        subprocess.run(["shellcheck", str(script)], check=True)
+    text = script.read_text(encoding="utf-8")
+    assert '"${HOME}/.vietsub/python"' in text and "--identifier" in text and "uv sync" in text

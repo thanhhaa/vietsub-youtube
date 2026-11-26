@@ -181,15 +181,31 @@ từ và kiểm tra key lấy key theo thứ tự **Keychain → `server/.env`**
 `server/.env` hiện ở popup với nguồn "từ `server/.env`" và không xoá được từ popup.
 
 Popup mã hoá key trước khi gửi: AES-GCM 256 cho key, khoá AES bọc bằng RSA-OAEP SHA-256 với public key của server
-(RSA 3072, private key nằm trong Keychain, mục `transport-private-key`). Lần đầu macOS có thể hỏi quyền cho Python
-truy cập Keychain: chọn **Always Allow**.
+(RSA 3072, private key nằm trong Keychain, mục `transport-private-key`).
+
+**Python riêng cho vietsub.** Keychain tin theo *binary Python* đọc mục, không theo dự án. Nếu server chạy bằng Python
+dùng chung (Homebrew), một script lạ chạy bằng cùng Python đó, ví dụ repo demo tải từ GitHub, đọc được key mà không
+bị hỏi. Vì vậy hãy chạy một lần:
+
+```bash
+server/scripts/setup-python.sh   # cài Python vào ~/.vietsub/python, ký lại riêng, tạo lại .venv, uv sync
+```
+
+Chạy lại script khi muốn nâng cấp Python. Server chạy bằng Python khác vẫn hoạt động, nhưng log cảnh báo, và
+`GET /keys` trả `dedicated_python: false`. Khi macOS hỏi quyền Keychain cho mục `vietsub`, chỉ chọn **Always Allow** nếu
+hộp hỏi hiện ngay sau khi bạn vừa chạy script hoặc vừa khởi động server. Nếu không rõ hộp hỏi từ đâu ra thì chọn
+**Deny**.
+
+Cách này chỉ chặn script lạ dùng Python khác. Code độc nhắm đúng vietsub vẫn gọi được Python riêng, và vẫn đọc được
+`server/.env`. Nên dùng key có giới hạn chi tiêu (project key riêng trên OpenAI, nạp ít credit cho dịch vụ
+transcription), và không chạy code lạ trên cùng tài khoản macOS.
 
 Các endpoint dưới đây chỉ nhận request có `Origin: chrome-extension://<VIETSUB_EXTENSION_ID>`; origin khác hoặc thiếu
 `Origin` → 403, kể cả trang `/dashboard`.
 
 | Method | Path | Mô tả | Chi phí |
 |---|---|---|---|
-| GET | `/keys` | `{keys: [{provider, present, source, mask, updated_at}]}`; `mask` = tối đa 6 ký tự đầu + `****` | $0 |
+| GET | `/keys` | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python}`; `mask` = tối đa 6 ký tự đầu + `****` | $0 |
 | GET | `/keys/public-key` | `{public_key}` (SPKI base64) | $0 |
 | PUT | `/keys/{provider}` | `{wrapped_key, iv, ciphertext}` → cất vào Keychain; payload hỏng, `provider` lệch hoặc quá 5 phút → 400 | $0 |
 | DELETE | `/keys/{provider}` | xoá mục Keychain, trả trạng thái mới (về `.env` nếu có) | $0 |

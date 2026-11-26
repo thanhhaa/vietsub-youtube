@@ -80,6 +80,16 @@ def test_list_keys_masks_and_sources(client_for: Any, store: MemoryKeyStore) -> 
     assert rows["deepgram"]["source"] == "env" and rows["deepgram"]["mask"] == "dg-env****"
     assert rows["revai"]["present"] is False and rows["assemblyai"]["source"] is None
     assert KEY not in resp.text and "0123456789abcdef" not in resp.text and "should-not-win" not in resp.text
+    assert isinstance(resp.json()["dedicated_python"], bool)
+
+
+def test_keys_reports_dedicated_python(client_for: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from vietsub import key_store
+
+    monkeypatch.setattr(key_store, "is_dedicated_python", lambda *a, **k: False)
+    assert client_for().get("/keys", headers=ORIGIN).json()["dedicated_python"] is False
+    monkeypatch.setattr(key_store, "is_dedicated_python", lambda *a, **k: True)
+    assert client_for().get("/keys", headers=ORIGIN).json()["dedicated_python"] is True
 
 
 def test_put_key_encrypted_roundtrip(client_for: Any, store: MemoryKeyStore) -> None:

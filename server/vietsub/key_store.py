@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import logging
 import re
+import sys
+import threading
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Literal, Protocol
 
 from pydantic import BaseModel, SecretStr
@@ -160,9 +163,36 @@ class MemoryKeyStore:
         self._blobs[name] = value
 
 
+# Python riêng cho vietsub (D108): Keychain tin theo binary Python, nên server chạy bằng bản ở đây.
+DEDICATED_PYTHON_DIR = Path("~/.vietsub/python")
+SETUP_PYTHON_SCRIPT = "server/scripts/setup-python.sh"
+_python_warning = threading.Event()
+
+
+def is_dedicated_python(executable: str | None = None, root: Path | None = None) -> bool:
+    """`executable` (mặc định `sys.executable`, đã giải symlink của `.venv`) có nằm trong thư mục riêng."""
+    exe = Path(executable or sys.executable).resolve()
+    base = (root or DEDICATED_PYTHON_DIR).expanduser().resolve()
+    return exe.is_relative_to(base)
+
+
+def warn_if_shared_python(executable: str | None = None, root: Path | None = None) -> bool:
+    """Log cảnh báo một lần cho cả process khi server không chạy bằng Python riêng. Trả `True` nếu đã cảnh báo."""
+    if is_dedicated_python(executable, root) or _python_warning.is_set():
+        return False
+    _python_warning.set()
+    log.warning(
+        "Server đang chạy bằng %s, không phải Python riêng của vietsub: script khác chạy bằng cùng Python "
+        "này đọc được key trong Keychain mà không bị hỏi. Chạy %s để tạo Python riêng (design D108).",
+        Path(executable or sys.executable).resolve(), SETUP_PYTHON_SCRIPT,
+    )
+    return True
+
+
 def make_key_store(settings: Settings) -> KeyStore:
     """Chọn bản cài đặt theo `settings.key_store` (D108). Thêm bản cloud = thêm một nhánh ở đây."""
     if settings.key_store == "keychain":
+        warn_if_shared_python()
         return KeychainKeyStore()
     raise ValueError(f"key_store không hỗ trợ: {settings.key_store!r}")  # pragma: no cover
 
