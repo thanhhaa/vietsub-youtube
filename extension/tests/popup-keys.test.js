@@ -129,6 +129,21 @@ test("Lưu key OpenAI: body PUT đã mã hoá, ô nhập trắng, hiện mask, s
   assert.ok(!JSON.stringify(storage.data).includes("AbCdEf"));
 });
 
+test("Kiểm tra lưu trữ của extension: lưu đủ 4 key, storage và DOM chỉ có dạng che", async () => {
+  const { tab, els, row, storage } = setup();
+  await tab.refresh();
+  const keys = { openai: "sk-proj-ZyXw987654", deepgram: "dg0123456789abcdefZZ", revai: "rv-QwErTy-555666", assemblyai: "aaiKEY0099887766" };
+  for (const [p, k] of Object.entries(keys)) {
+    row(p).input.value = k;
+    await row(p).save.dispatch("click");
+  }
+  const dump = JSON.stringify(storage.data) + serialize(els.list);
+  for (const k of Object.values(keys)) {
+    for (let i = 0; i + 8 <= k.length; i += 1) assert.ok(!dump.includes(k.slice(i, i + 8)), `lộ đoạn key ${k.slice(0, 4)}…`);
+  }
+  for (const p of Object.keys(keys)) assert.match(row(p).status.textContent, /^Đã lưu · .+\*\*\*\*$/);
+});
+
 test("Ô nhập rỗng: không gửi request nào, báo cần nhập key", async () => {
   const { tab, row, bg } = setup();
   await tab.refresh();

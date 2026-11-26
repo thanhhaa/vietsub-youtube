@@ -102,7 +102,7 @@
   text-align: center;
 }
 .vietsub-line { line-height: 1.4; }
-.vietsub-line span {
+.vietsub-line > span {
   padding: 0.08em 0.35em;
   background: rgba(8, 8, 8, var(--vietsub-bg));
   color: #fff;
@@ -115,8 +115,8 @@
 .vietsub-root[data-order="vi-first"] .vietsub-subs { display: flex; flex-direction: column-reverse; }
 .vietsub-root[data-mode="bilingual"]:not([data-order="vi-first"]) .vietsub-line-en,
 .vietsub-root[data-mode="bilingual"][data-order="vi-first"] .vietsub-line-vi { font-size: 0.82em; }
-.vietsub-root[data-mode="bilingual"]:not([data-order="vi-first"]) .vietsub-line-en span,
-.vietsub-root[data-mode="bilingual"][data-order="vi-first"] .vietsub-line-vi span { color: #e0e0e0; }
+.vietsub-root[data-mode="bilingual"]:not([data-order="vi-first"]) .vietsub-line-en > span,
+.vietsub-root[data-mode="bilingual"][data-order="vi-first"] .vietsub-line-vi > span { color: #e0e0e0; }
 .vietsub-root[data-mode="en"] .vietsub-line-vi,
 .vietsub-root[data-mode="vi"] .vietsub-line-en { display: none; }
 
@@ -131,3 +131,49 @@
   line-height: 1.45;
   white-space: pre-line;
 }
+
+/* ---------- tra từ (remove-glossary-add-word-lookup D111) ----------
+ * Overlay không nhận chuột (pointer-events: none); chỉ từ trên dòng EN và hộp tra từ nhận. Dòng EN bị ẩn ở chế độ
+ * VI nên không có từ bấm được. */
+.vietsub-word {
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 3px;
+  user-select: none;
+}
+.vietsub-word:hover { background: rgba(255, 213, 74, 0.25); }
+.vietsub-word.vietsub-word-selected { background: rgba(255, 213, 74, 0.55); color: #fff; }
+
+.vietsub-lookup {
+  pointer-events: auto;
+  max-width: min(32em, 80%);
+  padding: 0.55em 0.75em 0.6em;
+  border-radius: 8px;
+  background: rgba(28, 28, 28, 0.96);
+  color: #fff;
+  font-size: 0.62em;
+  line-height: 1.45;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  text-align: left;
+  user-select: text;
+}
+.vietsub-lookup-head { display: flex; align-items: center; gap: 0.75em; justify-content: space-between; }
+.vietsub-lookup-term { font-weight: 600; color: #ffd54a; }
+.vietsub-lookup-result { margin: 0.35em 0 0; }
+.vietsub-lookup-result b { color: #ffd54a; font-weight: 600; }
+.vietsub-lookup-note { margin: 0.3em 0 0; color: #bdbdbd; }
+.vietsub-lookup-error { margin: 0.3em 0 0; color: #ffb74d; white-space: pre-line; }
+.vietsub-lookup-actions { display: flex; flex-wrap: wrap; gap: 0.45em; margin-top: 0.5em; }
+.vietsub-lookup-btn {
+  font: inherit;
+  padding: 0.25em 0.7em;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+}
+.vietsub-lookup-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.18); }
+.vietsub-lookup-btn:disabled { opacity: 0.5; cursor: default; }
+.vietsub-lookup-primary { border-color: #ffd54a; color: #ffd54a; }
+.vietsub-lookup-close { border: 0; background: transparent; padding: 0 0.3em; font-size: 1.2em; line-height: 1; }

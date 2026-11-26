@@ -27,6 +27,15 @@
     return String(value == null ? "" : value).replace(/\s+/g, " ").trim().slice(0, max);
   }
 
+  /** Dạng hiển thị `<Từ> /<IPA>/ (<từ loại>): <Nghĩa>` (D112): `head` in đậm, `rest` là phần còn lại. */
+  function entryLabel(entry) {
+    const e = entry || {};
+    const head = e.lemma || e.term || "";
+    const reading = e.reading ? ` /${e.reading}/` : "";
+    const pos = e.pos || e.part_of_speech ? ` (${e.pos || e.part_of_speech})` : "";
+    return { head, rest: `${reading}${pos}: ${e.meaning || ""}` };
+  }
+
   const byNewest = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
 
   function createGlossaryStore(storage, options) {
@@ -121,7 +130,7 @@
     return { list, get, upsert, remove, eviction, clearEviction };
   }
 
-  const api = { LIMIT, normKey, storageKey, evictionKey, createGlossaryStore };
+  const api = { LIMIT, normKey, storageKey, evictionKey, entryLabel, createGlossaryStore };
   root.VietsubGlossary = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof self !== "undefined" ? self : globalThis);

@@ -73,3 +73,36 @@ test("Gợi ý chạy server không ghi cứng thư mục repo (chạy được 
     .filter((f) => /cd\s+vietsub-youtube\b|vietsub-youtube\/server/.test(fs.readFileSync(path.join(dir, f), "utf8")));
   assert.deepEqual(hits, []);
 });
+
+// --- remove-glossary-add-word-lookup 7.4: quét mã nguồn (spec youtube-overlay "Kiểm tra lưu trữ của extension",
+// "Extension không gọi thẳng dịch vụ AI", D109) ------------------------------------------------------------------
+
+const SOURCES = fs.readdirSync(ROOT).filter((f) => /\.(js|html|json)$/.test(f))
+  .map((f) => ({ file: f, text: fs.readFileSync(path.join(ROOT, f), "utf8") }));
+
+test("Không file nào chứa host của dịch vụ AI hay header Authorization", () => {
+  const bad = /api\.openai\.com|openai\.com\/v1|api\.deepgram\.com|api\.rev\.ai|api\.assemblyai\.com|\bAuthorization\b|\bBearer\s/;
+  assert.deepEqual(SOURCES.filter((s) => bad.test(s.text)).map((s) => s.file), []);
+});
+
+test("Chỉ api.js gọi mạng (qua fetch được background truyền vào)", () => {
+  const net = /\bfetch\(|XMLHttpRequest|new WebSocket|sendBeacon|EventSource/;
+  const users = SOURCES.filter((s) => s.file.endsWith(".js") && net.test(s.text)).map((s) => s.file).sort();
+  assert.deepEqual(users, ["api.js", "background.js"]);
+});
+
+test("Không dùng localStorage, sessionStorage, IndexedDB hay storage.session", () => {
+  const bad = /\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|storage\.session/;
+  assert.deepEqual(SOURCES.filter((s) => bad.test(s.text)).map((s) => s.file), []);
+});
+
+test("Mọi lệnh ghi chrome.storage không chứa tên trường kiểu khoá bí mật", () => {
+  const secretish = /api_?key|access_?token|secret|password|\bkey\s*:/i;
+  const hits = [];
+  for (const { file, text } of SOURCES) {
+    for (const m of text.matchAll(/storage(?:\.(?:local|sync))?\.set\(([^;]*)/g)) {
+      if (secretish.test(m[1])) hits.push(`${file}: ${m[0].slice(0, 80)}`);
+    }
+  }
+  assert.deepEqual(hits, []);
+});

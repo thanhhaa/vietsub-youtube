@@ -127,6 +127,40 @@
     return found.map((f) => f.entry);
   }
 
+  /** Một từ: chữ/số, cho phép `'`, `’`, `-`, `.` nằm giữa (don't, state-of-the-art, GPT-4, e.g). */
+  const WORD_RE = /[\p{L}\p{N}]+(?:['’.\-][\p{L}\p{N}]+)*/gu;
+
+  /**
+   * Tách dòng EN thành token để vẽ span bấm được (D111): `{text, word}` theo thứ tự, ghép lại đúng chuỗi gốc.
+   * `word=true` là từ; phần còn lại (khoảng trắng, dấu câu) là `word=false`.
+   */
+  function tokenizeLine(text) {
+    const s = typeof text === "string" ? text : "";
+    const out = [];
+    let last = 0;
+    for (const m of s.matchAll(WORD_RE)) {
+      if (m.index > last) out.push({ text: s.slice(last, m.index), word: false });
+      out.push({ text: m[0], word: true });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) out.push({ text: s.slice(last), word: false });
+    return out;
+  }
+
+  /**
+   * Cụm từ giữa hai token từ `a` và `b` (chỉ số trong mảng của `tokenizeLine`, thứ tự nào cũng được), giữ dấu nối
+   * ở giữa, gộp khoảng trắng. Token không phải từ ở hai đầu → bỏ.
+   */
+  function phraseOf(tokens, a, b) {
+    if (!Array.isArray(tokens)) return "";
+    let lo = Math.max(0, Math.min(a, b));
+    let hi = Math.min(tokens.length - 1, Math.max(a, b));
+    while (lo <= hi && !(tokens[lo] && tokens[lo].word)) lo += 1;
+    while (hi >= lo && !(tokens[hi] && tokens[hi].word)) hi -= 1;
+    if (lo > hi) return "";
+    return tokens.slice(lo, hi + 1).map((t) => t.text).join("").replace(/\s+/g, " ").trim();
+  }
+
   const isNum = (x) => typeof x === "number" && Number.isFinite(x);
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
@@ -375,6 +409,8 @@
     findCueIndex,
     captionWindow,
     glossaryLines,
+    tokenizeLine,
+    phraseOf,
     normalizeSettings,
     videoIdFromUrl,
     parseSrt,

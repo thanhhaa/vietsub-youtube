@@ -12,12 +12,7 @@
   const Langs = root.VietsubLangs || (typeof require === "function" ? require("./langs.js") : null);
 
   /** Một dòng hiển thị: `<Từ> /<IPA>/ (<từ loại>): <Nghĩa>` (D126). */
-  function entryLabel(entry) {
-    const head = entry.lemma || entry.term;
-    const reading = entry.reading ? ` /${entry.reading}/` : "";
-    const pos = entry.pos ? ` (${entry.pos})` : "";
-    return { head, rest: `${reading}${pos}: ${entry.meaning}` };
-  }
+  const { entryLabel } = G; // dùng chung với overlay
 
   /**
    * @param {{doc: Document, els: {filter: HTMLInputElement, list: Element, empty: Element, notice: Element,

@@ -18,6 +18,7 @@
 
   const Providers = root.VietsubProviders || (typeof require === "function" ? require("./providers.js") : null);
   const Langs = root.VietsubLangs || (typeof require === "function" ? require("./langs.js") : null);
+  const Lookup = root.VietsubLookup || (typeof require === "function" ? require("./lookup.js") : null);
 
   const SERVER_HINT = "Cần chạy server local: mở Terminal, vào thư mục server/ của bản vietsub đang dùng (repo hoặc worktree) rồi chạy\nuv run vietsub serve";
   const PYTHON_HINT =
@@ -31,7 +32,7 @@
     return `Server từ chối extension này. Thêm (hoặc sửa) dòng sau trong server/.env rồi khởi động lại server:\n${line}`;
   }
   const MODEL_RE = /^[A-Za-z0-9._:-]{1,64}$/;
-  const AI_SETTINGS_KEY = "aiSettings";
+  const { AI_SETTINGS_KEY, normalizeAiSettings } = Lookup; // dùng chung với service worker
 
   // ------------------------------------------------------------------ mã hoá (D124)
 
@@ -81,12 +82,6 @@
     if (!verify) return { text: base, cls: status && status.present ? "" : "muted" };
     if (verify.valid) return { text: `${base} · hợp lệ`, cls: "ok" };
     return { text: `${base} · không hợp lệ: ${verify.message || verify.reason}`, cls: "bad" };
-  }
-
-  function normalizeAiSettings(raw) {
-    const s = raw || {};
-    const model = typeof s.lookupModel === "string" && MODEL_RE.test(s.lookupModel.trim()) ? s.lookupModel.trim() : "";
-    return { targetLang: Langs.normalizeTarget(s.targetLang), lookupModel: model };
   }
 
   // ------------------------------------------------------------------ controller
