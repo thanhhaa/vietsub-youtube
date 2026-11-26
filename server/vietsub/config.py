@@ -1,7 +1,8 @@
 """Cấu hình vietsub, đọc từ biến môi trường (tiền tố `VIETSUB_`) và `server/.env`.
 
-`OPENAI_API_KEY` là ngoại lệ duy nhất không có tiền tố. Key được giữ trong `SecretStr`
-nên không bao giờ hiện ra trong `repr`/`str`/log.
+`OPENAI_API_KEY` và key của dịch vụ transcription (`DEEPGRAM_API_KEY`, `REVAI_ACCESS_TOKEN`,
+`ASSEMBLYAI_API_KEY`) không có tiền tố. Key được giữ trong `SecretStr` nên không bao giờ hiện ra
+trong `repr`/`str`/log.
 """
 
 from __future__ import annotations
@@ -17,6 +18,16 @@ SERVER_DIR = Path(__file__).resolve().parent.parent
 ENV_FILE = SERVER_DIR / ".env"
 
 ReasoningEffort = Literal["minimal", "low", "medium", "high"]
+
+# Dịch vụ transcription (add-transcribe-providers D106) → tên biến môi trường của key.
+TRANSCRIBE_PROVIDERS: tuple[str, ...] = ("deepgram", "revai", "assemblyai", "whisper")
+DEFAULT_TRANSCRIBE_PROVIDERS: list[str] = list(TRANSCRIBE_PROVIDERS)
+PROVIDER_KEY_ENV: dict[str, str] = {
+    "deepgram": "DEEPGRAM_API_KEY",
+    "revai": "REVAI_ACCESS_TOKEN",
+    "assemblyai": "ASSEMBLYAI_API_KEY",
+    "whisper": "OPENAI_API_KEY",
+}
 
 
 class Settings(BaseSettings):
@@ -41,6 +52,17 @@ class Settings(BaseSettings):
         default_factory=lambda: ["en", "en-US", "en-GB"]
     )
     audio_chunk_seconds: int = 600
+
+    # --- Dịch vụ transcription (add-transcribe-providers D98, D106) -------
+    deepgram_api_key: SecretStr | None = Field(default=None, validation_alias="DEEPGRAM_API_KEY")
+    revai_access_token: SecretStr | None = Field(default=None, validation_alias="REVAI_ACCESS_TOKEN")
+    assemblyai_api_key: SecretStr | None = Field(default=None, validation_alias="ASSEMBLYAI_API_KEY")
+    # Thứ tự thử; rỗng → mặc định; tên lạ/trùng → lỗi cấu hình. Không nằm trong khoá bước (D102).
+    transcribe_providers: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: list(DEFAULT_TRANSCRIBE_PROVIDERS)
+    )
+    transcribe_max_attempts: int = Field(default=5, ge=1)
+    transcribe_timeout_seconds: float = Field(default=600.0, gt=0)
 
     # --- Ghép câu (D4) ----------------------------------------------------
     silence_gap_seconds: float = 1.2
@@ -99,6 +121,39 @@ class Settings(BaseSettings):
             return None
         return value.strip() if isinstance(value, str) else value
 
+    @field_validator("deepgram_api_key", "revai_access_token", "assemblyai_api_key", mode="before")
+    @classmethod
+    def _empty_key(cls, value: Any) -> Any:
+        # key rỗng hoặc chỉ có khoảng trắng coi như thiếu (D106)
+        if isinstance(value, SecretStr):
+            value = value.get_secret_value()
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("transcribe_providers", mode="before")
+    @classmethod
+    def _split_providers(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            value = [part.strip().lower() for part in value.split(",") if part.strip()]
+        if isinstance(value, list) and not value:
+            return list(DEFAULT_TRANSCRIBE_PROVIDERS)
+        return value
+
+    @field_validator("transcribe_providers", mode="after")
+    @classmethod
+    def _check_providers(cls, value: list[str]) -> list[str]:
+        unknown = [name for name in value if name not in TRANSCRIBE_PROVIDERS]
+        if unknown:
+            raise ValueError(
+                f"VIETSUB_TRANSCRIBE_PROVIDERS có dịch vụ không hỗ trợ: {', '.join(unknown)} "
+                f"(chỉ nhận {', '.join(TRANSCRIBE_PROVIDERS)})"
+            )
+        duplicates = sorted({name for name in value if value.count(name) > 1})
+        if duplicates:
+            raise ValueError(f"VIETSUB_TRANSCRIBE_PROVIDERS khai báo trùng: {', '.join(duplicates)}")
+        return value
+
     @field_validator("export_dir", mode="before")
     @classmethod
     def _empty_export_dir(cls, value: Any) -> Any:
@@ -141,6 +196,19 @@ class Settings(BaseSettings):
         if not any(values.values()):
             return []
         return [name for name, value in values.items() if not value]
+
+    def provider_key(self, provider: str) -> str | None:
+        """Key của dịch vụ transcription dạng chuỗi; thiếu hoặc rỗng → `None` (D106)."""
+        secret = {
+            "deepgram": self.deepgram_api_key,
+            "revai": self.revai_access_token,
+            "assemblyai": self.assemblyai_api_key,
+            "whisper": self.openai_api_key,
+        }[provider]
+        if secret is None:
+            return None
+        value = secret.get_secret_value().strip()
+        return value or None
 
     def require_api_key(self) -> str:
         """Trả key dạng chuỗi cho client OpenAI; lỗi rõ ràng (không lộ giá trị) nếu thiếu."""

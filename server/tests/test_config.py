@@ -218,3 +218,92 @@ def test_repr_does_not_leak_r2_secret(settings_factory: SettingsFactory) -> None
     s = settings_factory(**R2_FULL)
     for text in (repr(s), str(s), str(s.model_dump()), s.model_dump_json()):
         assert R2_SECRET not in text
+
+
+# --- add-transcribe-providers 1.1: key và thứ tự dịch vụ transcription (D98, D106) -----------
+
+TRANSCRIBE_SECRETS = {
+    "DEEPGRAM_API_KEY": "dg-secret-value-123",
+    "REVAI_ACCESS_TOKEN": "rev-secret-value-456",
+    "ASSEMBLYAI_API_KEY": "aai-secret-value-789",
+}
+
+
+def test_transcribe_provider_defaults(settings: Settings) -> None:
+    assert settings.transcribe_providers == ["deepgram", "revai", "assemblyai", "whisper"]
+    assert settings.transcribe_max_attempts == 5
+    assert settings.transcribe_timeout_seconds == 600
+    assert settings.deepgram_api_key is None
+    assert settings.revai_access_token is None
+    assert settings.assemblyai_api_key is None
+    assert settings.provider_key("deepgram") is None
+    assert settings.provider_key("whisper") == FAKE_KEY  # Whisper dùng chung OPENAI_API_KEY
+
+
+def test_transcribe_provider_order_from_environment(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VIETSUB_TRANSCRIBE_PROVIDERS", " AssemblyAI , deepgram ")
+    monkeypatch.setenv("VIETSUB_TRANSCRIBE_MAX_ATTEMPTS", "3")
+    monkeypatch.setenv("VIETSUB_TRANSCRIBE_TIMEOUT_SECONDS", "120")
+    s = Settings(_env_file=None)
+    assert s.transcribe_providers == ["assemblyai", "deepgram"]
+    assert s.transcribe_max_attempts == 3
+    assert s.transcribe_timeout_seconds == 120
+    monkeypatch.setenv("VIETSUB_TRANSCRIBE_PROVIDERS", "whisper")
+    assert Settings(_env_file=None).transcribe_providers == ["whisper"]
+
+
+@pytest.mark.parametrize("empty", ["", "  ", " , "])
+def test_transcribe_providers_empty_uses_default(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch, empty: str
+) -> None:
+    monkeypatch.setenv("VIETSUB_TRANSCRIBE_PROVIDERS", empty)
+    assert Settings(_env_file=None).transcribe_providers == ["deepgram", "revai", "assemblyai", "whisper"]
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [("deepgram,google", "google"), ("deepgram,revai,deepgram", "trùng")],
+)
+def test_transcribe_providers_unknown_or_duplicate_is_error(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch, value: str, message: str
+) -> None:
+    from pydantic import ValidationError
+
+    monkeypatch.setenv("VIETSUB_TRANSCRIBE_PROVIDERS", value)
+    with pytest.raises(ValidationError, match=message):
+        Settings(_env_file=None)
+
+
+def test_transcribe_keys_from_environment(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name, value in TRANSCRIBE_SECRETS.items():
+        monkeypatch.setenv(name, f"  {value} ")
+    s = Settings(_env_file=None)
+    assert s.provider_key("deepgram") == TRANSCRIBE_SECRETS["DEEPGRAM_API_KEY"]
+    assert s.provider_key("revai") == TRANSCRIBE_SECRETS["REVAI_ACCESS_TOKEN"]
+    assert s.provider_key("assemblyai") == TRANSCRIBE_SECRETS["ASSEMBLYAI_API_KEY"]
+
+
+@pytest.mark.parametrize("empty", ["", "   "])
+def test_empty_transcribe_key_counts_as_missing(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch, empty: str
+) -> None:
+    for name in TRANSCRIBE_SECRETS:
+        monkeypatch.setenv(name, empty)
+    s = Settings(_env_file=None)
+    assert (s.deepgram_api_key, s.revai_access_token, s.assemblyai_api_key) == (None, None, None)
+    assert [s.provider_key(p) for p in ("deepgram", "revai", "assemblyai")] == [None, None, None]
+
+
+def test_repr_does_not_leak_transcribe_keys(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name, value in TRANSCRIBE_SECRETS.items():
+        monkeypatch.setenv(name, value)
+    s = Settings(_env_file=None)
+    for text in (repr(s), str(s), str(s.model_dump()), s.model_dump_json()):
+        for value in TRANSCRIBE_SECRETS.values():
+            assert value not in text

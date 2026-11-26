@@ -29,7 +29,8 @@ from vietsub.resegment import CueLayout, build_cues
 from vietsub.align import load_silences, snap_segments
 from vietsub.segment import build_sentences
 from vietsub.srt import to_srt
-from vietsub.transcribe import SILENCE_DB, AudioTools, Transcriber, reset_audio_cache, transcribe_audio
+from vietsub.asr_base import ProviderContext, TranscribeProvider
+from vietsub.transcribe import SILENCE_DB, AudioTools, Transcriber, ensure_full_audio, reset_audio_cache
 from vietsub.translate import TranslateConfig, Translator
 from vietsub.validate import allowed_words, compute_review, compute_warnings, gloss_issues
 
@@ -131,9 +132,11 @@ class Pipeline:
         transcriber: Transcriber | None = None,
         audio_tools: AudioTools | None = None,
         force: str | None = None,
+        transcribe_providers: Mapping[str, TranscribeProvider | None] | None = None,
     ) -> None:
         self._force_from = STEPS.index(FORCE_STAGES[force]) if force else None
         self._transcriber = transcriber
+        self._providers = transcribe_providers
         self._audio_tools = audio_tools
         self.settings = settings
         self.video_id = video_id
@@ -222,6 +225,8 @@ class Pipeline:
             transcribe=self._transcribe,
         )
         if fetched.source != "transcribed":
+            self.meta.transcriber = None
+            self.meta.transcriber_skipped = []
             self.tracker.set_audio_minutes(0.0)
         self.cache.write_step("source", fetched.segments)
         self.meta.source = fetched.source
@@ -232,28 +237,35 @@ class Pipeline:
         return fetched.segments
 
     def _transcribe(self, video_id: str, title: str | None) -> list[Segment]:
-        s = self.settings
-        if self._transcriber is None:
-            from vietsub.transcribe import OpenAITranscriber
+        """Chép lời bằng dịch vụ đầu tiên dùng được theo `VIETSUB_TRANSCRIBE_PROVIDERS` (D96–D99)."""
+        from vietsub.asr_select import build_providers, transcribe_with_fallback
 
-            self._transcriber = OpenAITranscriber(s.require_api_key(), s.transcribe_model)
+        s = self.settings
         if self._audio_tools is None:
             from vietsub.transcribe import FfmpegTools
 
             self._audio_tools = FfmpegTools()
-        outcome = transcribe_audio(
-            self.cache.path("audio"),
-            download=lambda d: self.source.download_audio(video_id, d),
-            tools=self._audio_tools,
-            transcriber=self._transcriber,
-            model=s.transcribe_model,
-            chunk_seconds=s.audio_chunk_seconds,
-            prompt=title,
-            on_progress=lambda p: self._progress("source", p),
+        tools = self._audio_tools
+        audio_dir = self.cache.path("audio")
+
+        def download(d: Path) -> Path:
+            return self.source.download_audio(video_id, d)
+
+        providers = self._providers
+        if providers is None:
+            providers = build_providers(s, tools=tools, download=download, transcriber=self._transcriber)
+        outcome = transcribe_with_fallback(
+            s.transcribe_providers,
+            providers,
+            prepare_audio=lambda: ensure_full_audio(audio_dir, download=download, tools=tools),
+            ctx=ProviderContext(audio_dir=audio_dir, title=title,
+                                on_progress=lambda p: self._progress("source", p)),
         )
-        self.tracker.set_audio_minutes(outcome.audio_minutes)
+        self.meta.transcriber = outcome.result.name
+        self.meta.transcriber_skipped = outcome.skipped
+        self.tracker.set_audio_minutes(outcome.result.billed_seconds / 60)
         self._save()
-        return outcome.segments
+        return outcome.result.segments
 
     def _silence_tools(self) -> AudioTools | None:
         """Công cụ đo khoảng lặng; chỉ tạo khi audio còn trong cache."""
@@ -468,10 +480,12 @@ def run_pipeline(
     transcriber: Transcriber | None = None,
     audio_tools: AudioTools | None = None,
     force: str | None = None,
+    transcribe_providers: Mapping[str, TranscribeProvider | None] | None = None,
 ) -> PipelineResult:
     return Pipeline(
         settings, video_id, llm=llm, source=source, on_progress=on_progress, pricing=pricing,
         transcriber=transcriber, audio_tools=audio_tools, force=force,
+        transcribe_providers=transcribe_providers,
     ).run()
 
 

@@ -731,3 +731,114 @@ def test_job_done_when_r2_store_fails(settings_factory: SettingsFactory, monkeyp
     assert VideoCache(s.cache_dir, VID).step_path("cues").is_file()
     assert VID in caplog.text and "R2 không kết nối được" in caplog.text
     assert SECRET not in caplog.text
+
+
+# --- add-transcribe-providers 5.3: bộ chọn dịch vụ trong pipeline (D96, D102, D103) -------------
+
+
+def _deepgram_provider(http: Any) -> Any:
+    from vietsub.asr_providers import DeepgramProvider
+
+    return DeepgramProvider("dg-test", max_words=40, http=http, sleep=lambda _: None)
+
+
+def _deepgram_http() -> Any:
+    from tests.test_asr_providers import DG, FakeHttp, fixture, ok
+
+    return FakeHttp({DG: [ok(fixture("deepgram_29RNfxge9ws_short.json"))]})
+
+
+def _no_others(**providers: Any) -> dict[str, Any]:
+    return {"deepgram": None, "revai": None, "assemblyai": None, "whisper": None, **providers}
+
+
+def test_new_video_transcribed_by_deepgram(settings: Settings) -> None:
+    from tests.test_transcribe import FakeTools
+    from vietsub.cost import load_pricing
+
+    http = _deepgram_http()
+    tools = FakeTools([30.0])
+    result = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=AutoOnlySource(5),
+                          audio_tools=tools,
+                          transcribe_providers=_no_others(deepgram=_deepgram_provider(http)))
+    meta = result.meta
+    assert meta.source == "transcribed" and meta.transcriber == "deepgram/nova-3"
+    assert meta.transcriber_skipped == []
+    assert meta.audio_minutes == pytest.approx(590.2745 / 60, abs=1e-4)
+    audio_part = meta.audio_minutes * load_pricing().transcription["deepgram/nova-3"]
+    assert meta.cost_usd >= audio_part - 1e-6  # chi phí audio theo giá Deepgram (+ token giả)
+    assert len(http.calls) == 1 and tools.normalized == 1 and tools.splits == 0  # không cắt mảnh
+    sentences = json.loads(result.cache.step_path("sentences").read_text(encoding="utf-8"))
+    text = " ".join(s["text"] for s in sentences)
+    assert "wanna" in text and "kinda" in text
+    assert all(s.get("words") and all(w.get("timed", True) for w in s["words"]) for s in sentences)
+    saved = json.loads(result.cache.meta_path.read_text(encoding="utf-8"))
+    assert saved["transcriber"] == "deepgram/nova-3"
+
+
+def test_switch_recorded_in_meta(settings: Settings) -> None:
+    from tests.test_asr_select import FakeProvider
+    from tests.test_transcribe import FakeTools
+    from vietsub.asr_base import ProviderUnavailable
+
+    providers = _no_others(
+        deepgram=FakeProvider("deepgram", ProviderUnavailable("deepgram", "no_credit")),
+        revai=FakeProvider("revai"),
+    )
+    result = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=AutoOnlySource(5),
+                          audio_tools=FakeTools([30.0]), transcribe_providers=providers)
+    assert result.meta.transcriber == "revai/m"
+    assert [s.model_dump() for s in result.meta.transcriber_skipped] == [
+        {"provider": "deepgram", "reason": "no_credit"}]
+
+
+def test_all_providers_unavailable_writes_no_source(settings: Settings) -> None:
+    from tests.test_asr_select import FakeProvider
+    from tests.test_transcribe import FakeTools
+    from vietsub.asr_base import ProviderUnavailable
+    from vietsub.cache import VideoCache
+
+    providers = _no_others(deepgram=FakeProvider("deepgram", ProviderUnavailable("deepgram", "auth")))
+    with pytest.raises(PipelineError) as info:
+        run_pipeline(settings, VID, llm=ExplodingClient("llm"), source=AutoOnlySource(5),  # type: ignore[arg-type]
+                     audio_tools=FakeTools([30.0]), transcribe_providers=providers)
+    assert info.value.stage == "source" and "deepgram: key sai" in str(info.value)
+    assert not VideoCache(settings.cache_dir, VID).step_path("source").exists()
+
+
+def test_old_whisper_video_not_retranscribed(settings_factory: SettingsFactory) -> None:
+    """Scenario "Video chép bằng whisper trước thay đổi này": không cũ, không gọi dịch vụ nào."""
+    from tests.test_transcribe import FakeTools
+    from vietsub.cache import VideoCache
+
+    settings = settings_factory(deepgram_api_key="dg", revai_access_token="rev",
+                                assemblyai_api_key="aai")
+    _seed_transcribed_cache(settings, with_audio=True)
+    cache = VideoCache(settings.cache_dir, REAL_VID)
+    assert cache.stale_from(settings) == "sentences"  # chỉ thiếu các bước sau, `source` vẫn khớp
+    exploding = {name: ExplodingClient(name) for name in ("deepgram", "revai", "assemblyai", "whisper")}
+    result = run_pipeline(settings, REAL_VID, llm=FakeLLM(Responder()), source=ExplodingClient("yt"),  # type: ignore[arg-type]
+                          audio_tools=FakeTools([900.0], silences=[]),
+                          transcribe_providers=exploding)  # type: ignore[arg-type]
+    assert all(c.calls == 0 for c in exploding.values())
+    assert result.meta.transcriber is None and result.meta.source == "transcribed"
+    assert cache.stale_from(settings) is None
+
+
+def test_force_source_retranscribes_old_video_with_deepgram(settings: Settings) -> None:
+    """Scenario "Làm lại từ source": video chép bằng whisper được chép lại bằng Deepgram."""
+    from tests.test_transcribe import FakeTools
+    from vietsub.cache import VideoCache
+
+    _seed_transcribed_cache(settings, with_audio=True)
+    audio = VideoCache(settings.cache_dir, REAL_VID).path("audio")
+    for name in ("part_00.ogg", "part_00.json", "manifest.json", "deepgram.json"):
+        (audio / name).write_text("{}", encoding="utf-8")  # kết quả cũ phải bị bỏ
+    http = _deepgram_http()
+    tools = FakeTools([900.0], silences=[])
+    result = run_pipeline(settings, REAL_VID, llm=FakeLLM(Responder()), source=AutoOnlySource(5),
+                          audio_tools=tools, force="source",
+                          transcribe_providers=_no_others(deepgram=_deepgram_provider(http)))
+    assert result.meta.transcriber == "deepgram/nova-3" and len(http.calls) == 1
+    assert tools.normalized == 0  # full.ogg đã có, không tải lại
+    assert sorted(p.name for p in audio.iterdir()) == ["deepgram.json", "full.ogg"]

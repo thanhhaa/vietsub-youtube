@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from vietsub.models import GlossaryWarning, JobStatus, Meta, TranslationWarning, VideoResult
 
 OLD_META = {
@@ -78,3 +80,32 @@ def test_words_written_when_present() -> None:
     }
     assert _Seg.model_validate(seg.model_dump(mode="json")) == seg
     assert "words" not in _Sent(id=1, start=0, end=1, text="x").model_dump()
+
+
+# --- add-transcribe-providers 1.2: dịch vụ transcription trong meta (D103) -------------------
+
+
+def test_old_meta_without_transcriber_fields_is_valid() -> None:
+    meta = Meta.model_validate({**OLD_META, "source": "transcribed", "audio_minutes": 15.0})
+    assert meta.transcriber is None
+    assert meta.transcriber_skipped == []
+
+
+def test_transcriber_fields_round_trip(tmp_path: Path) -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    from vietsub.cache import VideoCache
+    from vietsub.models import SkippedTranscriber
+
+    meta = Meta(source="transcribed", transcriber="revai/machine", transcriber_skipped=[
+        SkippedTranscriber(provider="deepgram", reason="no_credit"),
+    ])
+    cache = VideoCache(tmp_path, "abcdefghijk")
+    cache.save_meta(meta)
+    again = cache.load_meta()
+    assert again == meta
+    assert again.model_dump(mode="json")["transcriber_skipped"] == [
+        {"provider": "deepgram", "reason": "no_credit"}]
+    with pytest.raises(ValidationError):
+        SkippedTranscriber(provider="deepgram", reason="timeout")  # type: ignore[arg-type]

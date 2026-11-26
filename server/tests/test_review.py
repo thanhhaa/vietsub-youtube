@@ -146,3 +146,36 @@ def test_review_reads_allowlist_at_render_time(settings: Settings) -> None:
     assert 'từ tiếng Anh: "cluster"' in rows(text)[2]
     settings.allowlist_path.write_text("- internet\n- cluster\n", encoding="utf-8")
     assert "từ tiếng Anh" not in rows(render_review(settings, VID).read_text(encoding="utf-8"))[2]
+
+
+# --- add-transcribe-providers 5.4: dòng "Dịch vụ transcription" (D103) -----------------------
+
+
+def test_review_shows_transcriber_and_skipped(settings: Settings) -> None:
+    from vietsub.models import SkippedTranscriber
+
+    cache = build_cache(settings)
+    meta = cache.load_meta()
+    meta.source = "transcribed"
+    meta.transcriber = "revai/machine"
+    meta.transcriber_skipped = [SkippedTranscriber(provider="deepgram", reason="no_credit")]
+    cache.save_meta(meta)
+    text = render_review(settings, VID).read_text(encoding="utf-8")
+    assert "- Dịch vụ transcription: revai/machine (bỏ qua deepgram: hết credit)" in text
+    lines = text.splitlines()
+    assert lines.index("- Dịch vụ transcription: revai/machine (bỏ qua deepgram: hết credit)") == (
+        next(i for i, line in enumerate(lines) if line.startswith("- Nguồn transcript:")) + 1)
+
+
+def test_review_transcriber_without_skips(settings: Settings) -> None:
+    cache = build_cache(settings)
+    meta = cache.load_meta()
+    meta.transcriber = "deepgram/nova-3"
+    cache.save_meta(meta)
+    text = render_review(settings, VID).read_text(encoding="utf-8")
+    assert "- Dịch vụ transcription: deepgram/nova-3\n" in text
+
+
+def test_review_without_transcriber_has_no_line(settings: Settings) -> None:
+    build_cache(settings)
+    assert "Dịch vụ transcription" not in render_review(settings, VID).read_text(encoding="utf-8")

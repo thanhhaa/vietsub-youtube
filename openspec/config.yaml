@@ -19,7 +19,10 @@ context: |
   - extension/: Chrome extension Manifest V3, JavaScript thuần (không framework, không bundler).
 
   Môi trường chạy: máy tính phổ thông, không GPU rời
-  → KHÔNG chạy model Whisper/ASR trên máy; transcription dùng OpenAI API.
+  → KHÔNG chạy model Whisper/ASR trên máy; transcription dùng dịch vụ ASR qua API, thử theo
+  thứ tự cấu hình được (mặc định Deepgram nova-3 → Rev.ai → AssemblyAI → OpenAI whisper-1),
+  tự chuyển dịch vụ khi thiếu key / sai key / hết credit. Gọi REST bằng urllib, không dùng
+  SDK riêng của hãng.
 
   LLM: OpenAI API. Model dịch mặc định gpt-5.4-mini, reasoning effort thấp.
   Model phải cấu hình được qua biến môi trường, không hard-code.

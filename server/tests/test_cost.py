@@ -46,3 +46,35 @@ def test_bundled_pricing_has_default_models() -> None:
     p = load_pricing()
     assert "gpt-5.4-mini" in p.models and "gpt-transcribe" in p.transcription
     assert p.updated
+
+
+# --- add-transcribe-providers 1.3: chi phí audio theo dịch vụ đã dùng (D103) ---------------
+
+
+def test_audio_cost_by_transcriber_used() -> None:
+    """Scenario "Chi phí audio theo dịch vụ đã dùng": 10 phút Deepgram → 0,043 USD."""
+    pricing = load_pricing()
+    meta = Meta(transcriber="deepgram/nova-3")
+    tracker = CostTracker(meta, model="gpt-5.4-mini", transcribe_model="whisper-1", pricing=pricing)
+    tracker.set_audio_minutes(10)
+    assert meta.transcriber == "deepgram/nova-3"
+    assert meta.cost_usd == pytest.approx(0.043)
+
+
+def test_old_transcribed_video_uses_whisper_price() -> None:
+    """Scenario "Video chép lời trước thay đổi này": không có tên dịch vụ → giá Whisper như trước."""
+    pricing = load_pricing()
+    meta = Meta.model_validate({"source": "transcribed", "audio_minutes": 10.0})
+    tracker = CostTracker(meta, model="gpt-5.4-mini", transcribe_model="whisper-1", pricing=pricing)
+    tracker.set_audio_minutes(10)
+    assert meta.transcriber is None
+    assert meta.cost_usd == pytest.approx(10 * pricing.transcription["whisper-1"])
+
+
+def test_bundled_pricing_has_transcribe_providers() -> None:
+    p = load_pricing()
+    assert p.transcription["deepgram/nova-3"] == pytest.approx(0.0043)
+    assert p.transcription["revai/machine"] == pytest.approx(0.00333)
+    assert p.transcription["assemblyai/assemblyai-stt-3-7"] == pytest.approx(0.0035)
+    # Whisper qua bộ chọn ghi "whisper/whisper-1" → tra phần sau "/"
+    assert audio_cost(10, "whisper/whisper-1", p) == pytest.approx(10 * p.transcription["whisper-1"])

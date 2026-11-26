@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from vietsub.asr_base import PROVIDER_FILES, TranscriptionError
 from vietsub.cache import atomic_write_json, read_json
 from vietsub.models import Segment, Word
 
@@ -39,10 +40,6 @@ SPLIT_PLAN_VERSION = 2
 # Nằm trong `params` của manifest (D69): `--force=source` chép lại kèm thời gian từ; không nằm
 # trong khoá bước `source` nên cache cũ không bị coi là cũ.
 WORD_TIMESTAMPS = True
-
-
-class TranscriptionError(RuntimeError):
-    pass
 
 
 # ---------------------------------------------------------------------------
@@ -295,10 +292,17 @@ def attach_all_words(
 class OpenAITranscriber:
     """`whisper-1` + `verbose_json` + `timestamp_granularities=["word", "segment"]` (D69)."""
 
-    def __init__(self, api_key: str, model: str) -> None:
+    def __init__(self, api_key: str, model: str, *, max_retries: int | None = None,
+                 timeout: float | None = None) -> None:
         from openai import OpenAI
 
-        self._client = OpenAI(api_key=api_key)
+        # `max_retries=0`: gọi lại do `with_retries` đảm nhận theo D98, không chồng retry của SDK.
+        extra: dict[str, object] = {}
+        if max_retries is not None:
+            extra["max_retries"] = max_retries
+        if timeout is not None:
+            extra["timeout"] = timeout
+        self._client = OpenAI(api_key=api_key, **extra)  # type: ignore[arg-type]
         self.model = model
 
     def transcribe(self, path: Path, prompt: str | None) -> PartTranscript:
@@ -371,10 +375,30 @@ def _shift_words(raw: list[dict] | None, offset: float, length: float) -> list[W
     return out
 
 
-def reset_audio_cache(audio_dir: Path) -> None:
-    """Bỏ đoạn đã cắt và kết quả từng đoạn (giữ `full.ogg` để khỏi tải lại)."""
+def reset_whisper_parts(audio_dir: Path) -> None:
+    """Bỏ đoạn đã cắt và kết quả từng đoạn của Whisper (giữ `full.ogg`)."""
     for p in [*audio_dir.glob(PART_GLOB), *audio_dir.glob("part_*.json"), audio_dir / MANIFEST]:
         p.unlink(missing_ok=True)
+
+
+def reset_audio_cache(audio_dir: Path) -> None:
+    """Bỏ đoạn đã cắt, kết quả từng đoạn, kết quả và mã job của các dịch vụ khác (D99);
+    giữ `full.ogg` để khỏi tải lại."""
+    reset_whisper_parts(audio_dir)
+    for name in PROVIDER_FILES:
+        (audio_dir / name).unlink(missing_ok=True)
+
+
+def ensure_full_audio(audio_dir: Path, *, download: Callable[[Path], Path], tools: AudioTools) -> Path:
+    """`audio/full.ogg` (mono 16 kHz Opus); chưa có thì tải và chuẩn hoá. Dùng chung cho mọi dịch vụ."""
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    full = audio_dir / FULL_NAME
+    if not full.exists():
+        src = download(audio_dir)
+        tools.normalize(src, full)
+        if src != full:
+            src.unlink(missing_ok=True)
+    return full
 
 
 def transcribe_audio(
@@ -398,13 +422,9 @@ def transcribe_audio(
     }
     manifest_path = audio_dir / MANIFEST
     if manifest_path.exists() and read_json(manifest_path).get("params") != params:
-        reset_audio_cache(audio_dir)  # đổi model/kế hoạch cắt → kết quả từng đoạn không còn đúng
+        reset_whisper_parts(audio_dir)  # đổi model/kế hoạch cắt → kết quả từng đoạn không còn đúng
 
-    if not full.exists():
-        src = download(audio_dir)
-        tools.normalize(src, full)
-        if src != full:
-            src.unlink(missing_ok=True)
+    ensure_full_audio(audio_dir, download=download, tools=tools)
 
     parts = sorted(audio_dir.glob(PART_GLOB))
     if not parts:

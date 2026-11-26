@@ -45,8 +45,16 @@ def token_cost(usage: Usage, model: str, pricing: Pricing) -> float:
     ) / 1_000_000
 
 
-def audio_cost(minutes: float, model: str, pricing: Pricing) -> float:
+def audio_price(model: str, pricing: Pricing) -> float | None:
+    """Giá mỗi phút của `model`: khoá đầy đủ ("deepgram/nova-3"), không có thì phần sau "/"."""
     price = pricing.transcription.get(model)
+    if price is None and "/" in model:
+        price = pricing.transcription.get(model.split("/", 1)[1])
+    return price
+
+
+def audio_cost(minutes: float, model: str, pricing: Pricing) -> float:
+    price = audio_price(model, pricing)
     if price is None:
         if minutes:
             log.warning("Model %r không có trong pricing.yaml — chi phí audio tính là 0.", model)
@@ -87,8 +95,10 @@ class CostTracker:
     def _recompute(self) -> None:
         usage = Usage(tokens_in=self.meta.tokens_in, tokens_cached=self.meta.tokens_cached,
                       tokens_out=self.meta.tokens_out)
+        # Giá audio theo dịch vụ đã dùng; video chép lời trước D103 → model whisper cấu hình.
+        transcriber = self.meta.transcriber or self.transcribe_model
         cost = token_cost(usage, self.model, self.pricing) + audio_cost(
-            self.meta.audio_minutes, self.transcribe_model, self.pricing
+            self.meta.audio_minutes, transcriber, self.pricing
         )
         self.meta.cost_usd = round(cost, 6)
 

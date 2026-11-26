@@ -388,3 +388,37 @@ def test_openai_transcriber_requests_word_timestamps(monkeypatch: pytest.MonkeyP
     assert captured["timestamp_granularities"] == ["word", "segment"]
     assert captured["response_format"] == "verbose_json"
     assert [w.text for w in out.segments[0].words or []] == ["Hello,", "world."]
+
+
+# --- add-transcribe-providers 4.4: reset_audio_cache xoá kết quả và mã job theo dịch vụ (D99) ---
+
+
+def test_reset_audio_cache_removes_provider_files_keeps_full(tmp_path: Path) -> None:
+    from vietsub.transcribe import reset_audio_cache
+
+    audio = tmp_path / "audio"
+    audio.mkdir()
+    names = ["full.ogg", "part_00.ogg", "part_00.json", "manifest.json", "silences.json",
+             "deepgram.json", "revai.json", "revai.job.json", "assemblyai.json", "assemblyai.job.json"]
+    for name in names:
+        (audio / name).write_bytes(b"x")
+    reset_audio_cache(audio)
+    assert sorted(p.name for p in audio.iterdir()) == ["full.ogg", "silences.json"]
+
+
+def test_whisper_param_change_keeps_other_provider_results(tmp_path: Path) -> None:
+    tools, dl = FakeTools(DUR), []
+    run(tmp_path, tools, FakeTranscriber(DUR), dl)
+    (tmp_path / "audio" / "deepgram.json").write_text("{}", encoding="utf-8")
+    run(tmp_path, tools, FakeTranscriber(DUR), dl, chunk=300)
+    assert (tmp_path / "audio" / "deepgram.json").exists()
+
+
+def test_ensure_full_audio_downloads_once(tmp_path: Path) -> None:
+    from vietsub.transcribe import ensure_full_audio
+
+    tools, dl = FakeTools([30.0]), []
+    full = ensure_full_audio(tmp_path / "audio", download=downloader(dl), tools=tools)
+    assert full.name == "full.ogg" and full.exists() and not (tmp_path / "audio" / "source.webm").exists()
+    ensure_full_audio(tmp_path / "audio", download=downloader(dl), tools=tools)
+    assert len(dl) == 1 and tools.normalized == 1

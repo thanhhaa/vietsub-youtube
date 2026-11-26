@@ -9,8 +9,17 @@ models:
     cached_input: 0.075
     output: 4.50
 
-# USD cho mỗi phút audio (API tính theo `usage.seconds`).
-# Spike 6.1: dùng whisper-1 (gpt-transcribe không trả timestamp). Giá whisper-1 CHƯA đối chiếu trang chính thức.
+# USD cho mỗi phút audio. Khoá là `meta.transcriber` ("<dịch vụ>/<model>", add-transcribe-providers
+# D103); không có khoá đầy đủ thì tra phần sau dấu "/" (vd. "whisper/whisper-1" → whisper-1).
+# Video chép lời trước D103 không có `meta.transcriber` → tính theo `VIETSUB_TRANSCRIBE_MODEL`.
 transcription:
+  # Spike 6.1: dùng whisper-1 (gpt-transcribe không trả timestamp). Giá whisper-1 CHƯA đối chiếu trang chính thức.
   whisper-1: 0.006
   gpt-transcribe: 0.006   # CHƯA XÁC MINH — hiện không dùng
+  # Giá trả theo mức dùng (pay-as-you-go), tra ngày 2026-11-26:
+  # https://deepgram.com/pricing — nova-3, audio ghi sẵn
+  deepgram/nova-3: 0.0043
+  # https://www.rev.ai/pricing — transcriber "machine" (= $0.20/giờ)
+  revai/machine: 0.00333
+  # https://www.assemblyai.com/pricing — assemblyai-stt-3-7 (= $0.21/giờ)
+  assemblyai/assemblyai-stt-3-7: 0.0035

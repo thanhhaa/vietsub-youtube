@@ -784,3 +784,76 @@ Chạy bằng key mới, cache thật `~/.vietsub/cache` (bản trước khi ch�
 - 7 câu còn lại: 5 câu cắt theo giới hạn 15 s/câu tại chỗ ngừng sau dấu phẩy (hợp lệ), 1 câu ở mảnh lệch từ (2.3),
   1 chỗ whisper lặp câu (~810 s).
 - Không cần change "LLM chấm câu" cho kiểu video này.
+
+## add-transcribe-providers — benchmark dịch vụ ASR (2026-11-26, task 6.3)
+
+Dữ liệu thô (phản hồi đầy đủ của từng dịch vụ) và script gọi API: `~/.vietsub/benchmark-asr-2026-11-26/`.
+Số liệu dưới đây tính lại từ dữ liệu đó bằng [`docs/eval/asr_benchmark_score.py`](eval/asr_benchmark_score.py).
+
+### Cấu hình từng dịch vụ
+
+| Dịch vụ | Cấu hình |
+|---|---|
+| OpenAI `whisper-1` | `verbose_json`, timestamp `word` + `segment`, `language=en`, `prompt` = câu mẫu văn nói có "gonna/kinda/wanna" + tiêu đề |
+| Deepgram `nova-3` | `POST /v1/listen?model=nova-3&language=en&smart_format=true`, body `audio/ogg` |
+| Rev.ai `machine` | job bất đồng bộ, `{"transcriber": "machine", "verbatim": true, "language": "en"}` |
+| AssemblyAI `assemblyai-stt-3-7` | `/v2/upload` → `/v2/transcript` với `{"speech_models": ["assemblyai-stt-3-7"], "disfluencies": true, "language_code": "en"}` |
+
+Audio gửi đi là `full.ogg` của pipeline (mono 16 kHz Opus 24 kbps).
+
+### Cách chấm
+
+- **Chuẩn:** phụ đề do người làm của JN6TrB3Zfsk (Hot Ones, 23:41) — `manual_subs.en.vtt`, bỏ dòng lặp: 3 812 từ,
+  33 lần gonna/wanna/gotta.
+- **Token hoá** (cả chuẩn lẫn kết quả): chữ thường, tách tại dấu gạch nối, bỏ dấu câu (giữ dấu nháy), bỏ từ đệm
+  `um, umm, uh, uhh, uhm, erm, mm, hmm`.
+- **Bắt dạng nói tắt:** gióng hai dãy token bằng `difflib.SequenceMatcher`; một lần gonna/wanna/gotta của chuẩn được
+  tính là bắt đúng khi nằm trong khối khớp, tức dịch vụ cũng ra đúng token đó ở đúng chỗ.
+- **WER:** khoảng cách Levenshtein theo token chia cho số token của chuẩn, sau khi đổi gonna → going to,
+  wanna → want to, gotta → got to ở cả hai phía (để không phạt hai lần chuyện dạng nói tắt).
+
+### Kết quả trên JN6TrB3Zfsk
+
+| Dịch vụ | Bắt đúng dạng nói tắt | Số dạng nói tắt dịch vụ ra | WER |
+|---|---:|---:|---:|
+| whisper-1 | 3/33 (9%) | 3 | 13,4% |
+| Deepgram nova-3 | 31/33 (94%) | 35 | 13,1% |
+| AssemblyAI stt-3-7 | 26/33 (79%) | 28 | 10,4% |
+| Rev.ai machine | 31/33 (94%) | 34 | 10,2% |
+
+- Deepgram và Rev.ai ra nhiều dạng nói tắt hơn chuẩn (35 và 34 so với 33). Có lẽ phụ đề do người làm đã chuẩn hoá
+  vài chỗ (chưa nghe lại để kiểm).
+- Ghi chú lúc chạy benchmark ghi WER 9,4% / 9,3% / 6,6% / 6,8% với cách chuẩn hoá không lưu lại. Số tính lại ở trên cao
+  hơn nhưng thứ hạng giữ nguyên: Rev.ai ≈ AssemblyAI < Deepgram ≈ whisper.
+
+### Hai video không có chuẩn (cùng người nói)
+
+| Video | whisper-1 | Deepgram | AssemblyAI | Rev.ai |
+|---|---:|---:|---:|---:|
+| m0WGNHWzhvU (10:21) — số lần "wanna" | 0 | 15 | 2 | 14 |
+| 29RNfxge9ws (9:50) — số lần "wanna" | 0 | 1 | 0 | 1 |
+
+Không video nào có "gonna" hay "gotta" trong kết quả của cả bốn dịch vụ.
+
+### Tốc độ
+
+- Rev.ai: thời gian xử lý phía hãng (`created_on` → `completed_on` của job) là 17 s, 18 s và 129 s cho 3 video, chưa
+  tính thời gian upload và hỏi trạng thái.
+- Deepgram: theo ghi chú lúc chạy, trả kết quả trong 3–7 s, nhưng có lần bị treo quá thời gian chờ 150 s của script,
+  phải gọi lại. Thời gian không được lưu trong dữ liệu. Đây là lý do có timeout và gọi lại (D98).
+- AssemblyAI, whisper: không lưu thời gian.
+
+### Chi phí ước tính (giá trong `pricing.yaml`, độ dài theo `metadata.duration` của Deepgram)
+
+| Video (phút) | whisper-1 (0,006) | Deepgram (0,0043) | AssemblyAI (0,0035) | Rev.ai (0,00333) |
+|---|---:|---:|---:|---:|
+| JN6TrB3Zfsk (23,68) | 0,142 | 0,102 | 0,083 | 0,079 |
+| m0WGNHWzhvU (10,35) | 0,062 | 0,044 | 0,036 | 0,034 |
+| 29RNfxge9ws (9,84) | 0,059 | 0,042 | 0,034 | 0,033 |
+| Tổng (43,87) | 0,263 | 0,189 | 0,154 | 0,146 |
+
+### Kết luận
+
+Deepgram và Rev.ai giữ dạng nói tắt tốt nhất (94%). Rev.ai sai ít từ hơn nhưng phải đợi job bất đồng bộ. Deepgram trả
+kết quả ngay trong một request nhưng thỉnh thoảng bị treo. Thứ tự được chọn: Deepgram → Rev.ai → AssemblyAI →
+Whisper (D96–D106). Whisper xếp cuối vì gần như không giữ dạng nói tắt và `whisper-1` ngừng hoạt động 2027-02-26.
