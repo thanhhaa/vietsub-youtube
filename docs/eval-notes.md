@@ -913,3 +913,27 @@ ký lại ad-hoc với identifier `vietsub.python`. `~/.local/bin` không có l�
 
 Kết luận: Keychain phân biệt Python riêng với Python Homebrew. Script lạ chạy bằng Python khác không đọc được key
 mà không qua hộp hỏi. Phần còn lại của task 4.7 (lưu và xoá key từ tab "Dịch vụ AI" của popup) làm sau nhóm 6.
+
+## Tra từ thật (task 7.5, D126) — 2026-11-26
+
+Gọi `POST /lookup` của server local (key OpenAI thật, model mặc định `gpt-5.4-mini`, reasoning `none`).
+Mỗi lần tra khoảng 2 giây. Câu thử khác câu few-shot trong `prompts/lookup.md`.
+
+| Chọn | Câu | Kết quả | Mẫu D126 / spec | Đánh giá |
+|---|---|---|---|---|
+| loss | We minimize the loss with gradient descent. | Loss /lɒs/ (n): Hàm mất mát | Hàm mất mát | Khớp |
+| habits | Small habits compound over time. | Habit /ˈhæb.ɪt/ (n): Thói quen | Habit /ˈhæb.ɪt/ (n): Thói quen | Khớp |
+| let go | (một câu trong vlog 29RNfxge9ws) | Let go /let ɡəʊ/ (phr v): Buông bỏ | Buông bỏ, từ bỏ | Khớp (thiếu "từ bỏ") |
+| question | The interviewer gave the candidate a coding question. | 3 lần: Câu hỏi · Bài toán · Câu hỏi lập trình | có "Đề bài" | **Lệch** |
+| problem sets | Problem sets are worth 65% of your grade. | 4 lần: Bài tập ×3 · Bài tập về nhà ×1 | Bài tập về nhà, không có 65% | Gần (không lộ 65%) |
+| ballerina | She trained for years to become a ballerina. | Ballerina /ˌbæl.əˈriː.nə/ (n): Nữ diễn viên múa ba lê | /ˌbæl.əˈriː.nə/ | Khớp |
+| turn around | If you turn around now, you will see the truth. | Turn around /tɜːn əˈraʊnd/ (phr v): Quay lại | /tɜːn əˈraʊnd/ (phr v) | Khớp |
+| bottleneck | Memory bandwidth is the real bottleneck in training. | Bottleneck /ˈbɒt.əl.nek/ (n): Điểm nghẽn | Điểm nghẽn / Nút thắt gây chậm trễ | Khớp (một cách dịch) |
+| perfectionism | Perfectionism kept me from shipping anything. | Perfectionism /pəˌfek.ʃəˈnɪ.zəm/ (n): Chủ nghĩa hoàn hảo (sợ mắc lỗi) | như mẫu | Khớp |
+| capacity | Increasing the model's capacity lets it fit more complex functions. | Capacity /kəˈpæs.ɪ.ti/ (n): Sức chứa / Khả năng biểu diễn | Sức chứa / Số lượng tham số | Gần |
+| ImageNet | AlexNet won the ImageNet competition in 2012. | ImageNet /ˈɪm.ɪdʒ.net/ (n): Tập dữ liệu ImageNet | Tập dữ liệu ImageNet | Khớp |
+| tensors | PyTorch stores data in tensors on the GPU. | Tensor /ˈten.sə/ (n): Tensor (Mảng số nhiều chiều) | Tensor (n) | Khớp |
+
+Nhận xét: IPA giọng Anh, dấu chấm tách âm tiết, dạng gốc số ít và từ loại đều đúng ở cả 12 từ. Nghĩa với từ đa
+nghĩa ("question", "problem sets") dao động giữa các lần gọi dù prompt có ví dụ gần như trùng — cần soát thêm
+(chấp nhận, hay thử reasoning `low` / thêm quy tắc "từ đa nghĩa: nghĩa thường gặp / nghĩa theo ngữ cảnh").
