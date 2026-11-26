@@ -83,7 +83,7 @@ Commit: mỗi nhóm task xong và test xanh thì commit một lần trên nhánh
 
 ## 10. Nghiệm thu tích hợp
 
-- [ ] 10.1 Chạy toàn bộ test: `cd server && uv run pytest` và `cd extension && node --test tests/`. Xác minh: cả hai xanh.
+- [x] 10.1 Chạy toàn bộ test: `cd server && uv run pytest` và `cd extension && node --test tests/`. Xác minh: cả hai xanh.
 - [ ] 10.2 Nghiệm thu bằng tay trên Chrome thật: nhập 4 key và kiểm tra; mở video đã dịch cũ (thấy báo "phụ đề cũ" từ `translation`, cue vẫn hiện); tra 2 từ và 1 cụm; xem khung thuật ngữ ở overlay và hộp nổi; xoá một từ; tắt server rồi bấm vào từ trên video nạp `.srt` ("Dịch nghĩa" báo cần chạy server, "Phát âm" và từ đã lưu vẫn dùng được). **Làm mới một video ngắn để kiểm tra prompt dịch mới là thao tác tốn phí: cần xác nhận trước.** Xác minh: kiểm từng bước.
 - [ ] 10.3 So chất lượng dịch trên 1 video benchmark ngắn bằng `review.md` trước và sau change (số vấn đề "từ tiếng Anh", đọc thử 20 câu). **Tốn phí: cần xác nhận trước.** Xác minh: ghi kết quả vào `docs/eval-notes.md`.
 - [ ] 10.4 (Xoá dữ liệu, cần xác nhận trước) Chạy `uv run vietsub cleanup-glossary --dry-run`, soát danh sách rồi mới chạy thật. Xác minh: `find ~/.vietsub/cache -name glossary_llm.json` không còn kết quả, file glossary ghi đè không còn, phụ đề cũ vẫn hiện trên video.
