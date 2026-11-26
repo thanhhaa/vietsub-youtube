@@ -211,9 +211,10 @@ function fakeSynth(voices, { late = false } = {}) {
 class FakeUtterance {
   constructor(text) { this.text = text; }
 }
-const GB = { name: "Daniel", lang: "en-GB" };
-const US = { name: "Samantha", lang: "en-US" };
-const FR = { name: "Thomas", lang: "fr-FR" };
+const GB = { name: "Daniel", lang: "en-GB", localService: true };
+const US = { name: "Samantha", lang: "en-US", localService: true };
+const FR = { name: "Thomas", lang: "fr-FR", localService: true };
+const GOOGLE_UK = { name: "Google UK English Female", lang: "en-GB", localService: false };
 
 test("Phát âm một từ: speak đúng một lần với en-GB, tốc độ 0.9", async () => {
   const synth = fakeSynth([US, GB, FR]);
@@ -263,4 +264,14 @@ test("Phát âm không gọi fetch", async () => {
     globalThis.fetch = original;
   }
   assert.equal(fetched, 0);
+});
+
+test("Không dùng giọng online (Google UK English): chọn giọng trên máy, không có thì báo lỗi", async () => {
+  // danh sách giống Chrome trên macOS: giọng online đứng trước vẫn không được chọn
+  assert.equal(pickVoice([GOOGLE_UK, US, GB], "en-GB"), GB);
+  assert.equal(pickVoice([GOOGLE_UK, US], "en-GB"), US);
+  const synth = fakeSynth([GOOGLE_UK, FR]);
+  const res = await createSpeaker({ synth, Utterance: FakeUtterance, waitMs: 10 }).speak("loss", "en-GB");
+  assert.equal(res.ok, false);
+  assert.equal(synth.calls.length, 0);
 });

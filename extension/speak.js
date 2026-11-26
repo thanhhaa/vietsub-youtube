@@ -11,9 +11,12 @@
   const RATE = 0.9;
   const WAIT_VOICES_MS = 1000;
 
-  /** Giọng tốt nhất cho `lang` ("en-GB"): khớp đúng → cùng ngôn ngữ → null. */
+  /**
+   * Giọng tốt nhất cho `lang` ("en-GB"): khớp đúng → cùng ngôn ngữ → null. Chỉ dùng giọng chạy trên máy
+   * (`localService`): giọng online như "Google UK English" gửi chữ lên máy chủ, trái spec "Phát âm" (không gọi mạng).
+   */
   function pickVoice(voices, lang) {
-    const list = Array.isArray(voices) ? voices : [];
+    const list = (Array.isArray(voices) ? voices : []).filter((v) => v && v.localService !== false);
     const want = String(lang || "").toLowerCase();
     const base = want.split("-")[0];
     const norm = (v) => String((v && v.lang) || "").replace("_", "-").toLowerCase();
