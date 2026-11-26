@@ -896,3 +896,20 @@ này (`LEGACY_STEPS`). Test: `test_pipeline.py::test_refresh_drops_legacy_glossa
 
 Kết luận: bỏ glossary không làm giảm chất lượng. Số câu có từ tiếng Anh giảm từ 30 xuống 22 khi đếm cùng một cách.
 Riêng khái niệm do diễn giả tự đặt ra có thể bị dịch thay vì giữ nguyên. Cần đọc bảng mẫu để kiểm lại.
+
+## remove-glossary-add-word-lookup — Keychain và Python riêng (task 4.7 phần 1, 4.8, 2026-11-26)
+
+Người dùng chạy trên máy thật (macOS, x86_64). Python riêng là `~/.vietsub/python/cpython-3.14.6-macos-x86_64-none/bin/python3.14`,
+ký lại ad-hoc với identifier `vietsub.python`. `~/.local/bin` không có lệnh `python*` (script dùng `--no-bin`).
+`server/.venv` trỏ tới binary này, `is_dedicated_python()` = `True`, và 668 test xanh khi chạy bằng Python mới.
+
+| Bước | Lệnh | Kết quả |
+|---|---|---|
+| 1 | `server/scripts/setup-python.sh` | Đạt: cài Python 3.14.6, ký lại, tạo lại `.venv` |
+| 2 | Python riêng lưu key giả `openai` | Đạt: không có hộp hỏi; Keychain Access có mục `vietsub` và `vietsub-meta`; Access Control chỉ tin `python3.14` trong `~/.vietsub/python` |
+| 3 | Python riêng đọc lại | Đạt: đọc được, không có hộp hỏi |
+| 4 | Python Homebrew 3.14.4 (`keyring` qua `PYTHONPATH`) đọc mục `vietsub` | Đạt: macOS hiện hộp hỏi; người dùng bấm Deny; lệnh báo lỗi, không lộ key |
+| 5 | Python riêng xoá key giả | Đạt: hai mục biến mất khỏi Keychain Access |
+
+Kết luận: Keychain phân biệt Python riêng với Python Homebrew. Script lạ chạy bằng Python khác không đọc được key
+mà không qua hộp hỏi. Phần còn lại của task 4.7 (lưu và xoá key từ tab "Dịch vụ AI" của popup) làm sau nhóm 6.
