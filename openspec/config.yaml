@@ -14,7 +14,8 @@ context: |
 
   Kiến trúc:
   - server/: Python 3.11+, quản lý bằng uv, FastAPI + uvicorn, chạy local tại 127.0.0.1:8765.
-    Phụ thuộc: yt-dlp, openai (SDK chính thức), pydantic, pydantic-settings, PyYAML.
+    Phụ thuộc: yt-dlp, openai (SDK chính thức), pydantic, pydantic-settings, PyYAML,
+    boto3 (đồng bộ R2), keyring (kho key), cryptography (giải mã key gửi từ extension).
     Công cụ hệ thống: ffmpeg (cài bằng Homebrew).
   - extension/: Chrome extension Manifest V3, JavaScript thuần (không framework, không bundler).
 
@@ -30,17 +31,38 @@ context: |
   Video nguồn: tiếng Anh, thường dài 50–80 phút.
 
   Quy ước nội dung phụ đề (quyết định thiết kế):
-  - Câu phụ đề tiếng Việt GIỮ NGUYÊN thuật ngữ học thuật bằng tiếng Anh.
-  - Nghĩa tiếng Việt của thuật ngữ hiển thị trong một khung riêng, góc trái,
-    phía trên vùng phụ đề, ở MỌI lần thuật ngữ xuất hiện.
-  - Nghĩa tiếng Việt trong khung là cách diễn giải dễ hiểu
-    (vd. "gradient descent — phương pháp giảm dần độ dốc"), không phải dịch ghép chữ.
+  - Câu phụ đề tiếng Việt giữ nguyên tiếng Anh cho: thuật ngữ trong danh sách giữ nguyên
+    của video (mô hình tự chọn ∪ danh sách cho phép của người dùng), tên riêng, từ viết tắt,
+    code, công thức, ký hiệu. Mọi từ khác dịch sang tiếng Việt.
+  - Khung thuật ngữ (góc trái, phía trên phụ đề) chỉ hiện từ trong glossary của người dùng
+    (từ đã bấm "Thêm vào glossary"), ở mọi lần từ đó xuất hiện trong câu EN,
+    dạng "<Từ> /<IPA>/ (<từ loại>): <Nghĩa>", vd. "Habit /ˈhæb.ɪt/ (n): Thói quen".
+    Không còn glossary do mô hình tạo.
+  - Nghĩa trong glossary ngắn gọn, theo ngữ cảnh câu: ưu tiên tên tiếng Việt quen dùng
+    (thường 1–6 từ, tối đa 12), có thể ghi hai cách dịch cách nhau " / ", chỉ thêm chú
+    thích ngắn trong ngoặc khi tên dịch chưa đủ hiểu; không chứa chi tiết riêng của một
+    video. Vd. "Self-improvement: Sự phát triển / hoàn thiện bản thân",
+    "Underworld: Âm phủ / thế giới lòng đất (trong thần thoại)",
+    "Gradient descent: Thuật toán giảm đạo hàm".
+  - Cách đọc là IPA giọng Anh, tách âm tiết bằng dấu chấm (vd. /ˌbæl.əˈriː.nə/);
+    từ loại viết tắt tiếng Anh (n, v, adj, adv, phr v).
   - Dịch sát nội dung gốc: không tóm tắt, không thêm ý, không bỏ ý.
 
   Quy ước code:
   - Python: type hints đầy đủ, pydantic cho mọi cấu trúc dữ liệu trao đổi, pytest cho test.
-  - Không gọi mạng thật (OpenAI, YouTube) trong unit test — mock tại ranh giới.
-  - API key chỉ nằm trong server/.env, không bao giờ gửi sang extension, không commit.
+  - Không gọi mạng thật trong unit test (OpenAI, Deepgram, Rev.ai, AssemblyAI, YouTube, R2)
+    — mock tại ranh giới; không đụng Keychain thật (dùng MemoryKeyStore hoặc backend
+    keyring giả); ở extension mock fetch, chrome.* và speechSynthesis.
+  - API key / access token chỉ nằm ở server, lưu qua interface KeyStore (hiện là macOS
+    Keychain, nhập qua tab "Dịch vụ AI") hoặc trong server/.env; thứ tự dùng: KeyStore
+    rồi .env.
+  - Extension không lưu key và không bao giờ nhận lại key. Key người dùng nhập được mã hoá
+    bằng public key của server ngay trong popup trước khi gửi. Server chỉ trả dạng che
+    (tối đa 6 ký tự đầu + ****).
+  - Mọi request tới dịch vụ AI (dịch, chép lời, tra từ, kiểm tra key) đi qua server local;
+    extension không gọi thẳng host của dịch vụ AI. Endpoint quản lý key và tra từ chỉ nhận
+    origin của extension.
+  - Không commit key; không ghi key vào log, cache, meta.json, file xuất, R2 hay phản hồi API.
 
 rules:
   proposal:

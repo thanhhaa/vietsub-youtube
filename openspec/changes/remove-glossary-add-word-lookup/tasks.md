@@ -78,7 +78,7 @@ Commit: mỗi nhóm task xong và test xanh thì commit một lần trên nhánh
 
 ## 9. Tài liệu và quy ước dự án (D120)
 
-- [ ] 9.1 Sửa `openspec/config.yaml` đúng theo đoạn trong D120 (quy tắc key ở server/Keychain, mã hoá khi gửi; quy ước giữ thuật ngữ và khung từ đã thêm vào glossary). Xác minh: `openspec validate remove-glossary-add-word-lookup --strict` vẫn hợp lệ và đã soát đoạn context mới.
+- [x] 9.1 Sửa `openspec/config.yaml` đúng theo đoạn trong D120 (quy tắc key ở server/Keychain, mã hoá khi gửi; quy ước giữ thuật ngữ và khung từ đã thêm vào glossary). Xác minh: `openspec validate remove-glossary-add-word-lookup --strict` vẫn hợp lệ và đã soát đoạn context mới.
 - [ ] 9.2 Cập nhật `README.md` gốc (kiến trúc, cách dùng tra từ, tab Dịch vụ AI, rủi ro lưu key). Xác minh: đọc soát lại.
 
 ## 10. Nghiệm thu tích hợp
