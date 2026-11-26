@@ -1,4 +1,4 @@
-"""Bộ phát hiện $0 của `translation-review` (task 1.3, 2.1–2.5, design D20–D24, D27–D29)."""
+"""Bộ phát hiện $0 của `translation-review` (task 1.3, 2.1–2.5, design D20–D23, D27–D29, D115)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from vietsub.cache import VideoCache
-from vietsub.models import GlossaryEntry, GlossaryTerm, Sentence
+from vietsub.models import KeepTerm, Sentence
 from vietsub.validate import (
     BUILTIN_ALLOW,
     AllowlistError,
@@ -16,20 +16,19 @@ from vietsub.validate import (
     compute_warnings,
     english_words,
     foreign_script,
-    gloss_issues,
     is_vietnamese_syllable,
     load_allowlist,
     speaker_label,
 )
 
 
-def G(en: str, vi: str = "nghĩa", source: str = "llm", aliases: list[str] | None = None
-      ) -> GlossaryEntry:
-    return GlossaryEntry(en=en, vi=vi, source=source, aliases=aliases or [])  # type: ignore[arg-type]
+def G(en: str, aliases: list[str] | None = None) -> KeepTerm:
+    """Một mục của danh sách tự động của video."""
+    return KeepTerm(en=en, aliases=aliases or [])
 
 
-def words(en: str, vi: str, glossary: list[GlossaryTerm] | None = None, **kw: object) -> list[str]:
-    return [p.text for p in english_words(en, vi, glossary or [], **kw)]  # type: ignore[arg-type]
+def words(en: str, vi: str, auto: list[KeepTerm] | None = None, **kw: object) -> list[str]:
+    return english_words(en, vi, auto or [], **kw)  # type: ignore[arg-type]
 
 
 # --- 1.3 danh sách cho phép ---------------------------------------------------------
@@ -78,38 +77,40 @@ def test_not_vietnamese_syllables(token: str) -> None:
     assert not is_vietnamese_syllable(token)
 
 
-# --- 2.2 từ tiếng Anh ngoài glossary ------------------------------------------------------
+# --- 2.2 từ tiếng Anh trong câu VI ----------------------------------------------------------
 
 
 def test_single_english_word() -> None:
+    """Scenario "Từ đơn bị giữ tiếng Anh"."""
     found = english_words("We have different parameters.", "Chúng ta có các parameters khác nhau.", [])
-    assert [(p.text, p.action) for p in found] == [("parameters", "translate")]
+    assert found == ["parameters"]
 
 
-def test_multiword_phrase_not_in_glossary() -> None:
+def test_multiword_phrase_not_in_keep_list() -> None:
+    """Scenario "Thuật ngữ bị giữ tiếng Anh": đúng một vấn đề với cả cụm."""
     found = english_words("We add a linear layer.", "Ta thêm một linear layer vào cuối mạng.", [])
-    assert [(p.text, p.action) for p in found] == [("linear layer", "glossary")]
+    assert found == ["linear layer"]
 
 
-def test_glossary_terms_names_and_acronyms() -> None:
-    vi = "Llama 2 dùng gradient descent và GPU để huấn luyện."
-    assert words("Llama 2 uses gradient descent and GPUs.", vi, [G("gradient descent")]) == []
+def test_names_and_acronyms() -> None:
+    """Scenario "Tên riêng và từ viết tắt"."""
+    assert words("Llama 2 was trained on GPUs.", "Llama 2 dùng GPU để huấn luyện.") == []
+
+
+def test_term_in_auto_list_is_not_reported() -> None:
+    """Scenario "Thuật ngữ trong danh sách tự động"."""
+    vi = "Ta dùng gradient descent để tối ưu."
+    assert words("We use gradient descent to optimize.", vi, [G("gradient descent")]) == []
+
+
+def test_user_glossary_does_not_affect_detection() -> None:
+    """Scenario "Glossary của người dùng không ảnh hưởng": chỉ danh sách của video được tính."""
+    assert words("We use gradient descent.", "Ta dùng gradient descent.", []) == ["gradient descent"]
 
 
 def test_unaccented_vietnamese_words() -> None:
     assert words("This number tells us how good the model is.",
                  "Con số này cho ta biết mô hình tốt đến đâu.") == []
-
-
-def test_excluded_word_is_reported() -> None:
-    # `layer: ~` trong file ghi đè → không nằm trong glossary đã trộn → vẫn bị báo
-    found = english_words("All the layers.", "Tất cả các layer.", [], excluded=["layer"])
-    assert [(p.text, p.action) for p in found] == [("layer", "translate")]
-
-
-def test_phrase_with_excluded_word_suggests_translate() -> None:
-    found = english_words("", "Một hidden layer nữa.", [], excluded=["layer"])
-    assert [(p.text, p.action) for p in found] == [("hidden layer", "translate")]
 
 
 def test_capitalized_word_at_sentence_start_present_in_en() -> None:
@@ -135,7 +136,7 @@ def test_duplicate_phrases_reported_once() -> None:
 
 def test_hyphen_joins_phrase_but_counts_as_one_word() -> None:
     found = english_words("", "Mô hình open-source mới.", [])
-    assert [(p.text, p.action) for p in found] == [("open-source", "translate")]
+    assert found == ["open-source"]
 
 
 def test_vietnamese_hyphenated_word() -> None:
@@ -179,39 +180,6 @@ def test_speaker_label_absent_in_en() -> None:
     assert speaker_label("So: we begin.", "Vậy: ta bắt đầu.") is None
 
 
-# --- 2.4 nghĩa glossary -------------------------------------------------------------------
-
-
-def _gloss(entries: list[GlossaryEntry]) -> dict[str, tuple[list[str], list[str]]]:
-    return {g.term: (list(g.reasons), g.words) for g in gloss_issues(entries)}
-
-
-def test_meaning_contains_other_english_word() -> None:
-    result = _gloss([G("prompt injection", "kỹ thuật chèn lệnh để hijack mô hình")])
-    assert result == {"prompt injection": (["english_word"], ["hijack"])}
-
-
-def test_meaning_mentions_other_glossary_term() -> None:
-    assert _gloss([G("batch", "nhóm mẫu"), G("batch size", "số lượng mẫu trong mỗi batch")]) == {}
-
-
-def test_meaning_starts_with_english_term() -> None:
-    result = _gloss([G("gradient descent", "phương pháp giảm dần độ dốc"),
-                     G("stochastic gradient descent", "gradient descent ngẫu nhiên")])
-    assert result == {"stochastic gradient descent": (["starts_english"], ["gradient descent"])}
-
-
-def test_meaning_contains_itself() -> None:
-    result = _gloss([G("sigmoid", "hàm sigmoid, nén giá trị vào khoảng 0 đến 1")])
-    assert result == {"sigmoid": (["self_term"], ["sigmoid"])}
-
-
-def test_meaning_greek_start_and_allowlist() -> None:
-    assert _gloss([G("theta star", "θ*, bộ tham số tối ưu làm sai số nhỏ nhất")]) == {}
-    assert _gloss([G("web app", "ứng dụng chạy trên web")]) == {}
-    assert gloss_issues([G("x", "dùng internet")], allow={"internet"}) == []
-
-
 # --- 2.5 tổng hợp và bỏ qua --------------------------------------------------------------
 
 SENTS = [
@@ -220,17 +188,16 @@ SENTS = [
     Sentence(id=3, start=4.0, end=6.0, text="Does that make sense?"),
 ]
 TR = {1: "Chúng ta có các parameters khác nhau.", 2: "Đúng vậy.", 3: "Như vậy có منط?"}
-GLOSS = [G("sigmoid", "hàm sigmoid, nén giá trị")]
+AUTO = [G("sigmoid")]
 
 
 def _review(ignored: set[str] = set()) -> object:  # noqa: B006
-    warnings = compute_warnings(SENTS, TR, GLOSS, 0.6)
-    return compute_review("vid", SENTS, TR, GLOSS, warnings=warnings,
-                          glossary_warnings=gloss_issues(GLOSS), ignored=ignored)
+    warnings = compute_warnings(SENTS, TR, AUTO, 0.6)
+    return compute_review("vid", SENTS, TR, warnings=warnings, ignored=ignored)
 
 
 def test_compute_warnings_new_types() -> None:
-    by = {(w.type, w.id) for w in compute_warnings(SENTS, TR, GLOSS, 0.6)}
+    by = {(w.type, w.id) for w in compute_warnings(SENTS, TR, AUTO, 0.6)}
     assert {("english_word", 1), ("speaker_label", 2), ("foreign_script", 3)} <= by
 
 
@@ -239,10 +206,9 @@ def test_compute_review_counts_and_keys() -> None:
     keys = [i.key for s in report.sentences for i in s.issues]  # type: ignore[attr-defined]
     assert "english_word:1:parameters" in keys
     assert "speaker_label:2:sara beery:" in keys
-    assert report.glossary[0].issues[0].key == "gloss:sigmoid:self_term"  # type: ignore[attr-defined]
-    assert report.counts["gloss"] == 1 and report.ignored == 0  # type: ignore[attr-defined]
-    # đếm theo mục: 3 câu + 1 thuật ngữ
-    assert report.open == len(report.sentences) + len(report.glossary) == 4  # type: ignore[attr-defined]
+    assert report.ignored == 0  # type: ignore[attr-defined]
+    assert report.open == len(report.sentences) == 3  # type: ignore[attr-defined]
+    assert "glossary" not in report.model_dump()  # type: ignore[attr-defined]
 
 
 def test_ignore_then_restore_per_video(tmp_path: Path) -> None:
@@ -250,15 +216,15 @@ def test_ignore_then_restore_per_video(tmp_path: Path) -> None:
     assert a.load_ignored() == set()
     before = _review().open  # type: ignore[attr-defined]
 
-    a.set_ignored("gloss:sigmoid:self_term", True)  # mục "sigmoid" chỉ có 1 vấn đề → hết cần xem
+    key = "foreign_script:3:منط"  # câu 3 chỉ có 1 vấn đề → hết cần xem
+    a.set_ignored(key, True)
     report_a, report_b = _review(a.load_ignored()), _review(b.load_ignored())
     assert report_a.open == before - 1 and report_a.ignored == 1  # type: ignore[attr-defined]
-    assert "gloss" not in report_a.counts  # type: ignore[attr-defined]
-    assert report_a.glossary[0].issues[0].ignored  # type: ignore[attr-defined]
+    assert "foreign_script" not in report_a.counts  # type: ignore[attr-defined]
     assert report_b.open == before  # type: ignore[attr-defined]
-    assert json.loads(a.review_state_path.read_text())["ignored"] == ["gloss:sigmoid:self_term"]
+    assert json.loads(a.review_state_path.read_text())["ignored"] == [key]
 
-    a.set_ignored("gloss:sigmoid:self_term", False)
+    a.set_ignored(key, False)
     assert _review(a.load_ignored()).open == before  # type: ignore[attr-defined]
 
 
@@ -271,28 +237,31 @@ def test_builtin_loanwords_symbols_units() -> None:
     assert words("", "Viết code cho demo, tệp zip 140 gigabyte, theta và z sub j, max của vector.") == []
 
 
-def test_spelling_variants_of_glossary_terms() -> None:
+def test_spelling_variants_of_keep_terms() -> None:
     gloss = [G("backpropagation"), G("machine learning"), G("nonlinearity")]
     vi = "Ta dùng back propagation trong các machine-learning models có non-linearities."
     assert words("", vi, gloss) == ["models"]
 
 
-def test_counts_are_per_item() -> None:
-    """Scenario "Đếm theo mục": câu có 2 cụm tiếng Anh và thuật ngữ có 2 lý do đều tính 1."""
-    sents = [Sentence(id=152, start=0.0, end=2.0, text="Different parameters for some cost.")]
-    tr = {152: "Các parameters khác nhau cho một cost nào đó."}
-    gloss = [G("gradient descent", "phương pháp giảm dần độ dốc"),
-             G("sigmoid", "gradient descent dùng hàm sigmoid")]
-    warnings = compute_warnings(sents, tr, gloss, 0.6)
-    gw = gloss_issues(gloss)
+def test_counts_are_per_sentence() -> None:
+    """Scenario "Đếm theo câu": câu 152 có hai cụm, câu 153 mất nhãn → mỗi loại 1, tổng 2."""
+    sents = [Sentence(id=152, start=0.0, end=2.0, text="Different parameters for some cost."),
+             Sentence(id=153, start=2.0, end=4.0, text="SAM: Yes.")]
+    tr = {152: "Các parameters khác nhau cho một cost nào đó.", 153: "Vâng."}
+    warnings = compute_warnings(sents, tr, [], 0.6)
     assert [w.words for w in warnings if w.type == "english_word"] == [["parameters", "cost"]]
-    assert [len(g.reasons) for g in gw if g.term == "sigmoid"] == [2]
-    report = compute_review("vid", sents, tr, gloss, warnings=warnings, glossary_warnings=gw)
-    assert report.counts == {"english_word": 1, "gloss": 1} and report.open == 2
-    # bỏ qua một trong hai cụm: câu vẫn còn vấn đề → vẫn tính 1; mục có vấn đề đã bỏ qua: 1
-    partial = compute_review("vid", sents, tr, gloss, warnings=warnings, glossary_warnings=gw,
-                             ignored={"english_word:152:cost"})
+    report = compute_review("vid", sents, tr, warnings=warnings)
+    assert report.counts == {"english_word": 1, "speaker_label": 1} and report.open == 2
+    # bỏ qua một trong hai cụm: câu vẫn còn vấn đề → vẫn tính 1; câu có vấn đề đã bỏ qua: 1
+    partial = compute_review("vid", sents, tr, warnings=warnings, ignored={"english_word:152:cost"})
     assert partial.open == 2 and partial.counts["english_word"] == 1 and partial.ignored == 1
-    both = compute_review("vid", sents, tr, gloss, warnings=warnings, glossary_warnings=gw,
+    both = compute_review("vid", sents, tr, warnings=warnings,
                           ignored={"english_word:152:cost", "english_word:152:parameters"})
     assert both.open == 1 and "english_word" not in both.counts and both.ignored == 1
+
+
+def test_no_missing_term_warning() -> None:
+    """Bản dịch bỏ mất thuật ngữ của danh sách tự động không bị cảnh báo (D115)."""
+    sents = [Sentence(id=1, start=0.0, end=2.0, text="We minimize the loss with gradient descent.")]
+    tr = {1: "Ta tối thiểu hoá hàm mất mát bằng phương pháp hạ dốc."}
+    assert compute_warnings(sents, tr, [G("loss"), G("gradient descent")], 0.6) == []

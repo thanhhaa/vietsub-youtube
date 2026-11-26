@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from vietsub.models import GlossaryWarning, JobStatus, Meta, TranslationWarning, VideoResult
+import json
+
+from vietsub.models import JobStatus, Meta, TranslationWarning, VideoResult
 
 OLD_META = {
     "model": "gpt-5.4-mini", "source": "manual_subs", "tokens_in": 10, "cost_usd": 0.01,
@@ -16,38 +18,62 @@ OLD_META = {
 
 def test_old_meta_still_valid() -> None:
     meta = Meta.model_validate(OLD_META)
-    assert meta.glossary_warnings == []
     assert meta.review_open == 0
+    assert [w.type for w in meta.warnings] == ["length_ratio"]  # cảnh báo thiếu thuật ngữ bị bỏ
     assert meta.warnings[0].words is None and meta.warnings[0].label is None
 
 
+LEGACY_META = Path(__file__).parent / "fixtures" / "legacy_meta_glossary.json"
+
+
+def test_legacy_meta_with_glossary_fields_loads_and_drops_them(tmp_path: Path) -> None:
+    """D116: `meta.json` cũ có `glossary_warnings`, cảnh báo `missing_term`, `actions` → đọc không lỗi
+    và không trả lại các trường đó."""
+    from vietsub.cache import VideoCache
+
+    cache = VideoCache(tmp_path, "abcdefghijk")
+    cache.dir.mkdir()
+    cache.meta_path.write_bytes(LEGACY_META.read_bytes())
+    meta = cache.load_meta()
+    assert [(w.type, w.id) for w in meta.warnings] == [("length_ratio", 4), ("english_word", 5)]
+    assert meta.warnings[1].words == ["parameters", "linear layer"]
+    dumped = meta.model_dump(mode="json")
+    assert "glossary_warnings" not in dumped
+    assert all("terms" not in w and "actions" not in w for w in dumped["warnings"])
+    assert meta.cost_usd == 0.0029 and meta.step_usage["translation"].tokens_in == 600
+
+
 def test_old_cues_json_still_valid() -> None:
-    result = VideoResult.model_validate({"video_id": "abcdefghijk", "glossary": [], "cues": [],
-                                         "meta": OLD_META})
-    assert result.meta.warnings[1].ratio == 0.4
+    result = VideoResult.model_validate({
+        "video_id": "abcdefghijk",
+        "glossary": [{"en": "loss", "vi": "hàm mất mát", "aliases": [], "source": "llm"}],
+        "cues": [{"id": 1, "start": 0.0, "end": 1.0, "en": "The loss.", "vi": "Loss.", "terms": ["loss"]}],
+        "meta": json.loads(LEGACY_META.read_text(encoding="utf-8")),
+    })
+    dumped = result.model_dump(mode="json")
+    assert set(dumped) == {"video_id", "cues", "meta"}
+    assert dumped["cues"][0] == {"id": 1, "start": 0.0, "end": 1.0, "en": "The loss.", "vi": "Loss."}
 
 
 def test_new_fields_round_trip() -> None:
     meta = Meta(
         warnings=[
-            TranslationWarning(type="english_word", id=152, words=["parameters", "linear layer"],
-                               actions=["translate", "glossary"]),
+            TranslationWarning(type="english_word", id=152, words=["parameters", "linear layer"]),
             TranslationWarning(type="foreign_script", id=7, words=["منط"]),
             TranslationWarning(type="speaker_label", id=9, label="SARA BEERY:"),
         ],
-        glossary_warnings=[GlossaryWarning(term="sigmoid", reasons=["self_term"], words=["sigmoid"])],
         review_open=4,
     )
     again = Meta.model_validate(meta.model_dump(mode="json"))
     assert again == meta
 
 
-def test_job_status_defaults_and_result() -> None:
+def test_job_status_defaults() -> None:
     old = JobStatus.model_validate({"job_id": "j", "video_id": "v", "status": "queued"})
-    assert old.kind == "translate" and old.result is None
-    job = JobStatus(job_id="j", video_id="v", status="done", kind="suggest",
-                    result={"items": [{"en": "linear layer", "vi": "lớp tuyến tính"}]})
+    assert old.kind == "translate"
+    job = JobStatus(job_id="j", video_id="v", status="done", kind="retranslate")
     assert JobStatus.model_validate(job.model_dump(mode="json")) == job
+    assert "result" not in job.model_dump()
 
 
 # --- align-cue-timing 2.1: Word, `words` tuỳ chọn (D67) ------------------------------------

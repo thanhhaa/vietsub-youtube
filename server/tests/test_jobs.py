@@ -13,21 +13,20 @@ from vietsub.jobs import JobConflict, JobManager, JobSpec, RunCallbacks
 
 
 class ControlledReviewRunner:
-    def __init__(self, result: dict[str, Any] | None = None, fail: str | None = None) -> None:
+    def __init__(self, fail: str | None = None) -> None:
         self.release = threading.Event()
         self.started = threading.Event()
         self.specs: list[JobSpec] = []
-        self.result = result
         self.fail = fail
 
-    def __call__(self, spec: JobSpec, cb: RunCallbacks) -> tuple[float, dict[str, Any] | None]:
+    def __call__(self, spec: JobSpec, cb: RunCallbacks) -> float:
         self.specs.append(spec)
         cb.on_progress(spec.kind, 0.5)
         self.started.set()
         assert self.release.wait(5)
         if self.fail:
             raise RuntimeError(self.fail)
-        return 0.0042, self.result
+        return 0.0042
 
 
 def wait_job(manager: JobManager, job_id: str, want: str, timeout: float = 5) -> Any:
@@ -64,20 +63,19 @@ def test_retranslate_rejected_while_translating(make_manager: Any) -> None:
     wait_job(manager, job["job_id"], "done")
 
 
-def test_suggest_job_has_kind_and_result(make_manager: Any) -> None:
-    review = ControlledReviewRunner(result={"items": [{"en": "linear layer", "vi": "lớp tuyến tính"}]})
+def test_retranslate_job_kind_progress_and_cost(make_manager: Any) -> None:
+    review = ControlledReviewRunner()
     client, manager = make_manager(review)
-    job = manager.submit_review(JobSpec(kind="suggest", video_id=VID, phrases=("linear layer",)))
-    assert job.kind == "suggest" and job.status in ("queued", "running")  # worker có thể nhận ngay
+    job = manager.submit_review(JobSpec(kind="retranslate", video_id=VID, ids=(5,)))
+    assert job.kind == "retranslate" and job.status in ("queued", "running")
     assert review.started.wait(5)
     running = manager.get(job.job_id)
-    assert running.status == "running" and running.stage == "suggest" and running.progress == 0.5
+    assert running.status == "running" and running.stage == "retranslate" and running.progress == 0.5
     review.release.set()
     done = wait_job(manager, job.job_id, "done")
-    assert done.result == {"items": [{"en": "linear layer", "vi": "lớp tuyến tính"}]}
     assert done.cost_usd == 0.0042
     body = client.get(f"/jobs/{job.job_id}").json()
-    assert body["kind"] == "suggest" and body["result"]["items"][0]["vi"] == "lớp tuyến tính"
+    assert body["kind"] == "retranslate" and "result" not in body
 
 
 def test_translate_submit_during_retranslate_returns_that_job(make_manager: Any) -> None:
@@ -99,4 +97,4 @@ def test_review_job_error_message(make_manager: Any) -> None:
     job = manager.submit_review(JobSpec(kind="retranslate", video_id=VID, ids=(152,)))
     review.release.set()
     failed = wait_job(manager, job.job_id, "error")
-    assert "câu 152" in (failed.message or "") and failed.result is None
+    assert "câu 152" in (failed.message or "")

@@ -6,13 +6,11 @@
 | POST | /jobs | `{video_id, force?}` → `{job_id, status}`; `force` sai → 422 |
 | GET  | /jobs/{job_id} | `{status, stage, progress, message, cost_usd}` |
 | GET  | /subs/{video_id} | `cues.json` + `stale_from` (D75) hoặc 404 |
-| POST | /subs/{video_id}/reglossary | áp lại glossary ghi đè, trả `cues.json` mới |
 | GET  | /subs/{video_id}/review | báo cáo kiểm tra ($0, D31) hoặc 404 |
 | POST | /subs/{video_id}/review/retranslate | `{ids}` → job `retranslate`; 422 id lạ/rỗng, 409 đang có job |
-| POST | /subs/{video_id}/review/suggest | `{phrases}` (1–20) → job `suggest`; 409 đang có job |
-| POST | /subs/{video_id}/review/glossary | `{terms, exclude, unallow?}` → (gỡ khỏi danh sách cho phép) + ghi file ghi đè + reglossary, trả báo cáo |
 | POST | /subs/{video_id}/review/ignore | `{key, ignored}` → trả báo cáo |
-| POST | /review/allowlist | `{word, resolve?, video_id?}` → `{ok, added, unexcluded}` (D45) |
+| POST | /review/allowlist | `{word}` → `{ok, added}` |
+| DELETE | /review/allowlist | `{word}` → `{ok, removed}`: gỡ từ (kể cả số ít/số nhiều), giữ dòng khác + comment, có `.bak` |
 | GET  | /videos | `{videos, totals}`: mọi video trong cache, mới nhất trước; chỉ đọc (D78) |
 | GET  | /videos/{video_id}/files/{name} | tải `en.srt` / `vi.srt` / `cues.json` (attachment); 404 tên lạ hoặc chưa dịch (D84) |
 | GET  | /dashboard | trang HTML tĩnh liệt kê video, gọi `/videos` cùng origin; kèm CSP (D77, D82) |
@@ -38,11 +36,9 @@ from vietsub.cache import VideoCache, read_json
 from vietsub.config import Settings
 from vietsub.downloads import DOWNLOAD_MEDIA_TYPES, content_disposition, download_filename
 from vietsub.ids import is_valid_video_id
-from vietsub.glossary import OverridesError
 from vietsub.jobs import JobConflict, JobManager, JobSpec
 from vietsub.library import VideoLibrary, list_videos
-from vietsub.models import GlossaryTerm
-from vietsub.pipeline import PipelineError, parse_force, reglossary
+from vietsub.pipeline import parse_force
 from vietsub.validate import AllowlistError
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -70,27 +66,10 @@ class JobView(BaseModel):
     progress: float
     message: str | None
     cost_usd: float
-    result: dict[str, Any] | None = None
 
 
 class RetranslateRequest(BaseModel):
     ids: list[int]
-
-
-class SuggestRequest(BaseModel):
-    phrases: list[str]
-
-
-class TermEdit(BaseModel):
-    en: str
-    vi: str
-    aliases: list[str] = []
-
-
-class GlossaryRequest(BaseModel):
-    terms: list[TermEdit] = []
-    exclude: list[str] = []
-    unallow: list[str] = []  # từ cần gỡ khỏi danh sách cho phép (D45)
 
 
 class IgnoreRequest(BaseModel):
@@ -100,11 +79,6 @@ class IgnoreRequest(BaseModel):
 
 class AllowRequest(BaseModel):
     word: str
-    resolve: bool = False  # đồng thời gỡ mục `từ: ~` khớp khỏi file ghi đè (D45)
-    video_id: str | None = None  # có mục bị gỡ thì áp lại glossary của video này
-
-
-MAX_PHRASES = 20
 
 
 def _check_video_id(video_id: str) -> None:
@@ -129,7 +103,7 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Content-Type"],
     )
 
@@ -155,7 +129,7 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
         if job is None:
             raise HTTPException(status_code=404, detail="Không tìm thấy job")
         return JobView(kind=job.kind, status=job.status, stage=job.stage, progress=job.progress,
-                       message=job.message, cost_usd=job.cost_usd, result=job.result)
+                       message=job.message, cost_usd=job.cost_usd)
 
     @app.get("/subs/{video_id}")
     def get_subs(video_id: str) -> JSONResponse:
@@ -200,17 +174,6 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
                             # no-cache: trình duyệt luôn hỏi lại (ETag) → không hiện trang cũ sau khi cập nhật
                             headers={"Content-Security-Policy": DASHBOARD_CSP, "Cache-Control": "no-cache"})
 
-    @app.post("/subs/{video_id}/reglossary")
-    def post_reglossary(video_id: str) -> JSONResponse:
-        _check_video_id(video_id)
-        if not VideoCache(settings.cache_dir, video_id).step_path("cues").exists():
-            raise HTTPException(status_code=404, detail="Video chưa có phụ đề")
-        try:
-            result = reglossary(settings, video_id)
-        except PipelineError as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return JSONResponse(result.model_dump(mode="json"))
-
     # --- Kiểm tra bản dịch (D31) ------------------------------------------------
 
     from vietsub import review_actions
@@ -233,7 +196,7 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
             report = review_actions.build_report(settings, video_id)
         except review_actions.NotTranslated as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except (OverridesError, AllowlistError) as exc:
+        except AllowlistError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
         return JSONResponse(report.model_dump(mode="json"))
 
@@ -257,62 +220,6 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return JobCreated(job_id=job.job_id, status=job.status)
 
-    @app.post("/subs/{video_id}/review/suggest", response_model=JobCreated)
-    def post_suggest(video_id: str, req: SuggestRequest) -> JobCreated:
-        _translated(video_id)
-        phrases = list(dict.fromkeys(" ".join(p.split()) for p in req.phrases))
-        if not phrases or len(phrases) > MAX_PHRASES or any(not p for p in phrases):
-            raise HTTPException(status_code=422, detail=f"Cần 1–{MAX_PHRASES} cụm không rỗng")
-        try:
-            job = jobs.submit_review(JobSpec(kind="suggest", video_id=video_id, phrases=tuple(phrases)))
-        except JobConflict as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return JobCreated(job_id=job.job_id, status=job.status)
-
-    @app.post("/subs/{video_id}/review/glossary")
-    def post_glossary(video_id: str, req: GlossaryRequest) -> JSONResponse:
-        from vietsub.glossary import load_overrides
-        from vietsub.overrides_writer import (
-            apply_override_edits,
-            remove_allowed_words,
-            restore,
-            snapshot,
-        )
-        from vietsub.validate import load_allowlist
-
-        _translated(video_id)
-        terms = [GlossaryTerm(en=" ".join(t.en.split()), vi=" ".join(t.vi.split()),
-                              aliases=[a for a in t.aliases if a.strip()]) for t in req.terms]
-        exclude = [" ".join(w.split()) for w in req.exclude]
-        keys = [t.en.lower() for t in terms] + [w.lower() for w in exclude]
-        if not keys:
-            raise HTTPException(status_code=422, detail="Không có mục nào để ghi")
-        if any(not t.en or not t.vi for t in terms) or any(not w for w in exclude):
-            raise HTTPException(status_code=422, detail="Thuật ngữ và nghĩa không được rỗng")
-        if len(keys) > MAX_PHRASES or len(set(keys)) != len(keys):
-            raise HTTPException(status_code=422, detail=f"Tối đa {MAX_PHRASES} mục, không trùng")
-        unallow = [" ".join(w.split()) for w in req.unallow]
-        if len(unallow) > MAX_PHRASES or any(not w for w in unallow):
-            raise HTTPException(status_code=422, detail=f"unallow: tối đa {MAX_PHRASES} từ không rỗng")
-        _not_busy(video_id)
-        allow_path = settings.allowlist_path
-        try:
-            if unallow:  # kiểm tra cú pháp cả hai file trước khi ghi file nào (D45)
-                load_allowlist(allow_path)
-                load_overrides(settings.overrides_path)
-            old_allow = snapshot(allow_path)
-            removed = remove_allowed_words(allow_path, unallow) if unallow else []
-            try:
-                apply_override_edits(settings.overrides_path, terms, exclude)
-            except Exception:
-                if removed:
-                    restore(allow_path, old_allow)
-                raise
-            reglossary(settings, video_id)
-        except (OverridesError, AllowlistError, PipelineError) as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return _report(video_id)
-
     @app.post("/subs/{video_id}/review/ignore")
     def post_ignore(video_id: str, req: IgnoreRequest) -> JSONResponse:
         cache = _translated(video_id)
@@ -324,36 +231,31 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
 
     @app.post("/review/allowlist")
     def post_allowlist(req: AllowRequest) -> dict[str, Any]:
-        from vietsub.glossary import load_overrides
-        from vietsub.overrides_writer import add_allowed_word, remove_excluded, restore, snapshot
-        from vietsub.validate import load_allowlist
+        """Thêm một từ vào danh sách cho phép. Chỉ áp dụng cho lần kiểm tra/dịch sau (D115)."""
+        from vietsub.allowlist_writer import add_allowed_word
 
         word = " ".join(req.word.split())
         if not word or len(word) > 100:
             raise HTTPException(status_code=422, detail="Từ không hợp lệ")
-        if req.video_id is not None:
-            _translated(req.video_id)
-            if req.resolve:
-                _not_busy(req.video_id)
-        allow_path = settings.allowlist_path
-        unexcluded: list[str] = []
         try:
-            if req.resolve:  # kiểm tra cú pháp cả hai file trước khi ghi file nào (D45)
-                load_allowlist(allow_path)
-                load_overrides(settings.overrides_path)
-            old_allow = snapshot(allow_path)
-            added = add_allowed_word(allow_path, word)
-            if req.resolve:
-                try:
-                    unexcluded = remove_excluded(settings.overrides_path, [word])
-                except Exception:
-                    if added:
-                        restore(allow_path, old_allow)
-                    raise
-            if unexcluded and req.video_id is not None:
-                reglossary(settings, req.video_id)
-        except (OverridesError, AllowlistError, PipelineError) as exc:
+            added = add_allowed_word(settings.allowlist_path, word)
+        except AllowlistError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return {"ok": True, "added": added, "unexcluded": unexcluded}
+        return {"ok": True, "added": added}
+
+    @app.delete("/review/allowlist")
+    def delete_allowlist(req: AllowRequest) -> dict[str, Any]:
+        """Gỡ một từ khỏi danh sách cho phép (spec translation-review "Danh sách từ tiếng Anh được
+        cho phép"). Chỉ áp dụng cho lần kiểm tra/dịch sau (D115)."""
+        from vietsub.allowlist_writer import remove_allowed_words
+
+        word = " ".join(req.word.split())
+        if not word or len(word) > 100:
+            raise HTTPException(status_code=422, detail="Từ không hợp lệ")
+        try:
+            removed = remove_allowed_words(settings.allowlist_path, [word])
+        except AllowlistError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        return {"ok": True, "removed": removed}
 
     return app

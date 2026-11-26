@@ -15,7 +15,7 @@ from vietsub.cache import VideoCache
 from vietsub.config import Settings
 from vietsub.export import EXPORT_FILES, export_video
 from vietsub.models import VideoResult
-from vietsub.pipeline import reglossary, run_pipeline
+from vietsub.pipeline import run_pipeline
 from vietsub.review_actions import retranslate
 
 
@@ -131,15 +131,16 @@ def test_pipeline_survives_unwritable_export(settings_factory, tmp_path: Path) -
         assert result.cache.path(name).exists()
 
 
-def test_reglossary_updates_export(settings: Settings) -> None:
-    """Scenario "Sửa glossary sau khi dịch"."""
+def test_exported_cues_json_has_no_glossary(settings: Settings) -> None:
+    """`cues.json` xuất ra không có `glossary`, cue không có `terms` (D116)."""
+    import json
+
     cache = translate(settings)
     assert settings.export_dir is not None
-    # thuật ngữ ghi đè chỉ vào glossary khi có trong câu — "loss" có trong video giả
-    settings.overrides_path.write_text("loss: hàm đo sai số\n", encoding="utf-8")
-    reglossary(settings, VID)
-    exported = VideoResult.model_validate_json((settings.export_dir / VID / "cues.json").read_bytes())
-    assert any(g.en == "loss" and g.vi == "hàm đo sai số" for g in exported.glossary)
+    exported = json.loads((settings.export_dir / VID / "cues.json").read_text(encoding="utf-8"))
+    assert set(exported) == {"video_id", "cues", "meta"}
+    assert all(set(c) == {"id", "start", "end", "en", "vi"} for c in exported["cues"])
+    assert "keep_terms" not in json.dumps(exported)
     assert_export_matches(cache, settings.export_dir)
 
 
@@ -161,7 +162,7 @@ def test_export_has_no_stale_from(settings: Settings, monkeypatch: pytest.Monkey
     cache = translate(settings)
     monkeypatch.setitem(cache_mod.STEP_VERSIONS, "sentences", cache_mod.STEP_VERSIONS["sentences"] + 1)
     assert cache.stale_from(settings) == "sentences"
-    reglossary(settings, VID)  # ghi lại kết quả + bản xuất khi cache đang cũ
+    retranslate(settings, VID, [5], llm=FakeLLM(fixed))  # ghi lại kết quả + bản xuất khi cache đang cũ
     exported = json.loads((settings.export_dir / VID / "cues.json").read_text(encoding="utf-8"))
     assert "stale_from" not in exported
     assert "stale_from" not in cache.read_step("cues")

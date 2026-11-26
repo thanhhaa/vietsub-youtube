@@ -4,15 +4,14 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, field_validator, model_serializer
 
 # Tăng khi đổi code ảnh hưởng tới đầu ra mà step_key không bắt được (vd. cách dựng prompt).
 PIPELINE_VERSION = 2
 
 TranscriptSource = Literal["manual_subs", "auto_captions", "transcribed"]
-GlossarySource = Literal["llm", "override"]
 JobState = Literal["queued", "running", "done", "error"]
-JobKind = Literal["translate", "retranslate", "suggest"]
+JobKind = Literal["translate", "retranslate"]
 
 
 class Word(BaseModel):
@@ -59,64 +58,53 @@ class Sentence(_OptionalWords):
     words: list[Word] | None = None
 
 
-class GlossaryTerm(BaseModel):
-    """Một mục glossary chưa gắn nguồn (dạng trả về của lượt 1 hoặc file ghi đè)."""
+class KeepTerm(BaseModel):
+    """Một thuật ngữ giữ nguyên tiếng Anh của video (D115). Không có nghĩa, không hiển thị.
+
+    `reading`: phiên âm IPA giọng Anh (D126), lưu để dùng về sau; mục từ danh sách cho phép có
+    `reading` rỗng.
+    """
 
     en: str
-    vi: str
     aliases: list[str] = Field(default_factory=list)
+    reading: str = ""
 
 
-class GlossaryEntry(GlossaryTerm):
-    """Mục glossary đã trộn, có nguồn `llm` hoặc `override`."""
-
-    source: GlossarySource
-
-
-class GlossaryLLMResult(BaseModel):
-    """Kết quả lượt 1 (D5) — nội dung `glossary_llm.json`."""
+class SummaryResult(BaseModel):
+    """Kết quả bước `summary` (D114) — nội dung `summary.json`."""
 
     summary: str
-    terms: list[GlossaryTerm]
+    keep_terms: list[KeepTerm] = Field(default_factory=list)
 
 
 class Cue(BaseModel):
+    """Một cue hiển thị. `cues.json` cũ có `terms` → bị bỏ qua khi đọc (D116)."""
+
+    model_config = ConfigDict(extra="ignore")
+
     id: int
     start: float
     end: float
     en: str
     vi: str
-    terms: list[str] = Field(default_factory=list)
 
 
-WarningType = Literal["missing_term", "length_ratio", "english_word", "foreign_script", "speaker_label"]
-WordAction = Literal["translate", "glossary"]
-GlossReason = Literal["starts_english", "english_word", "self_term"]
+WarningType = Literal["length_ratio", "english_word", "foreign_script", "speaker_label"]
 
 
 class TranslationWarning(BaseModel):
     """Cảnh báo theo câu, không chặn kết quả, ghi vào `meta.warnings` (D27).
 
-    - `missing_term`: `terms`; `length_ratio`: `ratio`;
-    - `english_word`: `words` (cụm tiếng Anh) + `actions` (gợi ý mặc định theo từng cụm);
+    - `length_ratio`: `ratio`;
+    - `english_word`: `words` (cụm tiếng Anh);
     - `foreign_script`: `words` (đoạn chữ lạ); `speaker_label`: `label` (nhãn bị mất).
     """
 
     type: WarningType
     id: int
-    terms: list[str] | None = None
     ratio: float | None = None
     words: list[str] | None = None
-    actions: list[WordAction] | None = None
     label: str | None = None
-
-
-class GlossaryWarning(BaseModel):
-    """Vấn đề nghĩa của một mục glossary (D24, D27)."""
-
-    term: str
-    reasons: list[GlossReason]
-    words: list[str] = Field(default_factory=list)
 
 
 class Usage(BaseModel):
@@ -145,7 +133,13 @@ class SkippedTranscriber(BaseModel):
 
 
 class Meta(BaseModel):
-    """Nội dung `meta.json` / trường `meta` của `cues.json`."""
+    """Nội dung `meta.json` / trường `meta` của `cues.json`.
+
+    `meta.json` của phiên bản trước D116 có cảnh báo nghĩa thuật ngữ và cảnh báo `missing_term`:
+    trường lạ bị bỏ qua, cảnh báo loại đã bỏ bị lọc khi đọc.
+    """
+
+    model_config = ConfigDict(extra="ignore")
 
     model: str | None = None
     source: TranscriptSource | None = None
@@ -158,8 +152,7 @@ class Meta(BaseModel):
     audio_minutes: float = 0.0
     cost_usd: float = 0.0
     warnings: list[TranslationWarning] = Field(default_factory=list)
-    glossary_warnings: list[GlossaryWarning] = Field(default_factory=list)
-    review_open: int = 0  # số mục (câu/thuật ngữ) còn vấn đề chưa bỏ qua (D27)
+    review_open: int = 0  # số câu còn vấn đề chưa bỏ qua (D27)
     pipeline_version: int = PIPELINE_VERSION
     step_keys: dict[str, str] = Field(default_factory=dict)
     # Token theo bước của kết quả hiện có trong cache; tổng tokens_* = tổng các bước.
@@ -168,12 +161,21 @@ class Meta(BaseModel):
     transcriber: str | None = None
     transcriber_skipped: list[SkippedTranscriber] = Field(default_factory=list)
 
+    @field_validator("warnings", mode="before")
+    @classmethod
+    def _drop_removed_warnings(cls, value: Any) -> Any:
+        if isinstance(value, list):
+            return [w for w in value
+                    if not (isinstance(w, dict) and w.get("type") == "missing_term")]
+        return value
+
 
 class VideoResult(BaseModel):
-    """Nội dung `cues.json` (D16)."""
+    """Nội dung `cues.json` (D16). Trường của phiên bản trước D116 bị bỏ qua khi đọc."""
+
+    model_config = ConfigDict(extra="ignore")
 
     video_id: str
-    glossary: list[GlossaryEntry]
     cues: list[Cue]
     meta: Meta
 
@@ -189,29 +191,23 @@ class JobStatus(BaseModel):
     progress: float = 0.0
     message: str | None = None
     cost_usd: float = 0.0
-    result: dict[str, Any] | None = None  # kết quả job `suggest` (D32)
 
 
 # ---------------------------------------------------------------------------
 # Báo cáo kiểm tra bản dịch (D20, D31) — tính khi yêu cầu, không lưu cache
 # ---------------------------------------------------------------------------
 
-IssueType = Literal[
-    "missing_term", "length_ratio", "english_word", "foreign_script", "speaker_label", "gloss"
-]
+IssueType = Literal["length_ratio", "english_word", "foreign_script", "speaker_label"]
 
 
 class ReviewIssue(BaseModel):
-    """Một vấn đề có khoá riêng để bỏ qua (D27): một cụm, một thuật ngữ hay một lý do."""
+    """Một vấn đề có khoá riêng để bỏ qua (D27): một cụm hay một lý do của một câu."""
 
     key: str
     type: IssueType
     words: list[str] | None = None
-    terms: list[str] | None = None
     label: str | None = None
     ratio: float | None = None
-    actions: list[WordAction] | None = None
-    reason: GlossReason | None = None
     ignored: bool = False
 
 
@@ -224,38 +220,19 @@ class ReviewSentence(BaseModel):
     issues: list[ReviewIssue]
 
 
-class ReviewGlossaryItem(BaseModel):
-    term: str
-    vi: str
-    source: GlossarySource
-    issues: list[ReviewIssue]
-
-
 class ReviewEstimate(BaseModel):
     """Chi phí ước tính (USD) của thao tác trả phí (D31)."""
 
     retranslate_per_sentence_usd: float
-    suggest_base_usd: float
-    suggest_per_phrase_usd: float
-
-
-class ReviewConflict(BaseModel):
-    """Một từ vừa trong danh sách cho phép của người dùng vừa có `từ: ~` (D44)."""
-
-    allow: str
-    excluded: str
 
 
 class ReviewReport(BaseModel):
     video_id: str
-    counts: dict[str, int]  # số MỤC (câu/thuật ngữ) có vấn đề loại đó chưa bỏ qua (D27)
-    open: int  # số mục còn vấn đề chưa bỏ qua
-    ignored: int  # số mục có vấn đề đã bỏ qua
+    counts: dict[str, int]  # số CÂU có vấn đề loại đó chưa bỏ qua (D27)
+    open: int  # số câu còn vấn đề chưa bỏ qua
+    ignored: int  # số câu có vấn đề đã bỏ qua
     sentences: list[ReviewSentence]
-    glossary: list[ReviewGlossaryItem]
     estimate: ReviewEstimate | None = None
-    # D44 — chữ thường, sắp xếp; xung đột không phải vấn đề, không tính vào `counts`/`open`
+    # chữ thường, sắp xếp
     allowlist: list[str] = Field(default_factory=list)  # file người dùng, không gồm BUILTIN_ALLOW
     builtin_allow: list[str] = Field(default_factory=list)
-    excluded: list[str] = Field(default_factory=list)
-    conflicts: list[ReviewConflict] = Field(default_factory=list)

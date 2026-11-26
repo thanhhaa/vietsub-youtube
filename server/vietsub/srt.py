@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Literal
 
-from vietsub.models import Cue, GlossaryTerm
+from vietsub.models import Cue
 from vietsub.resegment import wrap
+from vietsub.terms import TermLike
 
 
 def format_timestamp(seconds: float) -> str:
@@ -23,7 +24,7 @@ def to_srt(
     lang: Literal["en", "vi"],
     *,
     max_chars: int = 42,
-    glossary: Sequence[GlossaryTerm] = (),
+    keep_terms: Sequence[TermLike] = (),
 ) -> str:
     blocks: list[str] = []
     n = 0
@@ -32,7 +33,7 @@ def to_srt(
         if not text.strip():
             continue  # phần EN có thể rỗng khi câu EN ít từ hơn số cue
         n += 1
-        lines = wrap(text, max_chars, glossary)
+        lines = wrap(text, max_chars, keep_terms)
         blocks.append(
             f"{n}\n{format_timestamp(cue.start)} --> {format_timestamp(cue.end)}\n" + "\n".join(lines)
         )

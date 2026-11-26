@@ -7,13 +7,14 @@ import pytest
 
 from tests.fakes import FakeLLM, LLMCall
 from vietsub.llm import LLMError
-from vietsub.models import GlossaryTerm, Sentence, Usage
+from vietsub.models import KeepTerm, Sentence, Usage
+from vietsub.terms import keep_list
 from vietsub.translate import TranslateConfig, TranslationError, Translator, TranslationOut
-from vietsub.validate import check_chunk, compute_warnings, length_ratio, missing_terms
+from vietsub.validate import check_chunk, compute_warnings, length_ratio
 
-GLOSSARY = [
-    GlossaryTerm(en="gradient descent", vi="phương pháp giảm dần độ dốc"),
-    GlossaryTerm(en="loss", vi="hàm mất mát"),
+KEEP = [
+    KeepTerm(en="gradient descent", reading="ˈɡreɪ.di.ənt dɪˈsent"),
+    KeepTerm(en="loss", reading="lɒs"),
 ]
 
 
@@ -36,12 +37,13 @@ def good(call: LLMCall) -> dict:
                       for p in payload(call)]}
 
 
-def make(fake: FakeLLM, sents: list[Sentence], **cfg: int) -> tuple[Translator, dict[int, str], list[Usage]]:
+def make(fake: FakeLLM, sents: list[Sentence], keep: list[KeepTerm] | None = None,
+         **cfg: int) -> tuple[Translator, dict[int, str], list[Usage]]:
     saved: dict[int, str] = {}
     usages: list[Usage] = []
     config = TranslateConfig(model="gpt-5.4-mini", reasoning_effort="low",
                              **{"chunk_size": 40, **cfg})
-    tr = Translator(client=fake, config=config, sentences=sents, glossary=GLOSSARY,
+    tr = Translator(client=fake, config=config, sentences=sents, keep_terms=KEEP if keep is None else keep,
                     summary="Bài giảng tối ưu.", on_chunk=saved.update, on_usage=usages.append)
     return tr, saved, usages
 
@@ -59,17 +61,40 @@ def test_prompt_prefix_identical_across_chunks() -> None:
     assert fake.calls[0].messages[0]["role"] == "developer"
     assert "Đủ ý" in fake.calls[0].messages[0]["content"]
     fixed = fake.calls[0].messages[1]["content"]
-    assert "Bài giảng tối ưu." in fixed and "gradient descent — phương pháp giảm dần độ dốc" in fixed
+    assert fixed == "## Tóm tắt video\nBài giảng tối ưu."  # không có khối glossary
     # phần thay đổi nằm cuối và khác nhau giữa các cụm
     assert fake.calls[0].messages[2] != fake.calls[1].messages[2]
     assert all(c.schema is TranslationOut for c in fake.calls)
 
 
 def test_payload_lists_required_terms() -> None:
+    """Scenario "Câu chứa hai thuật ngữ"."""
+    fake = FakeLLM(good)
+    sents = [Sentence(id=1, start=0, end=3, text="We minimize the loss with gradient descent.")]
+    tr, _, _ = make(fake, sents)
+    tr.run({})
+    assert payload(fake.calls[0])[0]["terms"] == ["loss", "gradient descent"]
+
+
+def test_allowlist_word_is_kept_in_request() -> None:
+    """Scenario "Từ trong danh sách cho phép": từ của người dùng vào `terms` của câu."""
+    fake = FakeLLM(lambda call: {"items": [{"id": 1, "vi": "Internet đã thay đổi mọi thứ."}]})
+    sents = [Sentence(id=1, start=0, end=3, text="The internet changed everything.")]
+    tr, saved, _ = make(fake, sents, keep=keep_list(KEEP, ["internet"]))
+    tr.run({})
+    assert payload(fake.calls[0])[0]["terms"] == ["internet"]
+    assert "internet" in saved[1].lower()
+
+
+def test_request_has_no_term_meanings() -> None:
+    """Scenario "Request dịch không có nghĩa thuật ngữ"."""
     fake = FakeLLM(good)
     tr, _, _ = make(fake, sentences(3))
     tr.run({})
-    assert payload(fake.calls[0])[0]["terms"] == ["loss", "gradient descent"]
+    text = fake.calls[0].text
+    assert '"gradient descent"' in text
+    for leaked in ("lɒs", "ˈɡreɪ", "phương pháp", "hàm mất mát", "## Glossary"):
+        assert leaked not in text
 
 
 # --- 4.3 chia cụm, ngữ cảnh, ghi dần ---------------------------------------
@@ -202,10 +227,10 @@ def test_check_chunk() -> None:
     assert check_chunk([1], [(1, "")]) == ["bản dịch rỗng cho id 1"]
 
 
-# --- 4.4 cảnh báo thiếu thuật ngữ, không dịch lại ---------------------------
+# --- Bản dịch bỏ mất thuật ngữ: không dịch lại, không cảnh báo (D115) ------------------------
 
 
-def test_missing_term_warning_without_retranslation() -> None:
+def test_dropped_term_no_retranslation_no_warning() -> None:
     def respond(call: LLMCall) -> dict:
         return {"items": [{"id": p["id"], "vi": f"Câu {p['id']} tối thiểu hoá loss bằng phương pháp hạ dốc."}
                           for p in payload(call)]}
@@ -215,37 +240,26 @@ def test_missing_term_warning_without_retranslation() -> None:
     tr, saved, _ = make(fake, sents)
     tr.run({})
     assert len(fake.calls) == 1  # không có request dịch lại
-    warnings = compute_warnings(sents, saved, GLOSSARY, min_length_ratio=0.6)
-    missing = [w for w in warnings if w.type == "missing_term"]
-    assert len(missing) == 40
-    assert missing[0].model_dump(exclude_none=True) == {
-        "type": "missing_term", "id": 1, "terms": ["gradient descent"],
-    }
+    assert saved[1] == "Câu 1 tối thiểu hoá loss bằng phương pháp hạ dốc."
+    assert compute_warnings(sents, saved, KEEP, min_length_ratio=0.6) == []
 
 
 def test_length_ratio_warning() -> None:
     sents = [Sentence(id=1, start=0, end=5, text="We minimize the loss with gradient descent today.")]
-    warnings = compute_warnings(sents, {1: "loss gradient descent"}, GLOSSARY, 0.6)
+    warnings = compute_warnings(sents, {1: "loss gradient descent"}, KEEP, 0.6)
     assert [w.type for w in warnings] == ["length_ratio"]
     assert warnings[0].ratio is not None and warnings[0].ratio < 0.6
-    assert compute_warnings(sents, {}, GLOSSARY, 0.6) == []
+    assert compute_warnings(sents, {}, KEEP, 0.6) == []
     assert length_ratio("", "x") == 1.0
-
-
-def test_missing_terms_helper() -> None:
-    en = "We minimize the loss with gradient descent."
-    assert missing_terms(en, "Chúng ta tối thiểu hoá loss bằng gradient descent.", GLOSSARY) == []
-    assert missing_terms(en, "Chúng ta giảm mất mát.", GLOSSARY) == ["loss", "gradient descent"]
 
 
 # --- vòng 2: dạng viết của thuật ngữ, câu ngắn, cache key ------------------
 
 
 def test_payload_terms_keep_source_casing() -> None:
-    from vietsub.translate import surface_terms
+    from vietsub.terms import surface_terms
 
-    glossary = [*GLOSSARY, GlossaryTerm(en="AI", vi="trí tuệ nhân tạo"),
-                GlossaryTerm(en="neural network", vi="mạng nơ-ron")]
+    glossary = [*KEEP, KeepTerm(en="AI"), KeepTerm(en="neural network")]
     assert surface_terms("Gradient Descent trains Neural Networks with ai and the loss.", glossary) == [
         "Gradient Descent", "Neural Networks", "ai", "loss",
     ]
@@ -255,7 +269,7 @@ def test_payload_terms_keep_source_casing() -> None:
 def test_short_sentences_skip_length_ratio() -> None:
     sents = [Sentence(id=1, start=0, end=1, text="Yeah."),
              Sentence(id=2, start=1, end=2, text="It's slightly biased.")]
-    assert compute_warnings(sents, {1: "Ừ.", 2: "Nó hơi lệch."}, GLOSSARY, 0.6) == []
+    assert compute_warnings(sents, {1: "Ừ.", 2: "Nó hơi lệch."}, KEEP, 0.6) == []
 
 
 def test_cache_key_passed_to_client() -> None:
@@ -284,92 +298,6 @@ def test_rejected_chunk_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     assert "Cụm câu 1–5 bị từ chối (lần 1): thiếu id [5]" in caplog.text
 
 
-# --- 7.2 dịch lại thuật ngữ override ---------------------------------------------
-
-from vietsub.models import GlossaryEntry  # noqa: E402
-
-GD_OVERRIDE = GlossaryEntry(en="gradient descent", vi="phương pháp giảm dần độ dốc", source="override")
-LOSS_LLM = GlossaryEntry(en="loss", vi="hàm mất mát", source="llm")
-FINAL_LLM = GlossaryEntry(en="final project", vi="đồ án cuối kỳ", source="llm")
-
-
-def make_g(fake: FakeLLM, sents: list[Sentence], glossary: list, term_retries: int = 1):
-    saved: dict[int, str] = {}
-    cfg = TranslateConfig(model="m", reasoning_effort="low", chunk_size=40, term_retries=term_retries)
-    tr = Translator(client=fake, config=cfg, sentences=sents, glossary=glossary, summary="s",
-                    on_chunk=saved.update, on_usage=lambda u: None)
-    return tr, saved
-
-
-def test_override_term_missing_is_retranslated() -> None:
-    def respond(call: LLMCall) -> dict:
-        retry = "## Lưu ý khi dịch lại" in call.messages[-1]["content"]
-        return {"items": [{"id": p["id"], "vi": f"Câu {p['id']} giảm loss bằng "
-                           + ("gradient descent." if retry or p["id"] % 2 else "phương pháp hạ dốc.")}
-                          for p in payload(call)]}
-
-    fake = FakeLLM(respond)
-    sents = sentences(6)
-    tr, saved = make_g(fake, sents, [GD_OVERRIDE, LOSS_LLM])
-    tr.run({})
-    assert len(fake.calls) == 2
-    retry_call = fake.calls[1]
-    assert [p["id"] for p in payload(retry_call)] == [2, 4, 6]  # chỉ câu thiếu
-    assert 'id 2: bản dịch trước bị thiếu, lần này MUST giữ nguyên văn tiếng Anh "gradient descent"' in retry_call.messages[-1]["content"]
-    assert retry_call.messages[:2] == fake.calls[0].messages[:2]  # giữ tiền tố cache
-    assert all("gradient descent" in v for v in saved.values())
-    assert compute_warnings(sents, saved, [GD_OVERRIDE, LOSS_LLM], 0.6) == []
-
-
-def test_override_term_always_missing_warns_after_retries() -> None:
-    def respond(call: LLMCall) -> dict:
-        return {"items": [{"id": p["id"], "vi": f"Câu {p['id']} giảm loss bằng phương pháp hạ dốc."}
-                          for p in payload(call)]}
-
-    fake = FakeLLM(respond)
-    sents = sentences(3)
-    tr, saved = make_g(fake, sents, [GD_OVERRIDE, LOSS_LLM], term_retries=2)
-    tr.run({})
-    assert len(fake.calls) == 3  # 1 + term_retries
-    w = compute_warnings(sents, saved, [GD_OVERRIDE, LOSS_LLM], 0.6)
-    assert [(x.type, x.id, x.terms) for x in w] == [("missing_term", i, ["gradient descent"]) for i in (1, 2, 3)]
-
-
-def test_llm_term_missing_is_not_retranslated() -> None:
-    sents = [Sentence(id=1, start=0, end=5, text="35% of the grade will be a final project.")]
-    fake = FakeLLM(lambda call: {"items": [{"id": 1, "vi": "35% điểm số sẽ là đồ án cuối kỳ."}]})
-    tr, saved = make_g(fake, sents, [FINAL_LLM])
-    tr.run({})
-    assert len(fake.calls) == 1
-    w = compute_warnings(sents, saved, [FINAL_LLM], 0.6)
-    assert [(x.type, x.terms) for x in w] == [("missing_term", ["final project"])]
-
-
-def test_keeps_version_with_fewer_missing_terms() -> None:
-    two = GlossaryEntry(en="learning rate", vi="tốc độ học", source="override")
-    sents = [Sentence(id=1, start=0, end=5, text="Gradient descent with a learning rate and a long tail.")]
-    replies = iter([
-        {"items": [{"id": 1, "vi": "Gradient descent với một tốc độ học và một đuôi dài."}]},  # thiếu 1
-        {"items": [{"id": 1, "vi": "Phương pháp hạ dốc với tốc độ học và một đuôi dài."}]},  # thiếu 2
-    ])
-    fake = FakeLLM(lambda call: next(replies))
-    tr, saved = make_g(fake, sents, [GD_OVERRIDE, two])
-    tr.run({})
-    assert saved[1].startswith("Gradient descent")
-
-
-def test_invalid_retry_response_keeps_original() -> None:
-    replies = iter([
-        {"items": [{"id": 1, "vi": "Câu 1 giảm loss bằng phương pháp hạ dốc."},
-                   {"id": 2, "vi": "Câu 2 giảm loss bằng phương pháp hạ dốc."}]},
-        {"items": [{"id": 1, "vi": "Câu 1 giảm loss bằng gradient descent."}]},  # thiếu id 2 → từ chối
-    ])
-    fake = FakeLLM(lambda call: next(replies))
-    tr, saved = make_g(fake, sentences(2), [GD_OVERRIDE])
-    tr.run({})
-    assert saved == {1: "Câu 1 giảm loss bằng phương pháp hạ dốc.", 2: "Câu 2 giảm loss bằng phương pháp hạ dốc."}
-
-
 # --- add-translation-review 4.1, 4.2: lời nhắc chung, tự dịch lại chữ lạ (D26) -------------
 
 from vietsub.translate import build_chunk_message  # noqa: E402
@@ -377,10 +305,10 @@ from vietsub.translate import build_chunk_message  # noqa: E402
 
 def test_notes_block_replaces_term_reminder_block() -> None:
     s = sentences(2)
-    msg = build_chunk_message(s, [], [], GLOSSARY, {2: ["lưu ý A", "lưu ý B"]})["content"]
+    msg = build_chunk_message(s, [], [], KEEP, {2: ["lưu ý A", "lưu ý B"]})["content"]
     assert "## Lưu ý khi dịch lại\n\n- id 2: lưu ý A\n- id 2: lưu ý B" in msg
     assert "Nhắc lại thuật ngữ bắt buộc" not in msg
-    assert "Lưu ý khi dịch lại" not in build_chunk_message(s, [], [], GLOSSARY)["content"]
+    assert "Lưu ý khi dịch lại" not in build_chunk_message(s, [], [], KEEP)["content"]
 
 
 def _script_case(retry_vi: str | None) -> tuple[FakeLLM, dict[int, str], list[Usage]]:

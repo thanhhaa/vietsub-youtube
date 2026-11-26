@@ -1,21 +1,20 @@
-"""Dịch lại câu đã chọn và gợi ý nghĩa (task 6.2, 6.3, design D33, D34)."""
+"""Dịch lại câu đã chọn và báo cáo kiểm tra (task 6.2, design D33; D115, D116)."""
 
 from __future__ import annotations
 
 import hashlib
-import json
 from pathlib import Path
 
 import pytest
 
 from tests.fakes import ExplodingClient, FakeLLM, LLMCall
-from tests.test_pipeline import VID, CountingSource, ParamsResponder, Responder, _items
+from tests.test_pipeline import VID, CountingSource, ParamsResponder, _items
 from vietsub.cache import VideoCache
 from vietsub.config import Settings
 from vietsub.cost import load_pricing, token_cost
 from vietsub.models import Usage, VideoResult
 from vietsub.pipeline import load_translation, run_pipeline
-from vietsub.review_actions import SuggestOut, build_report, retranslate, suggest
+from vietsub.review_actions import build_report, retranslate
 from vietsub.translate import TranslationError, TranslationOut
 
 
@@ -25,7 +24,7 @@ def sha(path: Path) -> str:
 
 @pytest.fixture
 def translated(settings: Settings) -> VideoCache:
-    """Video 10 câu đã dịch; câu 5 giữ "parameters" ngoài glossary."""
+    """Video 10 câu đã dịch; câu 5 giữ "parameters" ngoài danh sách giữ nguyên."""
     return run_pipeline(settings, VID, llm=FakeLLM(ParamsResponder()), source=CountingSource(10)).cache
 
 
@@ -111,51 +110,6 @@ def test_retranslate_unknown_id(settings: Settings, translated: VideoCache) -> N
         retranslate(settings, VID, [], llm=ExplodingClient("llm"))  # type: ignore[arg-type]
 
 
-# --- 6.3 gợi ý nghĩa ----------------------------------------------------------------------
-
-
-class SuggestSource(CountingSource):
-    def __init__(self) -> None:
-        super().__init__(0)
-        lines = ["We add a linear layer here.", "The linear layer maps inputs.",
-                 "Another linear layer follows.", "A fourth linear layer.",
-                 "Then stochastic gradient descent updates the loss."]
-        self.text = json.dumps({"events": [
-            {"tStartMs": i * 3000, "dDurationMs": 2500, "segs": [{"utf8": t}]}
-            for i, t in enumerate(lines)]})
-
-
-def test_suggest_meaning_for_linear_layer(settings: Settings) -> None:
-    cache = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=SuggestSource()).cache
-    settings.overrides_path.write_text("gradient descent: phương pháp giảm dần độ dốc\n", encoding="utf-8")
-    guarded = [settings.overrides_path, cache.step_path("cues"), cache.step_path("glossary_llm"),
-               cache.step_path("translation")]
-    hashes = [sha(p) for p in guarded]
-
-    def respond(call: LLMCall) -> dict:
-        return {"items": [{"en": "linear layer", "vi": "lớp tuyến tính, phép nhân ma trận cộng hệ số chệch"},
-                          {"en": "stochastic gradient descent", "vi": "gradient descent ngẫu nhiên"}]}
-
-    fake = FakeLLM(respond)
-    cost, result = suggest(settings, VID, ["linear layer", "stochastic gradient descent"], llm=fake)
-    assert len(fake.calls) == 1 and fake.calls[0].schema is SuggestOut
-    user = fake.calls[0].messages[1]["content"]
-    assert "## Tóm tắt video\nTối ưu hoá." in user
-    assert "- gradient descent — phương pháp giảm dần độ dốc" in user
-    block = user.split("### linear layer\n", 1)[1].split("###", 1)[0]
-    assert block.count("\n- ") + block.startswith("- ") == 3  # tối đa 3 câu ví dụ
-    assert "We add a linear layer here." in block
-
-    items = {i["en"]: i for i in result["items"]}
-    assert items["linear layer"]["vi"].startswith("lớp tuyến tính") and items["linear layer"]["reasons"] == []
-    assert items["stochastic gradient descent"]["reasons"] == ["starts_english"]
-    assert [sha(p) for p in guarded] == hashes
-
-    meta = cache.load_meta()
-    assert meta.step_usage["review"].tokens_in == 100
-    assert cost == pytest.approx(token_cost(fake.usage, settings.translate_model, load_pricing()), abs=1e-6)
-
-
 def test_report_and_estimate_read_only(settings: Settings, translated: VideoCache) -> None:
     files = sorted(translated.dir.iterdir())
     stamps = {p: p.stat().st_mtime_ns for p in files}
@@ -165,49 +119,29 @@ def test_report_and_estimate_read_only(settings: Settings, translated: VideoCach
     row = next(r for r in report.sentences if r.id == 5)
     assert row.issues[0].key == "english_word:5:parameters" and row.start == 12.0
     assert report.estimate is not None and report.estimate.retranslate_per_sentence_usd > 0
-    assert report.estimate.suggest_base_usd > 0
+    dumped = report.model_dump()
+    for gone in ("glossary", "excluded", "conflicts"):
+        assert gone not in dumped
+    assert all("terms" not in i for r in dumped["sentences"] for i in r["issues"])
 
 
-# --- improve-extension-ux 1.3: báo cáo nêu xung đột (D44) -----------------------------------
+def test_retranslate_keeps_allowlist_word(settings: Settings, translated: VideoCache) -> None:
+    """Scenario "Thêm từ vào danh sách cho phép sau khi dịch": lần dịch lại sau đó đánh dấu từ mới phải giữ."""
+    settings.allowlist_path.write_text("- uses\n", encoding="utf-8")
+    assert translated.stale_from(settings) is None
+    fake = FakeLLM(fixed)
+    retranslate(settings, VID, [5], llm=fake)
+    assert _items(fake.calls[0])[0]["terms"] == ["uses", "loss", "gradient descent"]
 
 
-def test_report_conflict_data_set(settings: Settings, translated: VideoCache) -> None:
+def test_report_uses_auto_terms_and_allowlist(settings: Settings, translated: VideoCache) -> None:
+    """Scenario "Cho phép một từ thấy ngay trong danh sách"; danh sách tự động là ngoại lệ."""
     before = build_report(settings, VID)
-    assert before.conflicts == [] and before.allowlist == [] and before.excluded == []
-    assert "video" in before.builtin_allow and before.builtin_allow == sorted(before.builtin_allow)
-
-    settings.allowlist_path.write_text("- input\n- Data Set\n- video\n", encoding="utf-8")
-    settings.overrides_path.write_text("data set: ~\nLayer: ~\nloss: hàm mất mát\n", encoding="utf-8")
-    report = build_report(settings, VID)
-    assert report.allowlist == ["data set", "input", "video"]
-    assert report.excluded == ["data set", "layer"]
-    assert [c.model_dump() for c in report.conflicts] == [{"allow": "data set", "excluded": "data set"}]
-    assert report.counts == before.counts and report.open == before.open
-
-
-def test_report_conflict_plural(settings: Settings, translated: VideoCache) -> None:
+    assert [i.words for r in before.sentences for i in r.issues] == [["parameters"]]
     settings.allowlist_path.write_text("- parameters\n", encoding="utf-8")
-    settings.overrides_path.write_text("parameter: ~\n", encoding="utf-8")
-    report = build_report(settings, VID)
-    assert [(c.allow, c.excluded) for c in report.conflicts] == [("parameters", "parameter")]
-
-
-def test_report_no_conflict_and_builtin_not_counted(settings: Settings, translated: VideoCache) -> None:
-    settings.allowlist_path.write_text("- input\n", encoding="utf-8")
-    settings.overrides_path.write_text("video: ~\nlayer: ~\n", encoding="utf-8")  # "video" là BUILTIN_ALLOW
-    report = build_report(settings, VID)
-    assert report.conflicts == []
-
-
-def test_report_counts_same_with_or_without_conflict(settings: Settings, translated: VideoCache) -> None:
-    settings.overrides_path.write_text("cluster: ~\n", encoding="utf-8")
-    settings.allowlist_path.write_text("- input\n", encoding="utf-8")
-    plain = build_report(settings, VID)
-    settings.allowlist_path.write_text("- input\n- clusters\n", encoding="utf-8")
-    clash = build_report(settings, VID)
-    assert len(clash.conflicts) == 1 and plain.conflicts == []
-    assert (clash.counts, clash.open, clash.ignored) == (plain.counts, plain.open, plain.ignored)
-    assert clash.sentences == plain.sentences and clash.glossary == plain.glossary
+    after = build_report(settings, VID)
+    assert after.sentences == [] and after.open == 0 and after.allowlist == ["parameters"]
+    assert "video" in after.builtin_allow and after.builtin_allow == sorted(after.builtin_allow)
 
 
 # --- add-cloud-dashboard 4.1: đồng bộ sau khi dịch lại (D88) ----------------------------

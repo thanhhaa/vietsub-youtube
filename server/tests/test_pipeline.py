@@ -11,8 +11,8 @@ from tests.fakes import ExplodingClient, FakeLLM, LLMCall
 from vietsub import translate as translate_mod
 from vietsub.config import Settings
 from vietsub.fetch import VideoUnavailable
-from vietsub.glossary import GlossaryOut
 from vietsub.pipeline import PipelineError, load_translation, run_pipeline
+from vietsub.summary import SummaryOut
 from vietsub.transcribe import PUNCTUATION_PRIMER
 
 VID = "abcdefghijk"
@@ -46,19 +46,19 @@ def _items(call: LLMCall) -> list[dict]:
 
 
 class Responder:
-    """Glossary + dịch; `fail_ids` → cụm chứa các id đó ném lỗi mạng (không retry)."""
+    """Tóm tắt + dịch; `fail_ids` → cụm chứa các id đó ném lỗi mạng (không retry)."""
 
     def __init__(self, fail_ids: set[int] | None = None) -> None:
         self.fail_ids = fail_ids or set()
-        self.glossary_calls = 0
+        self.summary_calls = 0
         self.translate_calls = 0
 
     def __call__(self, call: LLMCall) -> dict:
-        if call.schema is GlossaryOut:
-            self.glossary_calls += 1
-            return {"summary": "Tối ưu hoá.", "terms": [
-                {"en": "loss", "vi": "hàm mất mát", "aliases": []},
-                {"en": "gradient descent", "vi": "phương pháp giảm dần độ dốc", "aliases": []},
+        if call.schema is SummaryOut:
+            self.summary_calls += 1
+            return {"summary": "Tối ưu hoá.", "keep_terms": [
+                {"en": "loss", "aliases": [], "reading": "lɒs"},
+                {"en": "gradient descent", "aliases": [], "reading": "ˈɡreɪ.di.ənt dɪˈsent"},
             ]}
         self.translate_calls += 1
         items = _items(call)
@@ -76,11 +76,11 @@ def test_full_run_then_cached_run_makes_no_calls(settings: Settings) -> None:
     meta = result.meta
     assert (meta.source, meta.source_lang, meta.title) == ("manual_subs", "en", "Optimization lecture")
     assert len(load_translation(result.cache)) == 100
-    assert resp.glossary_calls == 1 and resp.translate_calls == 3
+    assert resp.summary_calls == 1 and resp.translate_calls == 3
     assert meta.tokens_in == 4 * 100 and meta.cost_usd > 0
     assert meta.warnings == []
     assert stages[0] == "source" and stages[-1] == "done"
-    assert set(meta.step_keys) == {"source", "sentences", "glossary_llm", "translation", "cues"}
+    assert set(meta.step_keys) == {"source", "sentences", "summary", "translation", "cues"}
 
     again = run_pipeline(settings, VID, llm=ExplodingClient("llm"), source=ExplodingClient("yt"))  # type: ignore[arg-type]
     assert again.meta.tokens_in == meta.tokens_in
@@ -97,27 +97,15 @@ def test_resume_after_error_in_translation(settings: Settings) -> None:
     cache = VideoCache(settings.cache_dir, VID)
     assert len(load_translation(cache)) == 40
     tokens_after_fail = cache.load_meta().tokens_in
-    assert tokens_after_fail == 2 * 100  # glossary + cụm 1; lỗi mạng không có usage
+    assert tokens_after_fail == 2 * 100  # tóm tắt + cụm 1; lỗi mạng không có usage
 
     second = Responder()
     result = run_pipeline(settings, VID, llm=FakeLLM(second), source=src)
     assert src.info_calls == 1          # không fetch lại phụ đề
-    assert second.glossary_calls == 0   # không tạo lại glossary
+    assert second.summary_calls == 0   # không tạo lại tóm tắt
     assert second.translate_calls == 2  # chỉ cụm 2 và 3
     assert len(load_translation(result.cache)) == 100
     assert result.meta.tokens_in == tokens_after_fail + 2 * 100
-
-
-def test_bad_overrides_stop_before_any_call(settings: Settings) -> None:
-    settings.overrides_path.parent.mkdir(parents=True, exist_ok=True)
-    settings.overrides_path.write_text("loss: hàm mất mát\nweight: [x\n", encoding="utf-8")
-    llm, yt = ExplodingClient("llm"), ExplodingClient("yt")
-    with pytest.raises(PipelineError) as info:
-        run_pipeline(settings, VID, llm=llm, source=yt)  # type: ignore[arg-type]
-    msg = str(info.value)
-    assert info.value.stage == "overrides"
-    assert str(settings.overrides_path) in msg and ":3:" in msg
-    assert llm.calls == 0 and yt.calls == 0
 
 
 def test_translate_prompt_change_reruns_translation_only(
@@ -134,32 +122,50 @@ def test_translate_prompt_change_reruns_translation_only(
     fake = FakeLLM(resp)
     run_pipeline(settings, VID, llm=fake, source=src)
     assert src.info_calls == 1
-    assert resp.glossary_calls == 0 and resp.translate_calls == 1
+    assert resp.summary_calls == 0 and resp.translate_calls == 1
     assert "Thêm quy tắc." in fake.calls[0].messages[0]["content"]
 
 
-def test_overrides_change_does_not_rerun_paid_steps(settings: Settings) -> None:
+def test_allowlist_change_does_not_rerun_paid_steps(settings: Settings) -> None:
+    """Scenario "Thêm từ vào danh sách cho phép sau khi dịch": không làm cũ, không gọi mô hình."""
     src = CountingSource(10)
-    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
-    settings.overrides_path.write_text("loss: hàm đo sai số\n", encoding="utf-8")
+    result = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
+    settings.allowlist_path.write_text("- dropout\n", encoding="utf-8")
+    assert result.cache.stale_from(settings) is None
     run_pipeline(settings, VID, llm=ExplodingClient("llm"), source=ExplodingClient("yt"))  # type: ignore[arg-type]
 
 
-def test_overrides_in_glossary_prompt(settings: Settings) -> None:
-    settings.overrides_path.parent.mkdir(parents=True, exist_ok=True)
-    settings.overrides_path.write_text("loss: hàm đo sai số\n", encoding="utf-8")
+def test_summary_called_once_with_keep_terms(settings: Settings) -> None:
+    """Scenario "Thuật ngữ tự động": một lần gọi cho tóm tắt + danh sách, không có nghĩa tiếng Việt."""
+    resp = Responder()
+    fake = FakeLLM(resp)
+    result = run_pipeline(settings, VID, llm=fake, source=CountingSource(10))
+    assert resp.summary_calls == 1
+    saved = json.loads(result.cache.step_path("summary").read_text(encoding="utf-8"))
+    assert saved["summary"] == "Tối ưu hoá."
+    assert saved["keep_terms"][1] == {"en": "gradient descent", "aliases": [],
+                                      "reading": "ˈɡreɪ.di.ənt dɪˈsent"}
+    assert all(set(t) == {"en", "aliases", "reading"} for t in saved["keep_terms"])
+
+
+def test_translation_request_marks_keep_terms_without_meanings(settings: Settings) -> None:
+    """Scenario "Câu chứa hai thuật ngữ" + "Request dịch không có nghĩa thuật ngữ" + allowlist."""
+    settings.allowlist_path.write_text("- uses\n", encoding="utf-8")
     fake = FakeLLM(Responder())
     run_pipeline(settings, VID, llm=fake, source=CountingSource(10))
-    assert "loss — hàm đo sai số" in fake.calls[0].text
-    # glossary trong prompt dịch là bản đã trộn: ghi đè thắng
-    assert "loss — hàm đo sai số" in fake.calls[1].messages[1]["content"]
+    translate_calls = [c for c in fake.calls if c.schema is not SummaryOut]
+    assert _items(translate_calls[0])[0]["terms"] == ["uses", "loss", "gradient descent"]
+    fixed = translate_calls[0].messages[1]["content"]
+    assert fixed == "## Tóm tắt video\nTối ưu hoá."
+    assert all("lɒs" not in c.text and "Glossary" not in c.text for c in translate_calls)
 
 
-def test_missing_terms_go_to_warnings(settings: Settings) -> None:
+def test_dropped_term_is_not_retranslated_or_warned(settings: Settings) -> None:
+    """Scenario "Bản dịch bỏ mất thuật ngữ": dùng bản dịch, không dịch lại, không cảnh báo."""
     class Lossy(Responder):
         def __call__(self, call: LLMCall) -> dict:
             out = super().__call__(call)
-            if call.schema is not GlossaryOut:
+            if call.schema is not SummaryOut:
                 for item in out["items"]:
                     item["vi"] = f"Dòng {item['id']} dùng loss và phương pháp hạ dốc."
             return out
@@ -167,10 +173,58 @@ def test_missing_terms_go_to_warnings(settings: Settings) -> None:
     resp = Lossy()
     result = run_pipeline(settings, VID, llm=FakeLLM(resp), source=CountingSource(10))
     assert resp.translate_calls == 1
-    assert {(w.type, tuple(w.terms or [])) for w in result.meta.warnings} == {
-        ("missing_term", ("gradient descent",))
-    }
-    assert len(result.meta.warnings) == 10
+    assert result.meta.warnings == []
+    assert load_translation(result.cache)[1] == "Dòng 1 dùng loss và phương pháp hạ dốc."
+
+
+def test_old_cache_with_glossary_regenerates_summary(settings: Settings) -> None:
+    """Scenario "Làm mới video cũ": tạo tóm tắt mới, nội dung `glossary_llm.json` không lọt vào request."""
+    from vietsub.cache import VideoCache
+
+    src = CountingSource(10)
+    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
+    cache = VideoCache(settings.cache_dir, VID)
+    cache.step_path("summary").unlink()
+    cache.path("glossary_llm.json").write_text(json.dumps({
+        "summary": "TÓM TẮT CŨ", "terms": [{"en": "loss", "vi": "NGHĨA CŨ", "aliases": []}],
+    }), encoding="utf-8")
+    meta = cache.load_meta()
+    meta.step_keys.pop("summary")
+    meta.step_keys["glossary_llm"] = "khoa-cu"
+    meta.step_keys["translation"] = meta.step_keys["cues"] = "khoa-cu"
+    cache.save_meta(meta)
+    assert cache.stale_from(settings) == "translation"
+
+    resp = Responder()
+    fake = FakeLLM(resp)
+    run_pipeline(settings, VID, llm=fake, source=src)
+    assert resp.summary_calls == 1 and resp.translate_calls == 1 and src.info_calls == 1
+    assert all("TÓM TẮT CŨ" not in c.text and "NGHĨA CŨ" not in c.text for c in fake.calls)
+    assert cache.stale_from(settings) is None
+
+
+def test_refresh_drops_legacy_glossary_step_usage_and_key(settings: Settings) -> None:
+    """Token và khoá của bước `glossary_llm` cũ không còn tính vào tổng chi phí sau khi làm mới."""
+    from vietsub.cache import VideoCache
+    from vietsub.models import Usage
+
+    src = CountingSource(10)
+    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
+    cache = VideoCache(settings.cache_dir, VID)
+    cache.step_path("summary").unlink()
+    meta = cache.load_meta()
+    before = meta.tokens_in
+    meta.step_keys.pop("summary")
+    meta.step_keys["glossary_llm"] = "khoa-cu"
+    meta.step_usage["glossary_llm"] = Usage(tokens_in=5_000, tokens_out=500)
+    meta.tokens_in += 5_000
+    meta.tokens_out += 500
+    cache.save_meta(meta)
+
+    result = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
+    assert "glossary_llm" not in result.meta.step_keys
+    assert "glossary_llm" not in result.meta.step_usage
+    assert result.meta.tokens_in == before
 
 
 def test_unavailable_video_no_paid_calls(settings: Settings) -> None:
@@ -187,38 +241,38 @@ def test_unavailable_video_no_paid_calls(settings: Settings) -> None:
     assert info.value.stage == "source" and llm.calls == 0
 
 
-def test_model_change_reruns_glossary_keeps_source(settings_factory: SettingsFactory) -> None:
+def test_model_change_reruns_summary_keeps_source(settings_factory: SettingsFactory) -> None:
     src = CountingSource(10)
     run_pipeline(settings_factory(), VID, llm=FakeLLM(Responder()), source=src)
     resp = Responder()
     run_pipeline(settings_factory(translate_model="gpt-5.4-nano"), VID, llm=FakeLLM(resp), source=src)
-    assert src.info_calls == 1 and resp.glossary_calls == 1 and resp.translate_calls == 1
+    assert src.info_calls == 1 and resp.summary_calls == 1 and resp.translate_calls == 1
 
 
-def test_deleted_glossary_same_output_keeps_translation(settings: Settings) -> None:
+def test_deleted_summary_same_output_keeps_translation(settings: Settings) -> None:
     src = CountingSource(10)
     result = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
-    result.cache.step_path("glossary_llm").unlink()
+    result.cache.step_path("summary").unlink()
     resp = Responder()
     run_pipeline(settings, VID, llm=FakeLLM(resp), source=src)
-    # glossary tạo lại y hệt → hash đầu vào của translation không đổi → không dịch lại (D12)
-    assert resp.glossary_calls == 1 and resp.translate_calls == 0
+    # tóm tắt tạo lại y hệt → hash đầu vào của translation không đổi → không dịch lại (D12)
+    assert resp.summary_calls == 1 and resp.translate_calls == 0
 
 
-def test_deleted_glossary_different_output_reruns_translation(settings: Settings) -> None:
-    class OtherGlossary(Responder):
+def test_deleted_summary_different_output_reruns_translation(settings: Settings) -> None:
+    class OtherSummary(Responder):
         def __call__(self, call: LLMCall) -> dict:
             out = super().__call__(call)
-            if call.schema is GlossaryOut:
-                out["terms"] = out["terms"][:1]
+            if call.schema is SummaryOut:
+                out["keep_terms"] = out["keep_terms"][:1]
             return out
 
     src = CountingSource(10)
     result = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
-    result.cache.step_path("glossary_llm").unlink()
-    resp = OtherGlossary()
+    result.cache.step_path("summary").unlink()
+    resp = OtherSummary()
     run_pipeline(settings, VID, llm=FakeLLM(resp), source=src)
-    assert resp.glossary_calls == 1 and resp.translate_calls == 1
+    assert resp.summary_calls == 1 and resp.translate_calls == 1
 
 
 def test_transcribe_model_change_does_not_retranslate_manual_subs(settings_factory: SettingsFactory) -> None:
@@ -227,7 +281,7 @@ def test_transcribe_model_change_does_not_retranslate_manual_subs(settings_facto
     resp = Responder()
     run_pipeline(settings_factory(transcribe_model="gpt-transcribe"), VID, llm=FakeLLM(resp), source=src)
     assert src.info_calls == 2                      # source chạy lại (miễn phí)
-    assert resp.glossary_calls == 0 and resp.translate_calls == 0
+    assert resp.summary_calls == 0 and resp.translate_calls == 0
 
 
 def test_pipeline_version_bump_reruns_and_is_recorded(settings: Settings) -> None:
@@ -246,29 +300,16 @@ def test_pipeline_version_bump_reruns_and_is_recorded(settings: Settings) -> Non
     fake = FakeLLM(resp)
     again = run_pipeline(settings, VID, llm=fake, source=src)
     assert again.meta.pipeline_version == PIPELINE_VERSION
-    assert resp.glossary_calls == 1 and resp.translate_calls == 1
+    assert resp.summary_calls == 1 and resp.translate_calls == 1
     assert fake.calls[1].cache_key == f"vietsub-translate-{VID}"
-
-
-def test_excluded_term_removed_from_translation_glossary(settings: Settings) -> None:
-    settings.overrides_path.parent.mkdir(parents=True, exist_ok=True)
-    settings.overrides_path.write_text("loss: ~\n", encoding="utf-8")
-    fake = FakeLLM(Responder())
-    result = run_pipeline(settings, VID, llm=fake, source=CountingSource(10))
-    assert "loss\n" in fake.calls[0].text.split("KHÔNG đưa vào terms)")[1][:10]
-    assert "loss —" not in fake.calls[1].messages[1]["content"]
-    assert all('"loss"' not in json.dumps(_items(c)) for c in fake.calls[1:])
-    # không còn cảnh báo thiếu thuật ngữ; "loss" giữ lại trong VI giờ bị báo là từ tiếng Anh (D21)
-    assert {w.type for w in result.meta.warnings} == {"english_word"}
-    assert all(w.words == ["loss"] and w.actions == ["translate"] for w in result.meta.warnings)
 
 
 def test_rerun_replaces_usage_of_rerun_steps(settings: Settings, monkeypatch: pytest.MonkeyPatch,
                                               tmp_path: Path) -> None:
-    src = CountingSource(80)  # 1 glossary + 2 cụm = 3 lần gọi × 100 token in
+    src = CountingSource(80)  # 1 tóm tắt + 2 cụm = 3 lần gọi × 100 token in
     first = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
     assert first.meta.tokens_in == 300 and first.run_usage.tokens_in == 300
-    assert first.meta.step_usage["glossary_llm"].tokens_in == 100
+    assert first.meta.step_usage["summary"].tokens_in == 100
     assert first.meta.step_usage["translation"].tokens_in == 200
 
     prompt = tmp_path / "translate.md"
@@ -284,7 +325,7 @@ def test_rerun_replaces_usage_of_rerun_steps(settings: Settings, monkeypatch: py
     assert cached.meta.tokens_in == 300
 
 
-def test_legacy_meta_without_step_usage_is_reset_on_glossary_rerun(settings: Settings) -> None:
+def test_legacy_meta_without_step_usage_is_reset_on_summary_rerun(settings: Settings) -> None:
     from vietsub.cache import VideoCache
     src = CountingSource(10)
     run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
@@ -293,10 +334,10 @@ def test_legacy_meta_without_step_usage_is_reset_on_glossary_rerun(settings: Set
     meta.step_usage = {}
     meta.tokens_in, meta.tokens_out = 99_999, 9_999
     cache.save_meta(meta)
-    cache.step_path("glossary_llm").unlink()
+    cache.step_path("summary").unlink()
     result = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
-    # meta cũ không tách được token theo bước → bỏ hết khi làm lại glossary; bản dịch giữ nguyên (cùng
-    # hash đầu vào) nên chỉ còn token của glossary mới. Chỉ ảnh hưởng cache tạo trước khi có step_usage.
+    # meta cũ không tách được token theo bước → bỏ hết khi tạo lại tóm tắt; bản dịch giữ nguyên (cùng
+    # hash đầu vào) nên chỉ còn token của tóm tắt mới. Chỉ ảnh hưởng cache tạo trước khi có step_usage.
     assert result.meta.tokens_in == 100
 
 
@@ -356,7 +397,7 @@ def test_rerun_after_translation_error_does_not_transcribe_again(settings: Setti
     resp = Responder()
     run_pipeline(settings, VID, llm=FakeLLM(resp), source=AutoOnlySource(5),
                  transcriber=tr2, audio_tools=tools2)
-    assert tr2.calls == [] and resp.glossary_calls == 0
+    assert tr2.calls == [] and resp.summary_calls == 0
 
 
 # --- 8.1 bước cues, SRT và force ------------------------------------------------
@@ -370,24 +411,26 @@ def test_outputs_written(settings: Settings) -> None:
     d = result.cache.dir
     vr = VideoResult.model_validate_json((d / "cues.json").read_text(encoding="utf-8"))
     assert vr.video_id == VID and len(vr.cues) >= 10
-    assert {g.en: g.source for g in vr.glossary} == {"loss": "llm", "gradient descent": "llm"}
-    assert vr.cues[0].terms == ["loss", "gradient descent"]
+    raw = json.loads((d / "cues.json").read_text(encoding="utf-8"))
+    assert set(raw) == {"video_id", "cues", "meta"}  # không có glossary/danh sách giữ nguyên
+    assert all("terms" not in c for c in raw["cues"])
     assert vr.meta.source == "manual_subs" and vr.meta.tokens_in == result.meta.tokens_in
     assert (d / "vi.srt").read_text(encoding="utf-8").startswith("1\n00:00:00,000 --> ")
     assert (d / "en.srt").exists()
 
 
 @pytest.mark.parametrize(("value", "expected"), [
-    (None, None), (False, None), (True, "glossary"), ("", "glossary"),
-    ("source", "source"), ("glossary", "glossary"), ("translation", "translation"), ("cues", "cues"),
+    (None, None), (False, None), (True, "translation"), ("", "translation"),
+    ("source", "source"), ("translation", "translation"), ("cues", "cues"),
 ])
 def test_parse_force(value: Any, expected: str | None) -> None:
     assert parse_force(value) == expected
 
 
-def test_parse_force_invalid() -> None:
+@pytest.mark.parametrize("value", ["abc", "glossary"])
+def test_parse_force_invalid(value: str) -> None:
     with pytest.raises(ValueError, match="không hợp lệ"):
-        parse_force("abc")
+        parse_force(value)
 
 
 def _transcribed_run(settings: Settings, **kw: Any) -> tuple[Any, Responder, Any]:
@@ -398,18 +441,12 @@ def _transcribed_run(settings: Settings, **kw: Any) -> tuple[Any, Responder, Any
     return result, resp, tr
 
 
-def test_force_default_redoes_glossary_and_translation_not_transcription(settings: Settings) -> None:
+def test_force_default_redoes_translation_not_transcription(settings: Settings) -> None:
     _transcribed_run(settings)
     result, resp, tr = _transcribed_run(settings, force=parse_force(True))
     assert tr.calls == []
-    assert resp.glossary_calls == 1 and resp.translate_calls == 1
+    assert resp.summary_calls == 1 and resp.translate_calls == 1
     assert result.meta.audio_minutes == pytest.approx(0.5)  # phí audio vẫn thuộc kết quả
-
-
-def test_force_translation_keeps_glossary(settings: Settings) -> None:
-    _transcribed_run(settings)
-    _, resp, tr = _transcribed_run(settings, force="translation")
-    assert tr.calls == [] and resp.glossary_calls == 0 and resp.translate_calls == 1
 
 
 def test_force_cues_makes_no_paid_calls(settings: Settings) -> None:
@@ -427,29 +464,27 @@ def test_force_source_retranscribes(settings: Settings) -> None:
     _transcribed_run(settings)
     _, resp, tr = _transcribed_run(settings, force="source")
     assert tr.calls == [(0, f"{PUNCTUATION_PRIMER}\nIntro to LLMs")]
-    assert resp.glossary_calls == 1 and resp.translate_calls == 1
+    assert resp.summary_calls == 1 and resp.translate_calls == 1
 
 
 def test_cached_run_refreshes_meta_in_cues_json(settings: Settings) -> None:
-    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(10))
-    settings.overrides_path.write_text("gradient descent: ~\n", encoding="utf-8")
+    run_pipeline(settings, VID, llm=FakeLLM(ParamsResponder()), source=CountingSource(10))
+    settings.allowlist_path.write_text("- parameters\n", encoding="utf-8")
     run_pipeline(settings, VID, llm=ExplodingClient("llm"), source=ExplodingClient("yt"))  # type: ignore[arg-type]
     vr = VideoResult.model_validate_json((settings.cache_dir / VID / "cues.json").read_text(encoding="utf-8"))
-    # cue không dựng lại khi không force (ghi đè chỉ áp qua reglossary — task 8.2), nhưng meta mới nhất:
-    # hết cảnh báo thiếu thuật ngữ, "gradient descent" còn trong VI bị báo là từ tiếng Anh (D21)
-    assert {w.type for w in vr.meta.warnings} == {"english_word"}
-    assert vr.meta.warnings[0].words == ["gradient descent"]
+    # cue không dựng lại khi không force, nhưng meta mới nhất: "parameters" giờ được cho phép
+    assert vr.meta.warnings == [] and vr.meta.review_open == 0
 
 
 # --- add-translation-review 2.5: lưu kết quả phát hiện vào meta (D20, D27) ---------------
 
 
 class ParamsResponder(Responder):
-    """Câu 5 giữ "parameters" ngoài glossary."""
+    """Câu 5 giữ "parameters" ngoài danh sách giữ nguyên."""
 
     def __call__(self, call: LLMCall) -> dict:
         out = super().__call__(call)
-        if call.schema is GlossaryOut:
+        if call.schema is SummaryOut:
             return out
         for item in out["items"]:
             if item["id"] == 5:
@@ -458,29 +493,25 @@ class ParamsResponder(Responder):
 
 
 def test_job_done_records_new_issue_types(settings: Settings) -> None:
-    settings.overrides_path.write_text("loss: hàm sigmoid đo loss\n", encoding="utf-8")
     result = run_pipeline(settings, VID, llm=FakeLLM(ParamsResponder()), source=CountingSource(10))
     meta = result.meta
     found = [w for w in meta.warnings if w.type == "english_word"]
     assert [(w.id, w.words) for w in found] == [(5, ["parameters"])]
-    assert [(g.term, g.reasons) for g in meta.glossary_warnings] == [
-        ("loss", ["english_word", "self_term"])]
-    assert meta.review_open == 2  # đếm theo mục: câu 5 + thuật ngữ "loss" (2 lý do tính 1)
+    assert meta.review_open == 1
     cues = VideoResult.model_validate_json(result.cache.step_path("cues").read_text(encoding="utf-8"))
-    assert cues.meta.review_open == 2 and cues.meta.warnings == meta.warnings
+    assert cues.meta.review_open == 1 and cues.meta.warnings == meta.warnings
 
-    # bỏ qua một mục → lần ghi meta kế tiếp (reglossary) không tính mục đó
-    from vietsub.pipeline import reglossary
-
+    # bỏ qua một mục → lần ghi meta kế tiếp không tính mục đó
     result.cache.set_ignored("english_word:5:parameters", True)
-    assert reglossary(settings, VID).meta.review_open == 1
+    again = run_pipeline(settings, VID, llm=ExplodingClient("llm"), source=ExplodingClient("yt"))  # type: ignore[arg-type]
+    assert again.meta.review_open == 0
 
 
 def test_detected_issues_cause_no_extra_calls(settings: Settings) -> None:
     resp = ParamsResponder()
     fake = FakeLLM(resp)
     result = run_pipeline(settings, VID, llm=fake, source=CountingSource(100))
-    # Không có bộ phát hiện: 1 lượt glossary + 3 cụm dịch — số lần gọi giữ nguyên.
+    # Không có bộ phát hiện: 1 lượt tóm tắt + 3 cụm dịch — số lần gọi giữ nguyên.
     assert len(fake.calls) == 4 and resp.translate_calls == 3
     assert any(w.type == "english_word" for w in result.meta.warnings)
     assert load_translation(result.cache)[5] == "Dòng 5 có các parameters, loss và gradient descent."
@@ -536,7 +567,7 @@ def test_transcribed_cache_rerun_regroups_without_transcription(
     assert tools.normalized == 0 and tools.splits == 0
     assert _sentences(new) == ["a conventional warehouse.", "So on wet days, we store the bikes there."]
     assert result.meta.source == "transcribed"
-    assert resp.glossary_calls == 1 and resp.translate_calls == 1  # câu đổi → dịch lại (D25)
+    assert resp.summary_calls == 1 and resp.translate_calls == 1  # câu đổi → dịch lại (D25)
 
 
 def test_manual_subs_not_split_and_upgrade_costs_nothing(settings: Settings) -> None:
@@ -691,15 +722,6 @@ def test_pipeline_failure_does_not_sync(settings: Settings, monkeypatch: pytest.
     with pytest.raises(PipelineError):
         run_pipeline(settings, VID, llm=FakeLLM(Responder(fail_ids={45})), source=CountingSource(60))
     assert calls == []
-
-
-def test_reglossary_syncs_once(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    from vietsub.pipeline import reglossary
-
-    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
-    calls = record_sync(monkeypatch)
-    reglossary(settings, VID)
-    assert len(calls) == 1 and calls[0]["stale_from"] is None
 
 
 def test_job_done_when_r2_store_fails(settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch,

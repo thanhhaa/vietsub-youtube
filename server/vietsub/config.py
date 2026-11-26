@@ -80,7 +80,6 @@ class Settings(BaseSettings):
     context_after: int = 3
     max_retries: int = 2
     min_split_size: int = 5
-    term_retries: int = 1
 
     # --- Kiểm tra ---------------------------------------------------------
     min_length_ratio: float = 0.6
@@ -97,9 +96,8 @@ class Settings(BaseSettings):
     port: int = 8765
     extension_id: str = ""
 
-    # --- Đường dẫn (D12, D10) ---------------------------------------------
+    # --- Đường dẫn (D12) -------------------------------------------------
     cache_dir: Path = Path("~/.vietsub/cache")
-    overrides_path: Path = Path("~/.vietsub/glossary_overrides.yaml")
     allowlist_path: Path = Path("~/.vietsub/english_allowlist.yaml")
     # Thư mục xuất en.srt/vi.srt/cues.json theo <video_id>/ (add-export-dir D52); rỗng = tắt.
     export_dir: Path | None = Path("~/Documents/Vietsub")
@@ -169,7 +167,7 @@ class Settings(BaseSettings):
             return [part.strip() for part in value.split(",") if part.strip()]
         return value
 
-    @field_validator("cache_dir", "overrides_path", "allowlist_path", "export_dir", mode="after")
+    @field_validator("cache_dir", "allowlist_path", "export_dir", mode="after")
     @classmethod
     def _expand_user(cls, value: Path | None) -> Path | None:
         return value.expanduser() if value is not None else None

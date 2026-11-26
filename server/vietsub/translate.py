@@ -1,8 +1,10 @@
 """Lượt 2: dịch theo cụm có ngữ cảnh (design D5–D7, task 4.2–4.4).
 
 Prompt dựng theo thứ tự cố định-trước, thay đổi-sau để tận dụng prompt caching:
-  [developer: prompts/translate.md] [user: tóm tắt + glossary] [user: ngữ cảnh + câu cần dịch]
-Hai message đầu giống hệt nhau giữa mọi cụm của một video.
+  [developer: prompts/translate.md] [user: tóm tắt] [user: ngữ cảnh + câu cần dịch]
+Hai message đầu giống hệt nhau giữa mọi cụm của một video. Mỗi câu mang `terms` = các thuật ngữ
+của danh sách giữ nguyên (D115) có trong câu; request không chứa nghĩa thuật ngữ nào. Bản dịch bỏ
+mất thuật ngữ thì giữ nguyên: không dịch lại, không cảnh báo.
 """
 
 from __future__ import annotations
@@ -15,10 +17,10 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from vietsub.glossary import locate_terms
 from vietsub.llm import LLMClient, LLMError, Message
-from vietsub.models import GlossaryTerm, Sentence, Usage
-from vietsub.validate import check_chunk, foreign_script, missing_terms
+from vietsub.models import Sentence, Usage
+from vietsub.terms import TermLike, surface_terms
+from vietsub.validate import check_chunk, foreign_script
 
 log = logging.getLogger(__name__)
 
@@ -67,7 +69,6 @@ class TranslateConfig:
     context_after: int = 3
     max_retries: int = 2
     min_split_size: int = 5
-    term_retries: int = 1
     cache_key: str | None = None
 
 
@@ -80,9 +81,8 @@ def translate_prompt_text() -> str:
     return TRANSLATE_PROMPT.read_text(encoding="utf-8")
 
 
-def build_fixed_messages(summary: str, glossary: Sequence[GlossaryTerm]) -> list[Message]:
-    lines = [f"- {g.en} — {g.vi}" for g in glossary] or ["(không có)"]
-    fixed = f"## Tóm tắt video\n{summary.strip()}\n\n## Glossary\n" + "\n".join(lines)
+def build_fixed_messages(summary: str) -> list[Message]:
+    fixed = f"## Tóm tắt video\n{summary.strip()}"
     return [
         {"role": "developer", "content": translate_prompt_text()},
         {"role": "user", "content": fixed},
@@ -90,12 +90,6 @@ def build_fixed_messages(summary: str, glossary: Sequence[GlossaryTerm]) -> list
 
 
 Notes = Mapping[int, Sequence[str]]
-
-
-def term_note(terms: Sequence[str]) -> str:
-    """Lời nhắc khi bản trước thiếu thuật ngữ override (D6)."""
-    return "bản dịch trước bị thiếu, lần này MUST giữ nguyên văn tiếng Anh " + ", ".join(
-        f'"{t}"' for t in terms)
 
 
 def script_note(runs: Sequence[str]) -> str:
@@ -108,16 +102,16 @@ def build_chunk_message(
     chunk: Sequence[Sentence],
     before: Sequence[Sentence],
     after: Sequence[Sentence],
-    glossary: Sequence[GlossaryTerm],
+    keep_terms: Sequence[TermLike],
     notes: Notes | None = None,
 ) -> Message:
     """Message của một cụm. `notes`: các dòng nhắc tự do theo id câu (D26), hiện trong khối
-    "Lưu ý khi dịch lại" — dùng chung cho dịch lại thuật ngữ, chữ lạ và dịch lại theo yêu cầu."""
+    "Lưu ý khi dịch lại" — dùng chung cho dịch lại chữ lạ và dịch lại theo yêu cầu."""
 
     def ctx(items: Sequence[Sentence]) -> str:
         return "\n".join(f"- {s.text}" for s in items) if items else "(không có)"
 
-    payload = [{"id": s.id, "en": s.text, "terms": surface_terms(s.text, glossary)} for s in chunk]
+    payload = [{"id": s.id, "en": s.text, "terms": surface_terms(s.text, keep_terms)} for s in chunk]
     parts = [
         "## Ngữ cảnh trước (chỉ đọc, không dịch)",
         ctx(before),
@@ -130,14 +124,6 @@ def build_chunk_message(
     if lines:
         parts += ["## Lưu ý khi dịch lại", "\n".join(lines)]
     return {"role": "user", "content": "\n\n".join(parts)}
-
-
-def surface_terms(text: str, glossary: Sequence[GlossaryTerm]) -> list[str]:
-    """Thuật ngữ của câu theo đúng cách viết trong câu gốc (lần xuất hiện đầu), không trùng."""
-    seen: dict[str, str] = {}
-    for m in locate_terms(text, glossary):
-        seen.setdefault(m.term, text[m.start : m.end])
-    return list(seen.values())
 
 
 def make_chunks(sentences: Sequence[Sentence], size: int) -> list[list[Sentence]]:
@@ -159,7 +145,7 @@ class Translator:
     client: LLMClient
     config: TranslateConfig
     sentences: Sequence[Sentence]
-    glossary: Sequence[GlossaryTerm]
+    keep_terms: Sequence[TermLike]
     summary: str
     on_chunk: OnChunk
     on_usage: OnUsage
@@ -167,9 +153,7 @@ class Translator:
 
     def __post_init__(self) -> None:
         self._index = {s.id: i for i, s in enumerate(self.sentences)}
-        self._fixed = build_fixed_messages(self.summary, self.glossary)
-        # Chỉ thuật ngữ đã chốt mới được dịch lại khi thiếu (D6, chốt sau task 5.6).
-        self._override_terms = [g for g in self.glossary if getattr(g, "source", None) == "override"]
+        self._fixed = build_fixed_messages(self.summary)
         self._done = 0
 
     def messages_for(self, chunk: Sequence[Sentence], notes: Notes | None = None) -> list[Message]:
@@ -177,7 +161,7 @@ class Translator:
         last = self._index[chunk[-1].id]
         before = self.sentences[max(0, first - self.config.context_before) : first]
         after = self.sentences[last + 1 : last + 1 + self.config.context_after]
-        return [*self._fixed, build_chunk_message(chunk, before, after, self.glossary, notes)]
+        return [*self._fixed, build_chunk_message(chunk, before, after, self.keep_terms, notes)]
 
     def _call(
         self, chunk: Sequence[Sentence], notes: Notes | None = None
@@ -212,7 +196,6 @@ class Translator:
                     chunk[0].id, chunk[-1].id, attempt + 1, reason,
                 )
             if result is not None:
-                result = self._retry_missing_terms(chunk, result)
                 result = self._retry_foreign_script(chunk, result)
                 self.on_chunk(result)
                 self._done += len(chunk)
@@ -225,32 +208,6 @@ class Translator:
             self._translate_chunk(chunk[mid:], notes)
             return
         raise TranslationError(chunk, reason)
-
-    def _missing_override(self, s: Sentence, vi: str) -> list[str]:
-        return missing_terms(s.text, vi, self._override_terms) if self._override_terms else []
-
-    def _retry_missing_terms(self, chunk: list[Sentence], result: dict[int, str]) -> dict[int, str]:
-        """Gửi lại chung một request các câu của cụm thiếu thuật ngữ override (D6).
-
-        Mỗi câu giữ bản thiếu ít thuật ngữ nhất qua các lần (hoà → bản sau). Lần gửi lại
-        không hợp lệ thì bỏ qua, giữ bản đang có — không làm job thất bại.
-        """
-        best = dict(result)
-        by_id = {s.id: s for s in chunk}
-        for _ in range(self.config.term_retries):
-            missing = {s.id: self._missing_override(s, best[s.id]) for s in chunk}
-            missing = {i: t for i, t in missing.items() if t}
-            if not missing:
-                break
-            retry = [by_id[i] for i in sorted(missing, key=lambda i: self._index[i])]
-            again, reason = self._call(retry, {i: [term_note(t)] for i, t in missing.items()})
-            if again is None:
-                log.warning("Dịch lại thuật ngữ cho câu %s bị từ chối: %s", sorted(missing), reason)
-                continue
-            for i, vi in again.items():
-                if len(self._missing_override(by_id[i], vi)) <= len(missing[i]):
-                    best[i] = vi
-        return best
 
     def _retry_foreign_script(self, chunk: list[Sentence], result: dict[int, str]) -> dict[int, str]:
         """Gửi lại đúng một lần các câu của cụm lẫn chữ ngôn ngữ khác (D26).

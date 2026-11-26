@@ -6,7 +6,7 @@ import pytest
 
 from vietsub.cache import VideoCache
 from vietsub.config import Settings
-from vietsub.models import GlossaryLLMResult, GlossaryTerm, Meta, Sentence
+from vietsub.models import KeepTerm, Meta, Sentence, SummaryResult
 from vietsub.review import ReviewError, render_review
 
 VID = "abcdefghijk"
@@ -30,9 +30,9 @@ def build_cache(settings: Settings, n: int = 10, translated: int | None = None) 
     sentences[0] = Sentence(id=1, start=5.0, end=9.0,
                             text="We minimize the loss with gradient descent.")
     cache.write_step("sentences", sentences)
-    cache.write_step("glossary_llm", GlossaryLLMResult(summary="Tối ưu hoá mô hình.", terms=[
-        GlossaryTerm(en="loss", vi="hàm mất mát"),
-        GlossaryTerm(en="gradient descent", vi="phương pháp giảm dần độ dốc"),
+    cache.write_step("summary", SummaryResult(summary="Tối ưu hoá mô hình.", keep_terms=[
+        KeepTerm(en="loss", reading="lɒs"),
+        KeepTerm(en="gradient descent", reading="ˈɡreɪ.di.ənt dɪˈsent"),
     ]))
     count = n if translated is None else translated
     tr = {str(i): f"Bước {i} làm giảm loss." for i in range(1, count + 1)}
@@ -61,30 +61,32 @@ def test_review_created_without_paid_calls(settings: Settings) -> None:
     assert path.name == "review.md"
     assert "# Review: Bài giảng" in text
     assert "| 1234 | 200 | 567 | 0.00 | $0.0123 |" in text
-    assert "| loss | hàm mất mát |  | llm |" in text
     assert "Tối ưu hoá mô hình." in text
     assert len(rows(text)) == 10
-    assert "| 2 | 00:10 | Step 2 lowers the loss. | Bước 2 làm giảm loss. | loss |  |" in text
+    assert "| 2 | 00:10 | Step 2 lowers the loss. | Bước 2 làm giảm loss. |  |" in text
+    # không có cột thuật ngữ và danh sách glossary (D116)
+    assert "| id | Bắt đầu | EN | VI | Cảnh báo |" in text
+    assert "Glossary" not in text and "Thuật ngữ" not in text and "lɒs" not in text
 
 
-def test_override_change_visible_immediately(settings: Settings) -> None:
-    build_cache(settings)
-    render_review(settings, VID)
-    settings.overrides_path.write_text("loss: hàm đo mức sai lệch\n", encoding="utf-8")
-    text = render_review(settings, VID).read_text(encoding="utf-8")
-    assert "| loss | hàm đo mức sai lệch |  | override |" in text
-    assert "hàm mất mát" not in text
-    assert VideoCache(settings.cache_dir, VID).load_meta().tokens_in == 1234
-
-
-def test_missing_term_marked(settings: Settings) -> None:
+def test_dropped_term_not_marked(settings: Settings) -> None:
+    """Câu 1 bỏ mất "gradient descent" → không có cảnh báo thiếu thuật ngữ (D115)."""
     build_cache(settings)
     text = render_review(settings, VID).read_text(encoding="utf-8")
-    row = rows(text)[1]
-    assert 'thiếu thuật ngữ: "gradient descent"' in row
-    assert "loss, gradient descent" in row
-    assert "thiếu thuật ngữ" not in rows(text)[2]
-    assert "1 câu thiếu thuật ngữ" in text
+    assert "thiếu thuật ngữ" not in text
+    assert rows(text)[1].endswith("|  |")
+
+
+def test_old_cache_with_glossary_only(settings: Settings) -> None:
+    """Cache cũ chỉ có `glossary_llm.json`: review vẫn tạo được, không đọc glossary cũ."""
+    cache = build_cache(settings)
+    cache.step_path("summary").unlink()
+    cache.path("glossary_llm.json").write_text(
+        '{"summary": "TÓM TẮT CŨ", "terms": [{"en": "loss", "vi": "NGHĨA CŨ", "aliases": []}]}',
+        encoding="utf-8")
+    text = render_review(settings, VID).read_text(encoding="utf-8")
+    assert "TÓM TẮT CŨ" not in text and "NGHĨA CŨ" not in text
+    assert 'từ tiếng Anh: "loss"' in rows(text)[2]  # không còn danh sách tự động làm ngoại lệ
 
 
 def test_partial_translation_marks_untranslated(settings: Settings) -> None:
@@ -117,23 +119,22 @@ def test_new_issue_types_in_review(settings: Settings) -> None:
                  for i in range(150, 154)]
     sentences[2] = Sentence(id=152, start=152.0, end=153.0, text="We have different parameters.")
     cache.write_step("sentences", sentences)
-    cache.write_step("glossary_llm", GlossaryLLMResult(summary="Tóm tắt.", terms=[
-        GlossaryTerm(en="loss", vi="hàm mất mát"),
-        GlossaryTerm(en="sigmoid", vi="hàm sigmoid, nén giá trị vào khoảng 0 đến 1"),
-    ]))
+    sentences[3] = Sentence(id=153, start=153.0, end=154.0, text="SAM: Yes.")
+    cache.write_step("summary", SummaryResult(summary="Tóm tắt.", keep_terms=[KeepTerm(en="loss")]))
     tr = {str(s.id): f"Bước {s.id} làm giảm loss." for s in sentences}
     tr["152"] = "Chúng ta có các parameters khác nhau."
+    tr["153"] = "Vâng."
+    cache.write_step("sentences", sentences)
     cache.write_step("translation", tr)
     cache.save_meta(Meta(title="Bài giảng"))
-    cache.set_ignored("gloss:sigmoid:self_term", True)
+    cache.set_ignored("speaker_label:153:sam:", True)
 
     text = render_review(settings, VID).read_text(encoding="utf-8")
     assert 'từ tiếng Anh: "parameters"' in rows(text)[152]
     assert "từ tiếng Anh" not in rows(text)[151]
-    sigmoid = next(line for line in text.splitlines() if line.startswith("| sigmoid |"))
-    assert 'nghĩa glossary chứa chính thuật ngữ: "sigmoid" (đã bỏ qua)' in sigmoid
-    assert "1 câu có từ tiếng Anh" in text and "0 mục glossary có vấn đề nghĩa" in text
-    assert "Mục cần xem (câu, thuật ngữ còn vấn đề chưa bỏ qua): 1 · mục có vấn đề đã bỏ qua: 1" in text
+    assert 'mất nhãn người nói "SAM:" (đã bỏ qua)' in rows(text)[153]
+    assert "1 câu có từ tiếng Anh" in text and "0 câu mất nhãn người nói" in text  # đã bỏ qua → không đếm
+    assert "Câu cần xem (còn vấn đề chưa bỏ qua): 1 · câu có vấn đề đã bỏ qua: 1" in text
 
 
 def test_review_reads_allowlist_at_render_time(settings: Settings) -> None:

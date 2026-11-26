@@ -6,19 +6,19 @@ from pathlib import Path
 import pytest
 
 from vietsub.fetch import parse_json3
-from vietsub.models import Cue, GlossaryTerm, Sentence
-from vietsub.glossary import locate_terms
+from vietsub.models import Cue, KeepTerm, Sentence
+from vietsub.terms import locate_terms
 from vietsub.resegment import CueLayout, allocate_durations, build_cues, fits, split_vi, wrap
 from vietsub.segment import build_sentences
 
-GD = GlossaryTerm(en="gradient descent", vi="phương pháp giảm dần độ dốc")
-LOSS = GlossaryTerm(en="loss", vi="hàm mất mát")
+GD = KeepTerm(en="gradient descent")
+LOSS = KeepTerm(en="loss")
 G = [GD, LOSS]
 LAYOUT = CueLayout(max_lines=2, max_chars=42, min_seconds=1.0)
 
 
 def check_invariants(sentences: list[Sentence], tr: dict[int, str], cues: list[Cue],
-                     glossary: list[GlossaryTerm], layout: CueLayout = LAYOUT) -> None:
+                     glossary: list[KeepTerm], layout: CueLayout = LAYOUT) -> None:
     by_sentence: dict[int, list[Cue]] = {}
     it = iter(cues)
     for s in sentences:
@@ -59,7 +59,8 @@ def test_short_sentence_single_cue() -> None:
     cues = build_cues(s, tr, G, LAYOUT)
     assert len(cues) == 1
     c = cues[0]
-    assert (c.start, c.end, c.en, c.vi, c.terms) == (1.0, 3.5, s[0].text, tr[1], ["loss", "gradient descent"])
+    assert (c.start, c.end, c.en, c.vi) == (1.0, 3.5, s[0].text, tr[1])
+    assert "terms" not in c.model_dump()
 
 
 def test_long_sentence_split_shares_timing() -> None:
@@ -73,7 +74,7 @@ def test_long_sentence_split_shares_timing() -> None:
     check_invariants(s, {1: vi}, cues, G)
     assert all(c.end - c.start >= 1.0 - 1e-9 for c in cues)
     assert any("gradient descent" in c.vi for c in cues)
-    assert ["gradient descent" in c.terms for c in cues].count(True) == 1
+    assert ["gradient descent" in c.vi for c in cues].count(True) == 1  # không bị cắt đôi
 
 
 def test_break_prefers_punctuation() -> None:
@@ -116,14 +117,15 @@ def test_invariants_on_real_lecture() -> None:
     sentences = build_sentences(segs)
     tr = {int(k): v for k, v in json.loads(REAL_TR.read_text(encoding="utf-8")).items()}
     assert len(tr) == len(sentences) == 623
-    glossary = [GlossaryTerm(**t) for t in json.loads(REAL_GL.read_text(encoding="utf-8"))["terms"]]
+    glossary = [KeepTerm(en=t["en"], aliases=t.get("aliases", []))
+                for t in json.loads(REAL_GL.read_text(encoding="utf-8"))["terms"]]
     cues = build_cues(sentences, tr, glossary, LAYOUT)
     check_invariants(sentences, tr, cues, glossary)
     assert 623 < len(cues) < 3 * 623
 
 
 def test_wrap_keeps_terms_on_one_line() -> None:
-    sgd = GlossaryTerm(en="stochastic gradient descent", vi="giảm dần độ dốc ngẫu nhiên")
+    sgd = KeepTerm(en="stochastic gradient descent")
     text = "khác nhau của những thứ như stochastic gradient descent, vân vân."
     assert wrap(text, 42) == ["khác nhau của những thứ như stochastic", "gradient descent, vân vân."]
     assert wrap(text, 42, [sgd]) == ["khác nhau của những thứ như", "stochastic gradient descent, vân vân."]
@@ -211,16 +213,6 @@ def test_linger_into_pause_after_sentence() -> None:
     cues = build_cues([s1, s2, s3], {1: "Tôi đi.", 2: "Rồi chẳng có gì.", 3: "Được."}, [], LINGER)
     assert [c.end for c in cues] == [391.0, 393.2, 394.5]
     assert [c.start for c in cues] == [389.0, 391.1, 393.2]  # scenario "Khoảng lặng ngắn sau câu"
-
-
-def test_reassign_terms_after_linger() -> None:
-    from vietsub.resegment import reassign_terms
-
-    s = [timed_sentence(1, [("We", 0.0, 0.5), ("minimize", 0.5, 1.0), ("the", 1.0, 1.2), ("loss.", 1.2, 2.0)])]
-    tr = {1: "Chúng ta tối thiểu hoá loss."}
-    cues = build_cues(s, tr, G, LINGER)
-    assert cues[-1].end == 2.5
-    assert reassign_terms(cues, s, tr, G) == cues
 
 
 def _no_overlap(cues: list[Cue]) -> None:

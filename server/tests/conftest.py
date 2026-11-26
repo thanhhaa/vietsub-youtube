@@ -4,7 +4,7 @@ Mọi test lấy settings qua fixture `settings` (autouse) hoặc `settings_fact
 - không đọc file `.env` nào (`_env_file=None`, và `Settings.model_config["env_file"]` bị vô hiệu);
 - `OPENAI_API_KEY` thật bị xoá khỏi môi trường, thay bằng key giả; key Deepgram/Rev.ai/AssemblyAI
   thật bị xoá (test tự đặt key giả khi cần);
-- cache, file ghi đè, danh sách cho phép và thư mục xuất trỏ vào `tmp_path`.
+- cache, danh sách cho phép và thư mục xuất trỏ vào `tmp_path`.
 """
 
 from __future__ import annotations
@@ -36,7 +36,6 @@ def settings_factory(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Setting
             monkeypatch.delenv(name, raising=False)
         monkeypatch.setitem(Settings.model_config, "env_file", None)
         overrides.setdefault("cache_dir", tmp_path / "cache")
-        overrides.setdefault("overrides_path", tmp_path / "glossary_overrides.yaml")
         overrides.setdefault("allowlist_path", tmp_path / "english_allowlist.yaml")
         overrides.setdefault("export_dir", tmp_path / "export")  # không bao giờ ghi ra ~/Documents
         return Settings(_env_file=None, **overrides)
