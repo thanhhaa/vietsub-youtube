@@ -66,3 +66,10 @@ test("manifest không có host của dịch vụ AI hay <all_urls>", () => {
     assert.match(pattern, /^(http:\/\/(127\.0\.0\.1|localhost)\/\*|https:\/\/www\.youtube\.com\/\*)$/);
   }
 });
+
+test("Gợi ý chạy server không ghi cứng thư mục repo (chạy được cả từ worktree)", () => {
+  const dir = path.join(__dirname, "..");
+  const hits = fs.readdirSync(dir).filter((f) => /\.(js|html)$/.test(f))
+    .filter((f) => /cd\s+vietsub-youtube\b|vietsub-youtube\/server/.test(fs.readFileSync(path.join(dir, f), "utf8")));
+  assert.deepEqual(hits, []);
+});

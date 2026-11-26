@@ -439,6 +439,9 @@ def cmd_serve(settings: Settings) -> int:
     if missing:
         log.warning("Đồng bộ lên Cloudflare đang tắt vì cấu hình R2 thiếu: %s (xem docs/cloud-dashboard.md).",
                     ", ".join(missing))
+    if not config.ENV_FILE.exists():
+        log.warning("Không có %s: server chạy không có key và cấu hình trong .env. File này bị gitignore nên "
+                    "worktree mới không có sẵn — chép hoặc symlink từ server/.env của repo chính.", config.ENV_FILE)
     if not settings.extension_id:
         log.warning("VIETSUB_EXTENSION_ID trống: tab Dịch vụ AI và tra từ của extension sẽ bị từ chối (403). "
                     "Đặt VIETSUB_EXTENSION_ID=<ID ở chrome://extensions> trong server/.env rồi khởi động lại.")

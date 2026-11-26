@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -209,6 +210,28 @@ def test_serve_warns_without_extension_id(
     with caplog.at_level("WARNING"):
         assert cli.cmd_serve(settings_factory(extension_id="abcdefghijklmnopabcdefghijklmnop")) == 0
     assert "VIETSUB_EXTENSION_ID" not in caplog.text
+
+
+def test_serve_warns_when_env_file_missing(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, tmp_path: Path
+) -> None:
+    """Worktree mới không có `server/.env` (gitignore) → server chạy thiếu key/ID mà không ai biết."""
+    import uvicorn
+
+    from vietsub import config
+
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
+    missing = tmp_path / "server" / "env-file"
+    monkeypatch.setattr(config, "ENV_FILE", missing)
+    with caplog.at_level("WARNING"):
+        assert cli.cmd_serve(settings) == 0
+    assert str(missing) in caplog.text and "worktree" in caplog.text
+    caplog.clear()
+    missing.parent.mkdir()
+    missing.write_text("")
+    with caplog.at_level("WARNING"):
+        assert cli.cmd_serve(settings) == 0
+    assert str(missing) not in caplog.text
 
 
 # --- add-cloud-dashboard 5.1: vietsub push (D90) ---------------------------------------

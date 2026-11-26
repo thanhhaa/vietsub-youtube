@@ -49,6 +49,9 @@ rules:
     - Mỗi scenario phải kiểm thử được bằng test tự động hoặc kiểm tra thủ công cụ thể
   design:
     - Mỗi quyết định nêu ít nhất một phương án thay thế đã cân nhắc
+    - Quyết định dựa vào header do trình duyệt tự đặt (Origin, Referer, Sec-Fetch-*, cookie) phải ghi rõ trình duyệt
+      gửi header đó với từng method nào (Chrome không gửi Origin cho GET/PUT/DELETE từ service worker extension)
+      và nêu test hợp đồng extension ↔ server sẽ kiểm tra
   tasks:
     - Mỗi task đủ nhỏ để hoàn thành trong một phiên làm việc và nêu cách xác minh
     - Test của từng nhóm nằm trong chính nhóm đó, không dồn vào nhóm cuối
@@ -58,3 +61,7 @@ operations:
     guidance:
       - Chạy test liên quan của nhóm task trước khi đánh dấu hoàn thành
       - Gặp điểm chưa rõ làm thay đổi hành vi trong spec thì dừng lại hỏi, không tự suy đoán
+      - Làm trong worktree thì server/.env không có sẵn (gitignore); trước khi nhờ chạy thử server, hướng dẫn tạo
+        server/.env cho worktree bằng đường dẫn tuyệt đối
+      - Endpoint chỉ dành cho extension phải qua server/tests/test_extension_contract.py (request thật của api.js,
+        header theo hành vi Chrome) và thử trên Chrome thật trước khi đánh dấu task xong
