@@ -77,7 +77,15 @@ Server SHALL dùng key theo thứ tự: Keychain trước, rồi `server/.env`. 
 - **THEN** job lỗi với thông báo thiếu key, hướng dẫn nhập key ở tab "Dịch vụ AI" hoặc trong `server/.env`
 
 ### Requirement: Chỉ extension được quản lý key
-Các endpoint đọc danh sách, lưu, xoá và kiểm tra key SHALL chỉ chấp nhận request có header `Origin` là origin của extension đã cấu hình, và MUST từ chối mọi origin khác (kể cả trang `/dashboard` của chính server và request không có `Origin`).
+Các endpoint đọc danh sách, lưu, xoá và kiểm tra key SHALL chỉ chấp nhận request từ extension đã cấu hình: header `Origin` là origin của extension, hoặc (khi trình duyệt không gửi `Origin`) header `X-Vietsub-Extension` bằng ID extension và request không cùng origin với server. Server MUST từ chối mọi origin khác, trang `/dashboard` của chính server, và request không có cả hai header.
+
+#### Scenario: Extension gọi GET không có Origin
+- **WHEN** service worker của extension gửi `GET /keys` không có `Origin` nhưng có `X-Vietsub-Extension` đúng ID
+- **THEN** server trả danh sách key
+
+#### Scenario: Server chưa đặt ID extension
+- **WHEN** `VIETSUB_EXTENSION_ID` trống và popup mở tab "Dịch vụ AI"
+- **THEN** server trả 403 `extension_id_missing` và popup hiện đúng dòng `VIETSUB_EXTENSION_ID=<ID của extension>` cần thêm vào `server/.env`
 
 #### Scenario: Trang web khác gọi endpoint key
 - **WHEN** một request tới endpoint xoá key có `Origin` là `https://example.com`

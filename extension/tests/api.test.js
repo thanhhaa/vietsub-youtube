@@ -15,7 +15,7 @@ function fakeFetch(routes) {
   const fn = async (url, init = {}) => {
     const u = new URL(url);
     const key = `${init.method || "GET"} ${u.pathname}`;
-    calls.push({ url, key, body: init.body ? JSON.parse(init.body) : undefined });
+    calls.push({ url, key, body: init.body ? JSON.parse(init.body) : undefined, headers: init.headers });
     const handler = routes[key];
     if (!handler) return jsonResponse(404, { detail: "Not Found" });
     return handler();
@@ -489,4 +489,15 @@ test("api.js không chứa host nào ngoài loopback", () => {
   const hosts = [...src.matchAll(/https?:\/\/([A-Za-z0-9.-]+)/g)].map((m) => m[1]);
   assert.ok(hosts.length > 0);
   for (const h of hosts) assert.ok(["127.0.0.1", "localhost"].includes(h), `api.js có host ${h}`);
+});
+
+test("Mọi request tới server kèm X-Vietsub-Extension khi biết ID extension (D125)", async () => {
+  const fetch = fakeFetch({ "GET /keys": () => jsonResponse(200, { keys: [] }), "GET /health": () => jsonResponse(200, { ok: true }) });
+  const c = client(fetch, DEFAULT_SERVER_URL, { extensionId: "abcdefghijklmnopabcdefghijklmnop" });
+  await c.getKeys();
+  await c.health();
+  for (const call of fetch.calls) assert.equal(call.headers["X-Vietsub-Extension"], "abcdefghijklmnopabcdefghijklmnop");
+  const plain = fakeFetch({ "GET /health": () => jsonResponse(200, { ok: true }) });
+  await client(plain).health();
+  assert.equal(plain.calls[0].headers, undefined);
 });

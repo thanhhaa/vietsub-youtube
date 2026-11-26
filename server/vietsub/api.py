@@ -21,7 +21,9 @@
 | DELETE | /keys/{provider} | xoá mục Keychain (key trong `server/.env` không xoá được), trả trạng thái |
 | POST | /keys/{provider}/verify | gửi request đọc tới dịch vụ bằng key đang dùng → `{valid, reason, message, status}` (D109) |
 
-Endpoint `/keys*` và `/lookup` chỉ nhận request có `Origin: chrome-extension://<extension_id>` (D125); không thì 403
+Endpoint `/keys*` và `/lookup` chỉ nhận request có `Origin: chrome-extension://<extension_id>`, hoặc (Chrome không gửi
+`Origin` cho GET/PUT/DELETE của extension) không có `Origin` nhưng có `X-Vietsub-Extension: <extension_id>` và không
+cùng origin với server (D125); không thì 403
 `{error: "extension_id_missing" | "forbidden_origin", message}`.
 
 CORS chỉ cho origin `chrome-extension://<extension_id>`; không bao giờ `*`.
@@ -29,6 +31,8 @@ Không phản hồi nào chứa API key (key chỉ nằm trong `Settings.openai_
 """
 
 from __future__ import annotations
+
+import logging
 
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -58,8 +62,11 @@ from vietsub.library import VideoLibrary, list_videos
 from vietsub.pipeline import parse_force
 from vietsub.validate import AllowlistError
 
+log = logging.getLogger(__name__)
+
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
+EXTENSION_HEADER = "X-Vietsub-Extension"
 EXTENSION_ID_MISSING = ("Server chưa đặt VIETSUB_EXTENSION_ID trong server/.env nên từ chối tab Dịch vụ AI và tra từ.")
 FORBIDDEN_ORIGIN = "Chỉ extension Vietsub được gọi endpoint này (VIETSUB_EXTENSION_ID khác ID của extension)."
 
@@ -133,10 +140,26 @@ def create_app(
     extension_origin = f"chrome-extension://{settings.extension_id}" if settings.extension_id else None
 
     def require_extension_origin(request: Request) -> None:
-        """D125: chỉ popup/content script của extension đã cấu hình; thiếu `Origin` cũng bị từ chối."""
+        """D125: chỉ service worker của extension đã cấu hình.
+
+        Có `Origin` → phải đúng origin extension. Chrome không gửi `Origin` cho GET/PUT/DELETE từ service worker có
+        `host_permissions` (chỉ POST có), nên khi thiếu `Origin`: phải có header `X-Vietsub-Extension` = ID extension
+        (trang web khác muốn gửi header này phải qua preflight CORS, bị chặn) và không phải request cùng origin với
+        server (`Sec-Fetch-Site: same-origin`, tức trang `/dashboard`).
+        """
         if extension_origin is None:
+            log.warning("Từ chối %s %s: VIETSUB_EXTENSION_ID trống", request.method, request.url.path)
             raise ExtensionOriginError("extension_id_missing", EXTENSION_ID_MISSING)
-        if request.headers.get("origin") != extension_origin:
+        origin = request.headers.get("origin")
+        if origin is not None:
+            ok = origin == extension_origin
+        else:
+            ok = (request.headers.get(EXTENSION_HEADER) == settings.extension_id
+                  and request.headers.get("sec-fetch-site") != "same-origin")
+        if not ok:
+            log.warning("Từ chối %s %s: Origin=%r, %s=%s, Sec-Fetch-Site=%r", request.method, request.url.path,
+                        origin, EXTENSION_HEADER, "có" if request.headers.get(EXTENSION_HEADER) else "không có",
+                        request.headers.get("sec-fetch-site"))
             raise ExtensionOriginError("forbidden_origin", FORBIDDEN_ORIGIN)
 
     def _provider(provider: str) -> str:
@@ -171,7 +194,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=origins,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", EXTENSION_HEADER],
     )
 
     @app.get("/health")

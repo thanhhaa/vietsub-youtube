@@ -166,6 +166,50 @@ def test_origin_errors_have_codes(client_for: Any) -> None:
     assert "VIETSUB_EXTENSION_ID" in missing.json()["message"]
 
 
+EXT_HEADER = {"X-Vietsub-Extension": EXT}
+
+
+def test_no_origin_with_extension_header_allowed(client_for: Any, store: MemoryKeyStore) -> None:
+    """Chrome không gửi `Origin` cho GET/PUT/DELETE từ service worker có host_permissions (D125)."""
+    client = client_for()
+    assert client.get("/keys", headers=EXT_HEADER).status_code == 200
+    public = client.get("/keys/public-key", headers=EXT_HEADER).json()["public_key"]
+    body = encrypt_like_webcrypto(public, {"provider": "revai", "key": "rv-test-123456",
+                                           "ts": int(time.time() * 1000)}).model_dump()
+    assert client.put("/keys/revai", json=body, headers=EXT_HEADER).status_code == 200
+    assert store.get("revai") is not None
+    assert client.delete("/keys/revai", headers=EXT_HEADER).status_code == 200
+    assert store.get("revai") is None
+
+
+@pytest.mark.parametrize("headers", [
+    {"X-Vietsub-Extension": "otherextensionidxxxxxxxxxxxxxxxx"},           # ID khác
+    {"X-Vietsub-Extension": ""},                                          # rỗng
+    {**EXT_HEADER, "Sec-Fetch-Site": "same-origin"},                       # trang /dashboard
+    {**EXT_HEADER, "Origin": "https://example.com"},                       # web khác (preflight đã lọt)
+    {**EXT_HEADER, "Origin": "http://127.0.0.1:8765"},                     # /dashboard gửi POST
+])
+def test_extension_header_cannot_bypass(client_for: Any, store: MemoryKeyStore, headers: dict[str, str]) -> None:
+    store.set("openai", SecretStr(KEY), "t")
+    client = client_for()
+    assert client.delete("/keys/openai", headers=headers).status_code == 403
+    assert client.get("/keys", headers=headers).status_code == 403
+    assert store.get("openai") is not None
+
+
+def test_origin_rejection_logged_without_secrets(client_for: Any, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level("WARNING"):
+        client_for().get("/keys", headers={"X-Vietsub-Extension": "wrong-but-secretish-value"})
+    assert "Từ chối GET /keys" in caplog.text and "wrong-but-secretish-value" not in caplog.text
+
+
+def test_cors_allows_extension_header(client_for: Any) -> None:
+    pre = client_for().options("/keys", headers={
+        **ORIGIN, "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "x-vietsub-extension"})
+    assert pre.status_code == 200
+    assert "x-vietsub-extension" in pre.headers.get("access-control-allow-headers", "").lower()
+
+
 def test_dashboard_origin_forbidden(client_for: Any) -> None:
     client = client_for()
     assert client.get("/keys", headers={"Origin": "http://127.0.0.1:8765"}).status_code == 403

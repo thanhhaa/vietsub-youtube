@@ -20,6 +20,7 @@ async function getServerUrl() {
 const client = createClient({
   fetch: (...args) => fetch(...args),
   getServerUrl,
+  extensionId: chrome.runtime.id, // header X-Vietsub-Extension (D125)
   // phụ đề nạp tay (popup ghi `srt:<id>` khi bấm Áp dụng) đứng trước server local (D42)
   firstReadSources: [createFileSource({ getItem: async (key) => (await chrome.storage.local.get(key))[key] })],
 });

@@ -153,7 +153,16 @@ Server giải mã bằng thư viện `cryptography`, rồi kiểm tra `provider`
 - *Phương án khác:* HTTPS cho localhost bằng chứng chỉ tự ký. Phức tạp (phải tin chứng chỉ trong Chrome) mà tab Network vẫn hiện body trước khi mã hoá TLS, nên không giải quyết được yêu cầu.
 
 ### D125. Chỉ origin của extension được gọi endpoint key và tra từ
-Thêm dependency FastAPI `require_extension_origin`, gắn vào mọi endpoint `/keys*` và `/lookup`. Dependency trả 403 nếu header `Origin` khác `chrome-extension://<extension_id>` hoặc thiếu header. CORS hiện có chỉ chặn trình duyệt đọc phản hồi; còn kiểm tra này chặn luôn việc thực hiện thao tác, kể cả từ trang `/dashboard` của chính server.
+Thêm dependency FastAPI `require_extension_origin`, gắn vào mọi endpoint `/keys*` và `/lookup`. CORS hiện có chỉ chặn trình duyệt đọc phản hồi; còn kiểm tra này chặn luôn việc thực hiện thao tác, kể cả từ trang `/dashboard` của chính server. Dependency nhận request khi:
+- có header `Origin` và nó đúng bằng `chrome-extension://<extension_id>`; hoặc
+- không có `Origin`, có header `X-Vietsub-Extension` đúng bằng `<extension_id>`, và `Sec-Fetch-Site` khác `same-origin`.
+
+Nhánh thứ hai cần vì Chrome **không gửi `Origin`** cho GET/PUT/DELETE từ service worker có `host_permissions` (chỉ POST có). Chạy thử trên máy thật, `GET /keys` luôn bị 403 khi chỉ kiểm tra `Origin`. Trang web khác không giả được nhánh này:
+- header tự đặt buộc trình duyệt gửi preflight CORS, mà CORS chỉ cho origin của extension;
+- request cross-origin của trang web luôn có `Origin`;
+- trang `/dashboard` (cùng origin) bị loại nhờ `Sec-Fetch-Site: same-origin`.
+
+`VIETSUB_EXTENSION_ID` trống → 403 `extension_id_missing`, `vietsub serve` cảnh báo lúc khởi động; sai origin hoặc header → 403 `forbidden_origin`, server log lý do (không log giá trị header). Popup chỉ đúng dòng `VIETSUB_EXTENSION_ID=<chrome.runtime.id>` cần thêm.
 - *Phương án khác:* token chia sẻ giữa extension và server. Phải có bước ghép cặp và chỗ cất token trong extension. Kiểm tra `Origin` đủ cho server chỉ nghe loopback. Ra Internet thì không đủ, vì ngoài trình duyệt ai cũng giả được `Origin`. Change `deploy-cloudflare` sẽ thay bằng đăng nhập thật (Cloudflare Access hoặc Google OAuth).
 
 ### D118. Popup chia tab, giữ bố cục cũ trong tab "Phụ đề"

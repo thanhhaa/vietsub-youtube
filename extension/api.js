@@ -169,10 +169,21 @@
 
   /**
    * Nguồn server local: đọc lẫn ghi.
-   * @param {{fetch: Function, getServerUrl: () => Promise<string>, timeoutMs?: number}} deps
+   * @param {{fetch: Function, getServerUrl: () => Promise<string>, timeoutMs?: number, extensionId?: string}} deps
    */
   function createLocalServer(deps) {
     const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+    /**
+     * Chrome không gửi `Origin` cho GET/PUT/DELETE từ service worker có host_permissions, nên extension tự xưng bằng
+     * `X-Vietsub-Extension: <id>` để qua kiểm tra D125 của `/keys*` và `/lookup`.
+     */
+    function requestHeaders(hasBody) {
+      const headers = {};
+      if (hasBody) headers["Content-Type"] = "application/json";
+      if (deps.extensionId) headers["X-Vietsub-Extension"] = deps.extensionId;
+      return Object.keys(headers).length ? headers : undefined;
+    }
 
     async function request(path, { method = "GET", body, timeout } = {}) {
       const serverUrl = normalizeServerUrl(await deps.getServerUrl());
@@ -182,7 +193,7 @@
       try {
         res = await deps.fetch(serverUrl + path, {
           method,
-          headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+          headers: requestHeaders(body !== undefined),
           body: body === undefined ? undefined : JSON.stringify(body),
           signal: controller.signal,
         });
