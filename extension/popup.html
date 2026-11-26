@@ -165,7 +165,7 @@
     <img class="app-icon" src="icons/icon-popup-64.png" width="28" height="28" alt="">
     <div class="header-text">
       <h1>Vietsub</h1>
-      <p class="hint">Phụ đề tiếng Việt và khung thuật ngữ cho YouTube</p>
+      <p class="hint">Phụ đề tiếng Việt và tra từ cho YouTube</p>
     </div>
     <div class="header-actions">
       <!-- Hiện khi trang video chưa có content script (mở trước khi extension được tải lại); nằm ở header để tab nào
@@ -236,14 +236,14 @@
             <p class="hint srt-info" hidden><span class="tag" hidden></span><span class="srt-meta"></span></p>
             <input type="file" accept=".srt,application/x-subrip,text/plain" hidden>
           </div>
-          <!-- cues.json của pipeline: EN + VI + thuật ngữ; loại trừ với hai dòng .srt (add-cues-json-import D49, D50) -->
+          <!-- cues.json của pipeline: EN + VI; loại trừ với hai dòng .srt (add-cues-json-import D49, D50) -->
           <div class="srt-or" aria-hidden="true">hoặc</div>
           <div class="row srt-row" data-lang="full">
             <div class="row-main">
               <span class="srt-lang">Đầy đủ</span>
               <span class="srt-name"></span>
               <button class="btn-icon drop" type="button" title="Bỏ file này" aria-label="Bỏ file cues.json" hidden>×</button>
-              <button class="btn btn-secondary pick" type="button" title="cues.json do pipeline xuất ra: phụ đề EN, VI và khung thuật ngữ">Chọn file…</button>
+              <button class="btn btn-secondary pick" type="button" title="cues.json do pipeline xuất ra: phụ đề EN và VI">Chọn file…</button>
             </div>
             <p class="hint srt-info" hidden><span class="tag" hidden></span><span class="srt-meta"></span></p>
             <input type="file" accept=".json,application/json" hidden>
@@ -300,7 +300,7 @@
           </div>
           <div class="row">
             <div class="row-main"><label class="label" for="showTerms">Khung thuật ngữ</label><input class="switch" type="checkbox" id="showTerms"></div>
-            <p class="hint">Nghĩa tiếng Việt của thuật ngữ, góc trái phía trên phụ đề.</p>
+            <p class="hint">Từ trong glossary của bạn có trong câu đang phát, góc trái phía trên phụ đề.</p>
           </div>
           <div class="row">
             <div class="row-main"><label class="label" for="hideNative">Ẩn phụ đề gốc của YouTube</label><input class="switch" type="checkbox" id="hideNative"></div>

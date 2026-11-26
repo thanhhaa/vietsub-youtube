@@ -1,10 +1,13 @@
 # Vietsub — Chrome extension
 
-Hiển thị phụ đề tiếng Việt từ server vietsub chạy local lên player YouTube (design D15).
+Hiển thị phụ đề tiếng Việt từ server vietsub chạy local lên player YouTube (design D15). Bấm một từ trên dòng tiếng
+Anh để tra nghĩa, nghe phát âm và lưu vào glossary riêng của bạn; khung thuật ngữ trên video hiện các từ đã lưu.
 
 ## Cài đặt
 
-1. Chạy server: `cd server && uv run vietsub serve` (xem `server/README.md`).
+1. Chạy server: `cd server && uv run vietsub serve` (xem `server/README.md`). Tra từ và tab **Dịch vụ AI** cần
+   `VIETSUB_EXTENSION_ID=<ID của extension>` trong `server/.env` (ID xem ở `chrome://extensions`; tab Dịch vụ AI
+   hiện đúng dòng cần thêm khi thiếu).
 2. Chrome → `chrome://extensions` → bật **Developer mode** → **Load unpacked** → chọn thư mục `extension/`.
 3. Mở một video YouTube: nút **Vietsub** nằm bên phải thanh điều khiển của player.
 
@@ -15,9 +18,15 @@ Máy không chạy server: dùng [Nạp file phụ đề thủ công](#nạp-fil
 
 ## Popup
 
-Bấm biểu tượng extension. Popup rộng 760px, hai cột, hiện đủ nội dung không phải cuộn: cột trái là **thẻ video** và
-**Server**, cột phải là **Hiển thị** và **Vị trí và nền** (công tắc, segmented control, thanh kéo kiểu macOS; tự theo
-chế độ sáng/tối của hệ điều hành).
+Bấm biểu tượng extension. Popup rộng 760px, có ba tab ở header (nhớ tab mở lần trước):
+
+- **Phụ đề**: hai cột, cột trái là **thẻ video**, **File phụ đề** và **Server**, cột phải là **Hiển thị** và
+  **Vị trí và nền** (công tắc, segmented control, thanh kéo kiểu macOS; tự theo chế độ sáng/tối của hệ điều hành).
+- **Glossary**: các từ bạn đã lưu (xem [Glossary của bạn](#glossary-của-bạn)).
+- **Dịch vụ AI**: key của OpenAI, Deepgram, Rev.ai, AssemblyAI và cài đặt tra từ (xem [Dịch vụ AI](#dịch-vụ-ai)).
+
+Nút **⟳ Tải lại trang** nằm ở header, trước các tab, và chỉ hiện khi trang video được mở trước lúc extension được
+cài hoặc tải lại (trang chưa có content script).
 
 ### Thẻ video
 
@@ -34,7 +43,6 @@ script mỗi giây, nên tiến độ dịch tự cập nhật khi popup đang m
 |---|---|---|
 | **Tắt** / **Bật** | video đã có phụ đề | như bấm nút Vietsub trên player; popup không có nút dịch — dịch video vẫn bắt đầu từ nút trên player |
 | **Kiểm tra** (kèm "n mục cần xem") | phụ đề từ server local | mở bảng Kiểm tra bản dịch trên trang |
-| **Tải lại trang** | tab mở trước khi extension được cài/tải lại (chưa có content script) | tải lại trang video |
 | **Tải cues.json** | phụ đề từ server local | lưu `cues.json` của video vào thư mục tải về (`<video_id>.cues.json`) để nạp ở dòng **Đầy đủ** trên máy khác |
 | **Làm mới** (kèm dòng "⚠ Phụ đề tạo bằng phiên bản cũ (từ bước …) — làm mới có thể tốn phí.") | phụ đề từ server local được tạo bằng phiên bản cũ (server trả `stale_from`) | bấm là đồng ý chi phí: server chạy lại từ bước đã cũ (bước Ghép câu trở đi thường chỉ tốn phí dịch lại, không chép lời lại). Trong lúc chạy, thẻ và nút Vietsub hiện tiến độ, phụ đề cũ vẫn hiện trên video; xong thì phụ đề mới thay vào, không cần tải lại trang. Lỗi (vd. API key hết hạn) → thẻ ghi "Làm mới thất bại: …", phụ đề cũ giữ nguyên. Phụ đề nạp tay không bao giờ có dòng này |
 | **Đóng hộp nổi** | hộp phụ đề nổi đang mở (thẻ ghi "Hộp nổi: đang mở") | đóng hộp, phụ đề hiện lại trên video. Khi hộp đóng, thẻ chỉ có dòng hướng dẫn bấm nút **Hộp nổi** trên player — popup không mở được hộp (xem [Hộp phụ đề nổi](#hộp-phụ-đề-nổi)) |
@@ -57,7 +65,7 @@ tự mở kèm lệnh khởi động server. Khi đã kết nối, khu này có 
 
 Xem phụ đề Vietsub khi **không có server**, bằng một trong hai nguồn:
 
-- **`cues.json`** (dòng **Đầy đủ**, nên dùng): có cả phụ đề EN, VI **và khung thuật ngữ**. Lấy trên máy có server
+- **`cues.json`** (dòng **Đầy đủ**, nên dùng): có cả phụ đề EN và VI trong một file. Lấy trên máy có server
   bằng một trong hai cách, không cần mở `~/.vietsub` (thư mục ẩn):
   - **Thư mục xuất** `~/Documents/Vietsub/<video_id>/cues.json` (đổi bằng `VIETSUB_EXPORT_DIR` trong `server/.env`,
     xem [server/README](../server/README.md)) — server tự ghi mỗi lần dịch xong/sửa. Đặt thư mục này trong Google
@@ -67,7 +75,6 @@ Xem phụ đề Vietsub khi **không có server**, bằng một trong hai nguồ
 
   Mang file sang máy kia (USB, AirDrop, Drive…) rồi nạp trên đúng video `<video_id>` (tên file không quan trọng).
 - **`en.srt` / `vi.srt`** (dòng **Tiếng Anh** / **Tiếng Việt**): cùng thư mục xuất, hoặc file `.srt` từ nguồn khác.
-  Không có khung thuật ngữ (file `.srt` không mang glossary).
 
 Mỗi video chỉ dùng **một** nguồn: áp dụng `cues.json` thì thay hoàn toàn cặp `.srt` đang dùng, và ngược lại.
 
@@ -76,8 +83,8 @@ Mỗi video chỉ dùng **một** nguồn: áp dụng `cues.json` thì thay hoà
    **chưa áp dụng**, số cue, khoảng thời gian và chữ của cue đầu (chữ lỗi font nghĩa là file không phải UTF-8; rê chuột
    để xem 2 dòng đầu), hoặc lỗi nếu file không đọc được. Nút **×** bỏ riêng file đó.
 
-   Hoặc dòng **Đầy đủ**: chọn `cues.json`. Dòng hiện tên file, nhãn **chưa áp dụng**, "n cue · m thuật ngữ" (kèm số
-   cue hỏng bị bỏ qua nếu có). File không phải `cues.json`, hoặc `cues.json` của video khác (dòng báo ID video của
+   Hoặc dòng **Đầy đủ**: chọn `cues.json`. Dòng hiện tên file, nhãn **chưa áp dụng**, số cue (kèm số cue hỏng bị bỏ
+   qua nếu có). File không phải `cues.json`, hoặc `cues.json` của video khác (dòng báo ID video của
    file), bị từ chối và không vào bản nháp. Khi đã chọn `cues.json`, file `.srt` đang chọn bị bỏ và hai dòng `.srt`
    bị khoá; bấm **×** ở dòng **Đầy đủ** (hoặc **Bỏ chọn**) để chọn lại `.srt`.
 3. **Áp dụng** → phụ đề hiện ngay trên video, không phải tải lại trang. **Bỏ chọn** → bỏ các file đã chọn, phụ đề
@@ -89,7 +96,7 @@ Mỗi video chỉ dùng **một** nguồn: áp dụng `cues.json` thì thay hoà
 - **Đổi riêng một file:** video đang dùng `en.srt` + `vi.srt` (nhãn **đang dùng**), chọn file VI mới rồi **Áp dụng**
   thì EN vẫn giữ từ `en.srt`.
 - **Thay `cues.json` bằng `.srt`:** video đang dùng `cues.json`, chọn file `.srt` thì popup báo áp dụng sẽ thay
-  `cues.json` và mất khung thuật ngữ. Áp dụng `vi.srt` thì chỉ còn dòng VI (không giữ EN từ `cues.json`).
+  `cues.json`. Áp dụng `vi.srt` thì chỉ còn dòng VI (không giữ EN từ `cues.json`).
 - Không nhận kéo thả vào popup (bấm sang Finder/Explorer là popup đóng).
 
 - Đọc được: UTF-8 (có/không BOM), xuống dòng `\n` hoặc `\r\n`, mili giây sau `,` hoặc `.`, cue nhiều dòng; thẻ
@@ -99,9 +106,9 @@ Mỗi video chỉ dùng **một** nguồn: áp dụng `cues.json` thì thay hoà
 - Lưu theo ID video trong `chrome.storage.local` của máy đang dùng, còn sau khi tải lại trang và mở lại Chrome.
 - **Ưu tiên hơn server:** video đã nạp tay luôn dùng bản nạp tay, kể cả khi server đang chạy và có phụ đề, cho tới
   khi bấm **Gỡ file**. Thẻ video ghi nguồn **File .srt** hoặc **File cues.json**. Video khác không bị ảnh hưởng.
-- **Khung thuật ngữ** chỉ có với `cues.json` (theo `terms` của từng cue và `glossary` trong file; tắt bằng tuỳ chọn
-  khung thuật ngữ như thường), không có với `.srt`. Thuật ngữ là bản chụp lúc copy file: sửa glossary trên máy có
-  server không tự cập nhật sang máy kia — copy lại `cues.json` rồi nạp lại.
+- **Khung thuật ngữ và tra từ** dùng glossary của trình duyệt đang mở, giống phụ đề từ server: có dòng EN (từ
+  `en.srt` hoặc `cues.json`) là bấm từ được. Glossary không đi theo file phụ đề; máy kia có glossary riêng. Tra nghĩa
+  mới cần server chạy trên máy đó; "Phát âm" và từ đã lưu thì không cần.
 - Phụ đề nạp tay **không có bảng Kiểm tra** (không có vạch mép phải, popup không có nút Kiểm tra). Chế độ hiển thị,
   cỡ chữ, vị trí, độ mờ nền vẫn áp dụng.
 - **Hạn mức:** khoảng 10 MB cho toàn bộ phụ đề nạp tay (~20 video dài 80 phút). Hết chỗ thì khối File phụ đề báo lỗi (rê chuột lên thông báo để xem
@@ -132,7 +139,7 @@ ngay lên mọi tab YouTube, không phải tải lại trang.
 | Chế độ | `EN` / `VI` / `Song ngữ` | Song ngữ |
 | Tiếng Việt ở trên (nút ⇅ cạnh chế độ) | bật/tắt (chỉ có tác dụng ở chế độ Song ngữ; chỉ đổi vị trí, dòng ở trên luôn nhỏ, nhạt hơn) | tắt |
 | Cỡ chữ | 75–200% | 100% |
-| Khung thuật ngữ | bật/tắt | bật |
+| Khung thuật ngữ (từ trong glossary của bạn có trong câu đang phát) | bật/tắt | bật |
 | Ẩn phụ đề gốc của YouTube | bật/tắt | bật |
 | **Khoảng cách đáy** | 2–40% chiều cao player | 4% |
 | **Độ mờ nền** | 0% (không nền) – 100% (nền đặc), bước 5 | 75% |
@@ -162,8 +169,8 @@ video vẫn như cũ.
   phụ đề gốc của YouTube vẫn giữ tác dụng.
 - **Chỉ hiện câu đang nói**, nằm chính giữa hộp (cả ngang lẫn dọc, kéo hộp to nhỏ vẫn ở giữa). Giữa hai câu (khoảng lặng) hộp giữ câu vừa nói ở dạng nhạt cho tới câu sau.
   Tua tới đâu hộp hiện ngay câu ở đó.
-- **Khung thuật ngữ** ở đầu hộp (viền vàng), phía trên câu đang nói, liệt kê thuật ngữ của câu đó, mỗi dòng
-  `thuật ngữ — nghĩa`.
+- **Khung thuật ngữ** ở đầu hộp (viền vàng), phía trên câu đang nói, liệt kê các từ trong glossary của bạn có trong
+  câu đó, mỗi dòng `Từ /IPA/ (từ loại): Nghĩa` (từ in đậm).
 - Kéo để di chuyển, kéo mép để đổi cỡ như cửa sổ thường; Chrome nhớ vị trí cho lần mở sau.
 - **Theo trạng thái video:** đang có quảng cáo → "Đang chiếu quảng cáo — phụ đề tạm ẩn"; tắt Vietsub → "Phụ đề
   Vietsub đang tắt"; chuyển sang video khác trong cùng tab → hộp theo video mới (video chưa có phụ đề thì báo "Video
@@ -186,23 +193,63 @@ Giới hạn:
 - Bật PiP video hoặc miniplayer của YouTube có thể làm Chrome đóng hộp; nút **Hộp nổi** luôn theo đúng trạng thái thật.
 - Hộp không điều khiển được video (phát, dừng, tua) — dùng player.
 
+## Tra từ trên phụ đề
+
+Mỗi từ trên dòng **tiếng Anh** của phụ đề bấm được (overlay trên video; chưa hỗ trợ trong hộp nổi).
+
+- **Chọn:** bấm một từ, hoặc nhấn giữ rồi kéo qua nhiều từ liền nhau để chọn một cụm ("gradient descent").
+- **Hộp tra từ** mở ngay trên phụ đề và **dừng video** nếu đang phát. Đóng bằng **×**, **Esc** hoặc bấm ra ngoài;
+  video phát tiếp nếu trước đó đang phát.
+- Từ **chưa có** trong glossary:
+  - **Dịch nghĩa**: tra một lần, chưa lưu. Kết quả có dạng `Từ /IPA/ (từ loại): Nghĩa`, nghĩa theo ngữ cảnh của câu
+    đang xem.
+  - **Thêm vào glossary**: lưu. Nếu vừa bấm Dịch nghĩa thì lưu luôn kết quả đó, không tra lại.
+- Từ **đã có**: hộp hiện ngay mục đã lưu (không gửi request nào) và nút **Tra lại** (tra lại rồi ghi đè).
+- **Phát âm** đọc từ bằng giọng tiếng Anh (Anh, `en-GB`) có sẵn trên máy, qua `speechSynthesis` của Chrome. Chỉ dùng
+  giọng chạy trên máy, không gửi chữ đi đâu, không cần server. Máy chưa có giọng tiếng Anh thì hộp báo cần cài thêm
+  giọng trong cài đặt hệ thống.
+- Tra từ gọi `POST /lookup` của server local; server dùng key OpenAI đã lưu ở tab **Dịch vụ AI**. Extension không giữ
+  key. Server tắt, chưa có key, key sai, hết quota… đều hiện thông báo tiếng Việt trong hộp, và glossary không đổi.
+
+## Glossary của bạn
+
+Các từ đã thêm từ hộp tra từ, lưu trong `chrome.storage.local` của trình duyệt này (khoá `glossary:en-vi`), giữ được
+sau khi tải lại trang hay mở lại Chrome. Server không giữ bản nào. Gỡ cài đặt extension thì mất glossary.
+
+- **Khung thuật ngữ** (góc trái phía trên phụ đề, và đầu hộp nổi) hiện các từ trong glossary có trong câu đang phát,
+  mỗi dòng `Từ /IPA/ (từ loại): Nghĩa`. Chữ cái đầu được viết hoa, trừ khi từ đã có chữ hoa sẵn ("AI", "iPhone").
+  So khớp nguyên từ, không phân biệt hoa thường, nhận cả số nhiều.
+- Thêm, tra lại hay xoá một từ thì khung cập nhật ngay trên mọi tab YouTube, không cần tải lại trang.
+- Tab **Glossary** của popup: danh sách mới nhất trước, ô **Lọc theo chữ…**, nút xoá từng mục. Không thêm tay ở đây.
+- Tối đa 5.000 mục. Vượt mức thì mục lâu không cập nhật nhất bị gỡ, và tab Glossary báo đã gỡ.
+
+## Dịch vụ AI
+
+Tab **Dịch vụ AI** của popup.
+
+- **Key**: mỗi dịch vụ một hàng (OpenAI cho dịch, tra từ và Whisper; Deepgram, Rev.ai, AssemblyAI cho chép lời).
+  - **Lưu** mã hoá key ngay trong popup rồi gửi tới server local; server cất vào macOS Keychain. Ô nhập được xoá trắng
+    ngay, hàng chỉ hiện dạng che (6 ký tự đầu + `****`). Extension không lưu và không xem lại được key.
+  - **Kiểm tra** nhờ server gọi thử dịch vụ.
+  - **Xoá** gỡ key khỏi Keychain. Key đặt trong `server/.env` vẫn dùng được nhưng không có nút Xoá.
+- **Tra từ**: ngôn ngữ đích (hiện có tiếng Việt) và model (để trống là dùng model mặc định của server).
+- Server tắt thì tab báo cần chạy server và khoá mọi nút. Server từ chối extension (thiếu hoặc sai
+  `VIETSUB_EXTENSION_ID`) thì tab hiện đúng dòng cần thêm vào `server/.env`.
+
 ## Bảng "Kiểm tra bản dịch"
 
 Video có phụ đề từ server local có một vạch nhỏ ở **mép phải** trang (vàng: còn vấn đề, xanh: không có).
 Rê chuột vào hiện nút tròn **VI** kèm số mục cần xem; bấm để mở bảng. Cũng mở được từ popup (thẻ video → nút
 **Kiểm tra**). Đóng bằng **×** hoặc **Esc**. Bảng không hiện ở chế độ toàn màn hình, và không có với phụ đề nạp tay.
 
-- Tab **Câu (n)**, **Glossary (n)**, **Đã bỏ qua (n)**; chip lọc theo loại vấn đề: Từ tiếng Anh, Chữ ngôn ngữ khác,
-  Mất nhãn người nói, Thiếu thuật ngữ, Độ dài bất thường.
-- Mọi số đếm (tiêu đề, badge, tab, chip, popup) tính theo **mục**: một câu hoặc một thuật ngữ còn vấn đề tính là 1,
-  dù có nhiều cụm tiếng Anh hay nhiều lý do. Tiêu đề = Câu + Glossary.
+- Tab **Câu (n)** và **Đã bỏ qua (n)**; chip lọc theo loại vấn đề: Từ tiếng Anh, Chữ ngôn ngữ khác, Mất nhãn người
+  nói, Độ dài bất thường.
+- Mọi số đếm (tiêu đề, badge, tab, chip, popup) tính theo **câu**: một câu còn vấn đề tính là 1, dù có nhiều cụm
+  tiếng Anh hay nhiều lý do.
 - Mỗi câu: mốc thời gian (bấm để tua video tới câu đó), câu EN, câu VI có tô sáng phần bị báo, lý do.
-- Danh sách tính lại theo glossary ghi đè, danh sách cho phép và mục đã bỏ qua hiện hành mỗi lần mở — **$0**.
-- **Dải cảnh báo xung đột** (dưới header, ở mọi tab): một từ vừa nằm trong danh sách cho phép
-  (`english_allowlist.yaml`) vừa có `từ: ~` trong file ghi đè (kể cả dạng số ít/số nhiều, vd. `parameters` /
-  `parameter: ~`) — thường do sửa tay. Khi đó danh sách cho phép đang thắng (từ không bị báo). Mỗi xung đột một
-  dòng, hai lựa chọn qua Accept: **Giữ luôn dịch** (gỡ khỏi danh sách cho phép) / **Giữ cho phép** (gỡ `từ: ~`).
-  Dải không tính vào số mục cần xem. Từ có sẵn của hệ thống (vd. `video`, `internet`) không tính là xung đột.
+- Danh sách tính lại theo danh sách cho phép và mục đã bỏ qua hiện hành mỗi lần mở — **$0**.
+- Muốn biết nghĩa một từ tiếng Anh thì [bấm từ đó trên phụ đề](#tra-từ-trên-phụ-đề); bảng Kiểm tra không còn thao
+  tác glossary.
 
 ### Quy ước Accept
 
@@ -212,33 +259,34 @@ nhận** ở đáy bảng (nêu thao tác, phạm vi, chi phí ước tính); **
 | Nút | Thao tác | Chi phí |
 |---|---|---|
 | **Dịch lại câu này** / chọn nhiều câu → **Dịch lại k câu** (**Bỏ chọn** để xoá lựa chọn) | dịch lại các câu đã chọn (job, hiện tiến độ; xong thì hiện chi phí thực) | **tốn phí** (ước tính ~2× chi phí dịch trung bình mỗi câu) |
-| **Thêm vào glossary** → **Gợi ý nghĩa (tốn phí)** | mô hình gợi ý nghĩa, hiện trong ô sửa được; chưa ghi gì | **tốn phí** (nhỏ) |
-| **Thêm vào glossary** → tự gõ nghĩa → **Lưu vào glossary** | ghi `cụm: nghĩa` vào file ghi đè rồi áp lại glossary | $0 |
-| **Lưu nghĩa** (tab Glossary) | sửa nghĩa của thuật ngữ trong file ghi đè | $0 |
-| **Luôn dịch** / **Loại trừ** | ghi `từ: ~` — không còn là thuật ngữ, luôn dịch sang tiếng Việt (câu đã dịch cần **Dịch lại**) | $0 |
-| **Loại trừ thuật ngữ** (mục "Thiếu thuật ngữ") | ghi `thuật ngữ: ~` — bỏ thuật ngữ glossary bị báo nhầm (vd. `Go` khớp động từ "go"); xác nhận nêu số câu đang báo thiếu, mọi câu đó hết báo; nghĩa ghi đè cũ (nếu có) bị thay | $0 |
 | **Bỏ qua** / **Khôi phục** | ẩn/hiện lại một vấn đề cho riêng video này | $0 |
-| **Luôn cho phép** | không báo từ tiếng Anh này cho mọi video (`~/.vietsub/english_allowlist.yaml`) | $0 |
-| **Luôn cho phép** một từ đang có `từ: ~` | xác nhận nêu xung đột; Accept ghi vào danh sách cho phép **và** gỡ mục `từ: ~` (kể cả dạng số ít/số nhiều) khỏi file ghi đè (có `.bak`), rồi áp lại glossary của video đang xem | $0 |
-| **Luôn dịch** / **Loại trừ** / **Loại trừ thuật ngữ** một từ đang được cho phép | xác nhận nêu xung đột; Accept ghi `từ: ~` **và** gỡ từ đó khỏi danh sách cho phép (có `.bak`). Từ có sẵn của hệ thống không gỡ được — xác nhận nêu "vẫn không bị báo" | $0 |
-| **Giữ luôn dịch** / **Giữ cho phép** (dải cảnh báo xung đột) | như hai dòng trên, cho xung đột đã có sẵn trong file | $0 |
+| **Luôn cho phép** (vấn đề "Từ tiếng Anh") | không báo từ tiếng Anh này cho mọi video (`~/.vietsub/english_allowlist.yaml`); lần dịch sau từ đó được giữ nguyên tiếng Anh, trừ hư từ một chữ như "of", "the" | $0 |
 
-Sau thao tác làm đổi bản dịch hoặc glossary, phụ đề và khung thuật ngữ tự tải lại, không phải tải lại trang.
-Trong khi video đang có job (dịch, dịch lại, gợi ý), server từ chối thao tác ghi — bảng báo "Video đang có job chưa xong".
-Khi một thao tác ghi cả hai file mà file thứ hai lỗi, file thứ nhất được khôi phục — không file nào bị đổi.
+Sau khi dịch lại, phụ đề tự tải lại, không phải tải lại trang.
+Trong khi video đang có job (dịch, dịch lại), server từ chối thao tác ghi — bảng báo "Video đang có job chưa xong".
 
 ## Cấu trúc
 
-- `api.js` — nơi duy nhất gọi server; `getSubs` đi qua danh sách nguồn đọc: file nạp tay (`.srt` hoặc `cues.json`) → server local.
-- `background.js` — service worker, chuyển message của content script/popup cho `api.js`.
-- `content.js` + `overlay.css` — nút Vietsub và nút Hộp nổi, overlay, khung thuật ngữ; `selectors.js` — mọi selector YouTube.
+- `api.js` — nơi duy nhất gọi server (kèm header `X-Vietsub-Extension`); `getSubs` đi qua danh sách nguồn đọc: file
+  nạp tay (`.srt` hoặc `cues.json`) → server local.
+- `background.js` — service worker, chuyển message của content script/popup cho `api.js`; `lookup.js` — tra từ
+  (`lookupWord`, `saveLookup`) trong service worker, đổi lỗi thành thông báo tiếng Việt.
+- `content.js` + `overlay.css` — nút Vietsub và nút Hộp nổi, overlay, chọn từ trên dòng EN, khung thuật ngữ;
+  `selectors.js` — mọi selector YouTube.
+- `word-lookup.js` — hộp tra từ (dừng/phát video, nút Dịch nghĩa / Thêm vào glossary / Tra lại / Phát âm);
+  `speak.js` — phát âm bằng `speechSynthesis`, chỉ giọng chạy trên máy.
+- `glossary-store.js` — glossary trong `chrome.storage.local` (thêm/cập nhật, xoá, giới hạn 5.000 mục) và dạng dòng
+  `Từ /IPA/ (từ loại): Nghĩa` dùng chung cho overlay, hộp nổi và popup; `langs.js` — cặp ngôn ngữ, giọng đọc.
 - `floating.js` — hộp phụ đề nổi (cửa sổ Document Picture-in-Picture): DOM và CSS trong cửa sổ, vòng đồng bộ bằng
   `requestAnimationFrame` của cửa sổ đó; đọc trạng thái phụ đề từ `content.js` mỗi khung hình.
-- `cues.js` — hàm thuần (binary search, chọn câu hiển thị cho hộp nổi `captionWindow`, thuật ngữ, cài đặt, ID video, tên bước job, đọc `.srt` và `cues.json`, ghép track EN/VI).
-- `review.js` — hàm thuần của bảng Kiểm tra (mô tả vấn đề, tô sáng, payload, chi phí, đếm, so khớp dạng từ và xung
-  đột); `panel.js` — bảng Kiểm tra trong Shadow DOM.
-- `popup.html/js` — thẻ video của tab đang mở (hỏi content script), khối File phụ đề (bản nháp `srtDraft`, Áp dụng ghi
-  `srt:<id>`), tuỳ chọn hiển thị (`chrome.storage.sync`), địa chỉ server (`chrome.storage.local`).
+- `cues.js` — hàm thuần (binary search, chọn câu hiển thị cho hộp nổi `captionWindow`, tách từ trên dòng EN, so khớp
+  từ trong glossary, cài đặt, ID video, tên bước job, đọc `.srt` và `cues.json`, ghép track EN/VI).
+- `review.js` — hàm thuần của bảng Kiểm tra (mô tả vấn đề, tô sáng, chi phí, đếm); `panel.js` — bảng Kiểm tra trong
+  Shadow DOM.
+- `popup.html/js` — ba tab (`popup-tabs.js`); tab Phụ đề: thẻ video của tab đang mở (hỏi content script), khối File phụ
+  đề (bản nháp `srtDraft`, Áp dụng ghi `srt:<id>`), tuỳ chọn hiển thị (`chrome.storage.sync`), địa chỉ server
+  (`chrome.storage.local`). `popup-glossary.js` — tab Glossary; `popup-keys.js` + `providers.js` — tab Dịch vụ AI
+  (mã hoá key bằng Web Crypto trước khi gửi).
 - `ui.css` — token màu và thành phần kiểu macOS (nút, công tắc, segmented, thanh kéo) của popup.
 - `icons/` — icon của extension (xem mục [Icon](#icon)).
 

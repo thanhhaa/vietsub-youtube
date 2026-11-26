@@ -74,7 +74,7 @@ Commit: mỗi nhóm task xong và test xanh thì commit một lần trên nhánh
 
 - [x] 8.1 `content.js` và `floating.js` vẽ khung thuật ngữ bằng `glossaryLines` từ sổ từ, theo dạng `<Từ> /<IPA>/ (<từ loại>): <Nghĩa>` (viết hoa chữ cái đầu trừ khi từ bắt đầu bằng chữ hoa sẵn), và vẽ lại khi có `storage.onChanged`. Bỏ `state.glossaryMap` và `data.glossary`. Xác minh bằng `tests/floating.test.js` (sổ từ có "gradient descent" → khung có dòng `Gradient descent /…/ (n): …`; câu không có từ nào → khung ẩn) và bằng tay với phụ đề nạp từ `.srt`.
 - [x] 8.2 Trong `panel.js`/`review.js`: bỏ nhóm glossary, các nút "Thêm vào glossary", "Luôn dịch", "Loại trừ", "Loại trừ thuật ngữ", dải cảnh báo xung đột, và đếm theo câu. Trong `api.js`: bỏ `reglossary`, `saveGlossary`, `suggest`, tham số `resolve`. Xác minh bằng `tests/review.test.js`, `tests/api.test.js`, và `rg -n "glossary|reglossary|suggest" extension --glob '!tests/**'` chỉ còn tham chiếu tới sổ từ mới.
-- [ ] 8.3 Cập nhật `extension/README.md` và mô tả trong `manifest.json`/popup header (không còn ghi "khung thuật ngữ do server tạo"). Xác minh: `tests/manifest.test.js` xanh; README mô tả đúng 3 tab và cách nhập key.
+- [x] 8.3 Cập nhật `extension/README.md` và mô tả trong `manifest.json`/popup header (không còn ghi "khung thuật ngữ do server tạo"). Xác minh: `tests/manifest.test.js` xanh; README mô tả đúng 3 tab và cách nhập key.
 
 ## 9. Tài liệu và quy ước dự án (D120)
 

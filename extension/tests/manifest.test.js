@@ -133,3 +133,18 @@ test("Nút Tải lại trang nằm ở header, trước tab Phụ đề (thấy 
   assert.ok(reload < header.indexOf('id="tab-subs"'), "nút phải đứng trước tab Phụ đề");
   assert.match(fs.readFileSync(path.join(ROOT, "popup.js"), "utf8"), /const btnReload = \$\("header-reload"\)/);
 });
+
+test("Task 8.3: mô tả, header popup và README không còn nói khung thuật ngữ do server tạo", () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  const manifest = JSON.parse(read("manifest.json"));
+  assert.match(manifest.description, /tra nghĩa/);
+  assert.doesNotMatch(manifest.description, /khung thuật ngữ/);
+  const popup = read("popup.html");
+  assert.doesNotMatch(popup, /Nghĩa tiếng Việt của thuật ngữ|EN, VI và khung thuật ngữ/);
+  const readme = read("README.md");
+  for (const old of ["Gợi ý nghĩa", "Loại trừ thuật ngữ", "glossary_overrides", "Thiếu thuật ngữ", "Tab **Câu (n)**, **Glossary (n)**"]) {
+    assert.ok(!readme.includes(old), `README còn "${old}"`);
+  }
+  for (const tab of ["**Phụ đề**", "**Glossary**", "**Dịch vụ AI**"]) assert.ok(readme.includes(tab), `README thiếu tab ${tab}`);
+  assert.match(readme, /## Tra từ trên phụ đề/);
+});

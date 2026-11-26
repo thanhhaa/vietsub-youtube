@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Vietsub",
   "version": "0.1.0",
-  "description": "Phụ đề tiếng Việt kèm khung thuật ngữ cho video YouTube, lấy từ server vietsub chạy local.",
+  "description": "Phụ đề tiếng Việt cho video YouTube từ server vietsub chạy local; bấm từ tiếng Anh để tra nghĩa, nghe phát âm và lưu vào glossary riêng.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
