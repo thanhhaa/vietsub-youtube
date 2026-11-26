@@ -172,28 +172,25 @@ test("message kiểm tra: URL và body đúng, chỉ tới server local", async 
   const fetch = fakeFetch({
     [`GET /subs/${VID}/review`]: () => jsonResponse(200, { open: 3 }),
     [`POST /subs/${VID}/review/retranslate`]: ok,
-    [`POST /subs/${VID}/review/suggest`]: ok,
-    [`POST /subs/${VID}/review/glossary`]: ok,
     [`POST /subs/${VID}/review/ignore`]: ok,
     "POST /review/allowlist": ok,
+    "DELETE /review/allowlist": ok,
   });
   const c = client(fetch, "http://localhost:9000");
   const msgs = [
     { type: "getReview", videoId: VID },
     { type: "retranslate", videoId: VID, ids: [152, 7] },
-    { type: "suggest", videoId: VID, phrases: ["linear layer"] },
-    { type: "saveGlossary", videoId: VID, terms: [{ en: "linear layer", vi: "lớp tuyến tính" }], exclude: ["jailbreak"] },
-    { type: "setIgnored", videoId: VID, key: "gloss:sigmoid:self_term", ignored: true },
+    { type: "setIgnored", videoId: VID, key: "english_word:3:layer", ignored: true },
     { type: "allowWord", word: " internet " },
+    { type: "unallowWord", word: " data set " },
   ];
   for (const m of msgs) assert.equal((await handleMessage(c, m)).ok, true, m.type);
   assert.deepEqual(fetch.calls.map((x) => [x.key, x.body]), [
     [`GET /subs/${VID}/review`, undefined],
     [`POST /subs/${VID}/review/retranslate`, { ids: [152, 7] }],
-    [`POST /subs/${VID}/review/suggest`, { phrases: ["linear layer"] }],
-    [`POST /subs/${VID}/review/glossary`, { terms: [{ en: "linear layer", vi: "lớp tuyến tính" }], exclude: ["jailbreak"] }],
-    [`POST /subs/${VID}/review/ignore`, { key: "gloss:sigmoid:self_term", ignored: true }],
+    [`POST /subs/${VID}/review/ignore`, { key: "english_word:3:layer", ignored: true }],
     ["POST /review/allowlist", { word: "internet" }],
+    ["DELETE /review/allowlist", { word: "data set" }],
   ]);
   assert.ok(fetch.calls.every((x) => x.url.startsWith("http://localhost:9000/")));
 });
@@ -201,27 +198,30 @@ test("message kiểm tra: URL và body đúng, chỉ tới server local", async 
 test("message kiểm tra: payload sai → invalid, không gọi fetch", async () => {
   const fetch = fakeFetch({});
   const c = client(fetch);
-  const many = Array.from({ length: 21 }, (_, i) => `w${i}`);
   for (const msg of [
     { type: "getReview", videoId: "bad" },
     { type: "retranslate", videoId: VID, ids: [] },
     { type: "retranslate", videoId: VID, ids: [1.5] },
     { type: "retranslate", videoId: VID, ids: ["3"] },
     { type: "retranslate", videoId: VID },
-    { type: "suggest", videoId: VID, phrases: [] },
-    { type: "suggest", videoId: VID, phrases: ["  "] },
-    { type: "suggest", videoId: VID, phrases: many },
-    { type: "saveGlossary", videoId: VID, terms: [], exclude: [] },
-    { type: "saveGlossary", videoId: VID, terms: [{ en: "a", vi: " " }] },
-    { type: "saveGlossary", videoId: VID, exclude: [""] },
     { type: "setIgnored", videoId: VID, key: "", ignored: true },
     { type: "setIgnored", videoId: VID, key: "k", ignored: "yes" },
     { type: "allowWord", word: "" },
     { type: "allowWord" },
+    { type: "unallowWord", word: "x".repeat(101) },
   ]) {
     const res = await handleMessage(c, msg);
     assert.equal(res.ok, false, JSON.stringify(msg));
     assert.equal(res.error.kind, "invalid", JSON.stringify(msg));
+  }
+  assert.equal(fetch.calls.length, 0);
+});
+
+test("message glossary cũ đã bỏ → invalid, không gọi fetch", async () => {
+  const fetch = fakeFetch({});
+  for (const type of ["reglossary", "suggest", "saveGlossary"]) {
+    const res = await handleMessage(client(fetch), { type, videoId: VID });
+    assert.equal(res.error.kind, "invalid", type);
   }
   assert.equal(fetch.calls.length, 0);
 });
@@ -248,21 +248,25 @@ test("409 → lỗi http có status", async () => {
   });
 });
 
-test("saveGlossary dùng timeout 30 giây, các message khác 5 giây", async () => {
+test("tra từ chờ 25 giây, kiểm tra key 20 giây, các message khác 5 giây", async () => {
   const seen = [];
   const realSetTimeout = global.setTimeout;
   global.setTimeout = (fn, ms) => (seen.push(ms), realSetTimeout(fn, 2 ** 30));
   try {
-    const fetch = fakeFetch({ [`POST /subs/${VID}/review/glossary`]: () => jsonResponse(200, {}), [`GET /subs/${VID}/review`]: () => jsonResponse(200, {}) });
+    const fetch = fakeFetch({
+      "POST /lookup": () => jsonResponse(200, {}),
+      "POST /keys/openai/verify": () => jsonResponse(200, {}),
+      [`GET /subs/${VID}/review`]: () => jsonResponse(200, {}),
+    });
     const c = client(fetch);
-    await c.saveGlossary(VID, [{ en: "a b", vi: "c" }], []);
+    await c.lookup({ text: "loss", sentence: "We minimize the loss.", src: "en", tgt: "vi" });
+    await c.verifyKey("openai");
     await c.getReview(VID);
   } finally {
     global.setTimeout = realSetTimeout;
   }
-  assert.deepEqual(seen, [30000, 5000]);
+  assert.deepEqual(seen, [25000, 20000, 5000]);
 });
-
 
 // --- improve-extension-ux 4.1: nguồn đọc "file" (D42) ----------------------------------------
 
@@ -361,68 +365,6 @@ test("nguồn file: bản lưu cũ từ cues.json có glossary và terms → get
   });
 });
 
-// --- improve-extension-ux 4.2: resolve / unallow (D45) ---------------------------------------
-
-test("allowWord kèm resolve/videoId và saveGlossary kèm unallow: body đúng tên trường", async () => {
-  const ok = () => jsonResponse(200, { ok: true });
-  const fetch = fakeFetch({ "POST /review/allowlist": ok, [`POST /subs/${VID}/review/glossary`]: ok });
-  const c = client(fetch);
-  const msgs = [
-    { type: "allowWord", word: "layer", resolve: true, videoId: VID },
-    { type: "allowWord", word: "pixel", resolve: false },
-    { type: "allowWord", word: "cluster" },
-    { type: "saveGlossary", videoId: VID, terms: [], exclude: ["data set"], unallow: [" data set "] },
-    { type: "saveGlossary", videoId: VID, terms: [], exclude: ["jailbreak"], unallow: [] },
-  ];
-  for (const m of msgs) assert.equal((await handleMessage(c, m)).ok, true, JSON.stringify(m));
-  assert.deepEqual(fetch.calls.map((x) => x.body), [
-    { word: "layer", resolve: true, video_id: VID },
-    { word: "pixel", resolve: false },
-    { word: "cluster" },
-    { terms: [], exclude: ["data set"], unallow: ["data set"] },
-    { terms: [], exclude: ["jailbreak"] },
-  ]);
-});
-
-test("resolve/unallow sai → invalid, không gọi fetch", async () => {
-  const fetch = fakeFetch({});
-  const c = client(fetch);
-  const many = Array.from({ length: 21 }, (_, i) => `w${i}`);
-  const twenty = Array.from({ length: 20 }, (_, i) => `w${i}`);
-  for (const msg of [
-    { type: "allowWord", word: "layer", resolve: "yes" },
-    { type: "allowWord", word: "layer", resolve: 1 },
-    { type: "allowWord", word: "layer", resolve: true, videoId: "bad" },
-    { type: "saveGlossary", videoId: VID, exclude: ["a"], unallow: "a" },
-    { type: "saveGlossary", videoId: VID, exclude: ["a"], unallow: [""] },
-    { type: "saveGlossary", videoId: VID, exclude: ["a"], unallow: [" "] },
-    { type: "saveGlossary", videoId: VID, exclude: ["a"], unallow: [3] },
-    { type: "saveGlossary", videoId: VID, exclude: ["a"], unallow: many },
-    { type: "saveGlossary", videoId: VID, exclude: many, unallow: ["a"] },
-    { type: "saveGlossary", videoId: VID, terms: [{ en: "x", vi: "y" }], exclude: twenty, unallow: ["a"] },
-  ]) {
-    const res = await handleMessage(c, msg);
-    assert.equal(res.ok, false, JSON.stringify(msg));
-    assert.equal(res.error.kind, "invalid", JSON.stringify(msg));
-  }
-  assert.equal(fetch.calls.length, 0);
-});
-
-test("allowWord kèm resolve dùng timeout 30 giây (có reglossary)", async () => {
-  const seen = [];
-  const realSetTimeout = global.setTimeout;
-  global.setTimeout = (fn, ms) => (seen.push(ms), realSetTimeout(fn, 2 ** 30));
-  try {
-    const fetch = fakeFetch({ "POST /review/allowlist": () => jsonResponse(200, {}) });
-    const c = client(fetch);
-    await c.allowWord("layer", true, VID);
-    await c.allowWord("pixel");
-  } finally {
-    global.setTimeout = realSetTimeout;
-  }
-  assert.deepEqual(seen, [30000, 5000]);
-});
-
 // --- align-cue-timing 6.1: stale_from ---------------------------------------------------------
 
 test("getSubs: server trả stale_from → có trong kết quả", async () => {
@@ -444,4 +386,107 @@ test("getSubs: phụ đề nạp tay → staleFrom luôn null, kể cả khi b�
   const res = await c.getSubs(VID);
   assert.equal(res.source, "file");
   assert.equal(res.staleFrom, null);
+});
+
+// --- remove-glossary-add-word-lookup 6.5: key dịch vụ AI và tra từ (D109, D110, D124) -------------
+
+const PAYLOAD = { wrapped_key: "QUJD", iv: "AAAAAAAAAAAAAAAA", ciphertext: "ZGVm" };
+
+test("key và tra từ: URL, method, body đúng, chỉ tới server đã cấu hình", async () => {
+  const ok = () => jsonResponse(200, { ok: true });
+  const fetch = fakeFetch({
+    "GET /keys": ok,
+    "GET /keys/public-key": ok,
+    "PUT /keys/openai": ok,
+    "DELETE /keys/deepgram": ok,
+    "POST /keys/revai/verify": ok,
+    "POST /lookup": ok,
+  });
+  const c = client(fetch, "http://localhost:9000");
+  const msgs = [
+    { type: "getKeys" },
+    { type: "getPublicKey" },
+    { type: "putKey", provider: "openai", payload: PAYLOAD },
+    { type: "deleteKey", provider: "deepgram" },
+    { type: "verifyKey", provider: "revai" },
+    { type: "lookup", request: { text: " loss ", sentence: "We  minimize the loss.", src: "en", tgt: "vi", model: " gpt-5.4 " } },
+  ];
+  for (const m of msgs) assert.equal((await handleMessage(c, m)).ok, true, m.type);
+  assert.deepEqual(fetch.calls.map((x) => [x.key, x.body]), [
+    ["GET /keys", undefined],
+    ["GET /keys/public-key", undefined],
+    ["PUT /keys/openai", PAYLOAD],
+    ["DELETE /keys/deepgram", undefined],
+    ["POST /keys/revai/verify", undefined],
+    ["POST /lookup", { text: "loss", sentence: "We minimize the loss.", src: "en", tgt: "vi", model: "gpt-5.4" }],
+  ]);
+  assert.ok(fetch.calls.every((x) => x.url.startsWith("http://localhost:9000/")));
+});
+
+test("tra từ không có model → body không có model (server dùng model mặc định)", async () => {
+  const fetch = fakeFetch({ "POST /lookup": () => jsonResponse(200, {}) });
+  await client(fetch).lookup({ text: "loss", sentence: "s", src: "en", tgt: "vi", model: "  " });
+  assert.deepEqual(fetch.calls[0].body, { text: "loss", sentence: "s", src: "en", tgt: "vi" });
+});
+
+test("key và tra từ: tham số sai → invalid, không gọi fetch", async () => {
+  const fetch = fakeFetch({});
+  const c = client(fetch);
+  const good = { text: "loss", sentence: "s", src: "en", tgt: "vi" };
+  for (const msg of [
+    { type: "putKey", provider: "gemini", payload: PAYLOAD },
+    { type: "putKey", provider: "openai", payload: { ...PAYLOAD, key: "sk-x" } },
+    { type: "putKey", provider: "openai", payload: { ...PAYLOAD, iv: "not base64!" } },
+    { type: "putKey", provider: "openai", payload: { wrapped_key: "QUJD", iv: "AAAA" } },
+    { type: "putKey", provider: "openai", payload: "sk-proj-AbCdEf123456" },
+    { type: "deleteKey", provider: "../jobs" },
+    { type: "verifyKey", provider: "whisper" },
+    { type: "lookup", request: { ...good, text: "" } },
+    { type: "lookup", request: { ...good, text: "x".repeat(101) } },
+    { type: "lookup", request: { ...good, sentence: "" } },
+    { type: "lookup", request: { ...good, tgt: "fr" } },
+    { type: "lookup", request: { ...good, model: "gpt 5; rm" } },
+    { type: "lookup" },
+  ]) {
+    const res = await handleMessage(c, msg);
+    assert.equal(res.ok, false, JSON.stringify(msg));
+    assert.equal(res.error.kind, "invalid", JSON.stringify(msg));
+  }
+  assert.equal(fetch.calls.length, 0);
+});
+
+test("lỗi tra từ của server giữ mã `code` và thông báo", async () => {
+  const fetch = fakeFetch({ "POST /lookup": () => jsonResponse(400, { error: "no_key", message: "Chưa có key OpenAI" }) });
+  const res = await handleMessage(client(fetch), {
+    type: "lookup", request: { text: "loss", sentence: "s", src: "en", tgt: "vi" },
+  });
+  assert.deepEqual(res, {
+    ok: false,
+    error: { kind: "http", message: "Chưa có key OpenAI", status: 400, serverUrl: DEFAULT_SERVER_URL, code: "no_key" },
+  });
+});
+
+test("createJob/retranslate không bao giờ gửi trường key", async () => {
+  const fetch = fakeFetch({
+    "POST /jobs": () => jsonResponse(200, {}),
+    [`POST /subs/${VID}/review/retranslate`]: () => jsonResponse(200, {}),
+  });
+  const c = client(fetch);
+  await handleMessage(c, { type: "createJob", videoId: VID, force: "translation", keys: { openai: "sk-x" } });
+  await handleMessage(c, { type: "retranslate", videoId: VID, ids: [1], keys: { openai: "sk-x" } });
+  assert.deepEqual(fetch.calls.map((x) => Object.keys(x.body).sort()), [["force", "video_id"], ["ids"]]);
+  assert.ok(!JSON.stringify(fetch.calls).includes("sk-x"));
+});
+
+test("force 'glossary' không còn hợp lệ", async () => {
+  const fetch = fakeFetch({});
+  const res = await handleMessage(client(fetch), { type: "createJob", videoId: VID, force: "glossary" });
+  assert.equal(res.error.kind, "invalid");
+});
+
+test("api.js không chứa host nào ngoài loopback", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "api.js"), "utf8");
+  const hosts = [...src.matchAll(/https?:\/\/([A-Za-z0-9.-]+)/g)].map((m) => m[1]);
+  assert.ok(hosts.length > 0);
+  for (const h of hosts) assert.ok(["127.0.0.1", "localhost"].includes(h), `api.js có host ${h}`);
 });

@@ -81,6 +81,7 @@ def test_list_keys_masks_and_sources(client_for: Any, store: MemoryKeyStore) -> 
     assert rows["revai"]["present"] is False and rows["assemblyai"]["source"] is None
     assert KEY not in resp.text and "0123456789abcdef" not in resp.text and "should-not-win" not in resp.text
     assert isinstance(resp.json()["dedicated_python"], bool)
+    assert resp.json()["default_lookup_model"] == "gpt-5.4-mini"
 
 
 def test_keys_reports_dedicated_python(client_for: Any, monkeypatch: pytest.MonkeyPatch) -> None:

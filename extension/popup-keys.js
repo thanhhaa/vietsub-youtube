@@ -1,0 +1,349 @@
+/*
+ * Tab "Dịch vụ AI" của popup (remove-glossary-add-word-lookup D108, D109, D118, D124).
+ *
+ * - Trạng thái key lấy từ server (`GET /keys` qua background); extension không lưu gì về key.
+ * - "Lưu": lấy public key của server, mã hoá lai bằng Web Crypto (AES-GCM 256 cho `{provider, key, ts}`, khoá AES
+ *   bọc bằng RSA-OAEP SHA-256), gửi payload đã mã hoá; ô nhập được xoá trắng ngay, hàng chỉ hiện dạng che do server
+ *   trả. Ô rỗng không gửi gì.
+ * - "Xoá" chỉ gỡ key trong Keychain; key từ `server/.env` không có nút "Xoá". "Kiểm tra" nhờ server gửi request đọc.
+ * - Server tắt → báo cần chạy server, mọi nút và ô bị vô hiệu.
+ * - Cài đặt không bí mật `aiSettings = {targetLang, lookupModel}` ở `chrome.storage.local`.
+ *
+ * `createKeysTab(deps)` nhận DOM, hàm `send` (message tới background), storage và Web Crypto qua tham số để test
+ * bằng Node không cần Chrome.
+ */
+(function (root) {
+  "use strict";
+
+  const Providers = root.VietsubProviders || (typeof require === "function" ? require("./providers.js") : null);
+  const Langs = root.VietsubLangs || (typeof require === "function" ? require("./langs.js") : null);
+
+  const SERVER_HINT = "Cần chạy server local: mở Terminal, chạy\ncd vietsub-youtube/server && uv run vietsub serve";
+  const PYTHON_HINT =
+    "Server đang chạy bằng Python dùng chung, script khác chạy cùng Python đọc được key trong Keychain. " +
+    "Chạy server/scripts/setup-python.sh rồi khởi động lại server.";
+  const MODEL_RE = /^[A-Za-z0-9._:-]{1,64}$/;
+  const AI_SETTINGS_KEY = "aiSettings";
+
+  // ------------------------------------------------------------------ mã hoá (D124)
+
+  function toB64(bytes) {
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let s = "";
+    for (let i = 0; i < arr.length; i += 1) s += String.fromCharCode(arr[i]);
+    return btoa(s);
+  }
+
+  function fromB64(text) {
+    const s = atob(text);
+    const out = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i += 1) out[i] = s.charCodeAt(i);
+    return out;
+  }
+
+  /**
+   * Payload `{wrapped_key, iv, ciphertext}` (base64) cho `PUT /keys/{provider}`; khớp `transport_crypto.py`.
+   * @param {Crypto} cryptoImpl `crypto` của trình duyệt hoặc `globalThis.crypto` của Node
+   */
+  async function encryptKey(publicKeyB64, provider, key, nowMs, cryptoImpl) {
+    const c = cryptoImpl || root.crypto;
+    const subtle = c.subtle;
+    const publicKey = await subtle.importKey("spki", fromB64(publicKeyB64), { name: "RSA-OAEP", hash: "SHA-256" }, false, [
+      "encrypt",
+    ]);
+    const aesKey = await subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"]);
+    const iv = c.getRandomValues(new Uint8Array(12));
+    const plain = new TextEncoder().encode(JSON.stringify({ provider, key, ts: nowMs }));
+    const ciphertext = await subtle.encrypt({ name: "AES-GCM", iv }, aesKey, plain);
+    plain.fill(0);
+    const rawAes = new Uint8Array(await subtle.exportKey("raw", aesKey));
+    const wrapped = await subtle.encrypt({ name: "RSA-OAEP" }, publicKey, rawAes);
+    rawAes.fill(0);
+    return { wrapped_key: toB64(wrapped), iv: toB64(iv), ciphertext: toB64(ciphertext) };
+  }
+
+  // ------------------------------------------------------------------ trạng thái hiển thị
+
+  /** Dòng trạng thái của một dịch vụ từ `status` của server (và kết quả kiểm tra gần nhất nếu có). */
+  function statusText(status, verify) {
+    let base;
+    if (!status || !status.present) base = "Chưa có";
+    else if (status.source === "env") base = `Từ server/.env · ${status.mask}`;
+    else base = `Đã lưu · ${status.mask}`;
+    if (!verify) return { text: base, cls: status && status.present ? "" : "muted" };
+    if (verify.valid) return { text: `${base} · hợp lệ`, cls: "ok" };
+    return { text: `${base} · không hợp lệ: ${verify.message || verify.reason}`, cls: "bad" };
+  }
+
+  function normalizeAiSettings(raw) {
+    const s = raw || {};
+    const model = typeof s.lookupModel === "string" && MODEL_RE.test(s.lookupModel.trim()) ? s.lookupModel.trim() : "";
+    return { targetLang: Langs.normalizeTarget(s.targetLang), lookupModel: model };
+  }
+
+  // ------------------------------------------------------------------ controller
+
+  /**
+   * @param {{doc: Document, els: {list: Element, notice: Element, target: HTMLSelectElement,
+   *          model: HTMLInputElement, modelMsg: Element}, send: (msg: object) => Promise<{ok: boolean, result?: any,
+   *          error?: any}>, storage: {get: Function, set: Function}, crypto?: Crypto, now?: () => number}} deps
+   */
+  function createKeysTab(deps) {
+    const { doc, els, send, storage } = deps;
+    const now = deps.now || (() => Date.now());
+    const rows = new Map(); // provider → {status, input, msg, save, verify, del, toggle, state}
+    let serverUp = false;
+    let busy = false;
+
+    function el(tag, cls, text) {
+      const node = doc.createElement(tag);
+      if (cls) node.className = cls;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function setNotice(lines) {
+      const shown = lines.filter(Boolean);
+      els.notice.textContent = shown.join("\n\n");
+      els.notice.hidden = shown.length === 0;
+    }
+
+    function setMsg(row, text, cls) {
+      row.msg.textContent = text || "";
+      row.msg.className = `hint key-msg ${cls || ""}`.trim();
+      row.msg.hidden = !text;
+    }
+
+    function renderRow(provider) {
+      const row = rows.get(provider);
+      const st = statusText(row.state.status, row.state.verify);
+      row.status.textContent = st.text;
+      row.status.className = `key-status ${st.cls}`.trim();
+      const off = !serverUp || busy;
+      row.input.disabled = row.save.disabled = row.toggle.disabled = off;
+      row.verify.disabled = off || !(row.state.status && row.state.status.present);
+      row.del.hidden = !(row.state.status && row.state.status.source === "keychain");
+      row.del.disabled = off;
+    }
+
+    function renderAll() {
+      for (const p of rows.keys()) renderRow(p);
+      els.target.disabled = false;
+      els.model.disabled = false;
+    }
+
+    function build() {
+      els.list.textContent = "";
+      for (const p of Providers.PROVIDERS) {
+        const item = el("div", "row key-row");
+        item.dataset.provider = p.id;
+        const head = el("div", "row-main");
+        const name = el("div", "label");
+        name.append(el("span", null, p.label), el("span", "hint key-kind", ` · ${p.keyKind} · ${p.note}`));
+        const status = el("span", "key-status");
+        head.append(name, status);
+
+        const line = el("div", "key-line");
+        const wrap = el("div", "key-input");
+        const input = el("input", "field");
+        input.type = "password";
+        input.autocomplete = "off";
+        input.spellcheck = false;
+        input.placeholder = `Dán ${p.keyKind} mới`;
+        input.setAttribute("aria-label", `${p.keyKind} ${p.label}`);
+        const toggle = el("button", "btn btn-secondary key-toggle", "Hiện");
+        toggle.type = "button";
+        toggle.title = "Hiện/ẩn key đang gõ (key đã lưu không xem lại được)";
+        wrap.append(input, toggle);
+        const save = el("button", "btn btn-primary", "Lưu");
+        const verify = el("button", "btn btn-secondary", "Kiểm tra");
+        const del = el("button", "btn btn-danger", "Xoá");
+        for (const b of [save, verify, del]) b.type = "button";
+        line.append(wrap, save, verify, del);
+
+        const msg = el("p", "hint key-msg");
+        msg.hidden = true;
+        item.append(head, line, msg);
+        els.list.append(item);
+
+        const row = { status, input, toggle, save, verify, del, msg, state: { status: null, verify: null } };
+        rows.set(p.id, row);
+        toggle.addEventListener("click", () => {
+          input.type = input.type === "password" ? "text" : "password";
+          toggle.textContent = input.type === "password" ? "Hiện" : "Ẩn";
+        });
+        save.addEventListener("click", () => onSave(p.id));
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") onSave(p.id);
+        });
+        verify.addEventListener("click", () => onVerify(p.id));
+        del.addEventListener("click", () => onDelete(p.id));
+      }
+    }
+
+    function applyStatus(status) {
+      const row = status && rows.get(status.provider);
+      if (!row) return;
+      row.state.status = status;
+      row.state.verify = null;
+    }
+
+    function errorText(res) {
+      const err = (res && res.error) || {};
+      if (err.kind === "unreachable") return "Không kết nối được server local.";
+      return err.message || "Lỗi không rõ.";
+    }
+
+    /** Tải trạng thái từ server. Server tắt → báo và vô hiệu mọi nút. */
+    async function refresh() {
+      const res = await send({ type: "getKeys" });
+      if (!res || !res.ok) {
+        serverUp = false;
+        setNotice([res && res.error && res.error.kind === "unreachable" ? SERVER_HINT : `${errorText(res)}\n${SERVER_HINT}`]);
+        renderAll();
+        return false;
+      }
+      serverUp = true;
+      for (const st of res.result.keys || []) applyStatus(st);
+      setNotice([res.result.dedicated_python === false ? PYTHON_HINT : ""]);
+      if (typeof res.result.default_lookup_model === "string") els.model.placeholder = res.result.default_lookup_model;
+      renderAll();
+      return true;
+    }
+
+    async function withBusy(fn) {
+      busy = true;
+      renderAll();
+      try {
+        return await fn();
+      } finally {
+        busy = false;
+        renderAll();
+      }
+    }
+
+    async function onSave(provider) {
+      const row = rows.get(provider);
+      if (busy || !serverUp) return;
+      let key = row.input.value.trim();
+      if (!key) {
+        setMsg(row, "Cần nhập key trước khi lưu.", "bad");
+        return;
+      }
+      row.input.value = ""; // xoá trắng ngay, kể cả khi lưu lỗi (người dùng dán lại)
+      row.input.type = "password";
+      row.toggle.textContent = "Hiện";
+      await withBusy(async () => {
+        try {
+          const pub = await send({ type: "getPublicKey" });
+          if (!pub || !pub.ok) {
+            setMsg(row, errorText(pub), "bad");
+            return;
+          }
+          const payload = await encryptKey(pub.result.public_key, provider, key, now(), deps.crypto);
+          key = null; // không giữ key trong biến sau khi mã hoá
+          const res = await send({ type: "putKey", provider, payload });
+          if (!res || !res.ok) {
+            setMsg(row, `Không lưu được: ${errorText(res)}`, "bad");
+            return;
+          }
+          applyStatus(res.result);
+          setMsg(row, "Đã lưu vào Keychain.", "ok");
+        } catch (_) {
+          key = null;
+          setMsg(row, "Không mã hoá được key để gửi tới server.", "bad");
+        }
+      });
+    }
+
+    async function onVerify(provider) {
+      const row = rows.get(provider);
+      if (busy || !serverUp) return;
+      await withBusy(async () => {
+        setMsg(row, "Đang kiểm tra…", "");
+        const res = await send({ type: "verifyKey", provider });
+        if (!res || !res.ok) {
+          setMsg(row, `Không kiểm tra được: ${errorText(res)}`, "bad");
+          return;
+        }
+        if (res.result.status) applyStatus(res.result.status);
+        row.state.verify = { valid: res.result.valid, reason: res.result.reason, message: res.result.message };
+        setMsg(row, "", "");
+      });
+    }
+
+    async function onDelete(provider) {
+      const row = rows.get(provider);
+      if (busy || !serverUp) return;
+      await withBusy(async () => {
+        const res = await send({ type: "deleteKey", provider });
+        if (!res || !res.ok) {
+          setMsg(row, `Không xoá được: ${errorText(res)}`, "bad");
+          return;
+        }
+        applyStatus(res.result);
+        setMsg(row, res.result.present ? "Đã xoá khỏi Keychain; đang dùng key trong server/.env." : "Đã xoá.", "");
+      });
+    }
+
+    // --- ngôn ngữ đích và model tra từ ---------------------------------------------
+
+    async function loadAiSettings() {
+      const got = (await storage.get(AI_SETTINGS_KEY)) || {};
+      const s = normalizeAiSettings(got[AI_SETTINGS_KEY]);
+      els.target.textContent = "";
+      for (const [code, info] of Object.entries(Langs.TARGET_LANGS)) {
+        const opt = doc.createElement("option");
+        opt.value = code;
+        opt.textContent = info.label;
+        els.target.append(opt);
+      }
+      els.target.value = s.targetLang;
+      els.model.value = s.lookupModel;
+      return s;
+    }
+
+    async function saveAiSettings() {
+      const model = els.model.value.trim();
+      if (model && !MODEL_RE.test(model)) {
+        els.modelMsg.textContent = "Tên model chỉ gồm chữ, số và . _ : -";
+        els.modelMsg.hidden = false;
+        return false;
+      }
+      els.modelMsg.hidden = true;
+      await storage.set({ [AI_SETTINGS_KEY]: { targetLang: Langs.normalizeTarget(els.target.value), lookupModel: model } });
+      return true;
+    }
+
+    build();
+    els.target.addEventListener("change", saveAiSettings);
+    els.model.addEventListener("change", saveAiSettings);
+
+    return { refresh, loadAiSettings, saveAiSettings, rows, onSave, onVerify, onDelete };
+  }
+
+  const api = { encryptKey, statusText, normalizeAiSettings, createKeysTab, AI_SETTINGS_KEY, SERVER_HINT, PYTHON_HINT };
+  root.VietsubPopupKeys = api;
+  if (typeof module === "object" && module.exports) module.exports = api;
+
+  // Popup thật: tự khởi động khi có DOM và chrome.
+  if (typeof document !== "undefined" && typeof chrome !== "undefined" && chrome.runtime && document.getElementById("keys-list")) {
+    const tab = createKeysTab({
+      doc: document,
+      els: {
+        list: document.getElementById("keys-list"),
+        notice: document.getElementById("keys-notice"),
+        target: document.getElementById("ai-target"),
+        model: document.getElementById("ai-model"),
+        modelMsg: document.getElementById("ai-model-msg"),
+      },
+      send: (msg) => new Promise((resolve) => chrome.runtime.sendMessage(msg, (res) => resolve(res || { ok: false, error: {} }))),
+      storage: chrome.storage.local,
+    });
+    tab.loadAiSettings();
+    tab.refresh();
+    document.addEventListener("vietsub-tab", (e) => {
+      if (e.detail === "ai") tab.refresh();
+    });
+  }
+})(typeof self !== "undefined" ? self : globalThis);

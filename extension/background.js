@@ -3,7 +3,7 @@
  * từ content script / popup. Không giữ trạng thái — service worker MV3 có thể bị
  * dừng bất kỳ lúc nào, nên địa chỉ server được đọc lại từ storage mỗi request.
  */
-importScripts("api.js");
+importScripts("providers.js", "langs.js", "api.js");
 
 const { createClient, createFileSource, handleMessage, normalizeServerUrl, DEFAULT_SERVER_URL } = self.VietsubApi;
 

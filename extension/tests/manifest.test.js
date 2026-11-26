@@ -53,3 +53,16 @@ test("header popup hiện icon PNG thay cho ô chữ \"Vi\"", () => {
   assertPngIcon(src, 64);
   assert.doesNotMatch(header, /class="app-icon"[^>]*>\s*Vi\s*</, "header vẫn còn ô chữ \"Vi\"");
 });
+
+// --- remove-glossary-add-word-lookup 6.2: extension không gọi thẳng dịch vụ AI (D109) ------------
+
+test("manifest không có host của dịch vụ AI hay <all_urls>", () => {
+  const text = JSON.stringify(manifest);
+  for (const host of ["api.openai.com", "api.deepgram.com", "api.rev.ai", "api.assemblyai.com"]) {
+    assert.ok(!text.includes(host), `manifest có host ${host}`);
+  }
+  assert.ok(!text.includes("<all_urls>"));
+  for (const pattern of manifest.host_permissions || []) {
+    assert.match(pattern, /^(http:\/\/(127\.0\.0\.1|localhost)\/\*|https:\/\/www\.youtube\.com\/\*)$/);
+  }
+});

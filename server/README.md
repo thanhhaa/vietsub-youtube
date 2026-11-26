@@ -205,7 +205,7 @@ Các endpoint dưới đây chỉ nhận request có `Origin: chrome-extension:/
 
 | Method | Path | Mô tả | Chi phí |
 |---|---|---|---|
-| GET | `/keys` | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python}`; `mask` = tối đa 6 ký tự đầu + `****` | $0 |
+| GET | `/keys` | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, default_lookup_model}`; `mask` = tối đa 6 ký tự đầu + `****` | $0 |
 | GET | `/keys/public-key` | `{public_key}` (SPKI base64) | $0 |
 | PUT | `/keys/{provider}` | `{wrapped_key, iv, ciphertext}` → cất vào Keychain; payload hỏng, `provider` lệch hoặc quá 5 phút → 400 | $0 |
 | DELETE | `/keys/{provider}` | xoá mục Keychain, trả trạng thái mới (về `.env` nếu có) | $0 |

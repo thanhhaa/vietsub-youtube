@@ -130,7 +130,7 @@ ngay lên mọi tab YouTube, không phải tải lại trang.
 | Tuỳ chọn | Giá trị | Mặc định |
 |---|---|---|
 | Chế độ | `EN` / `VI` / `Song ngữ` | Song ngữ |
-| Tiếng Việt ở trên | bật/tắt (chỉ có tác dụng ở chế độ Song ngữ; chỉ đổi vị trí, dòng ở trên luôn nhỏ, nhạt hơn) | tắt |
+| Tiếng Việt ở trên (nút ⇅ cạnh chế độ) | bật/tắt (chỉ có tác dụng ở chế độ Song ngữ; chỉ đổi vị trí, dòng ở trên luôn nhỏ, nhạt hơn) | tắt |
 | Cỡ chữ | 75–200% | 100% |
 | Khung thuật ngữ | bật/tắt | bật |
 | Ẩn phụ đề gốc của YouTube | bật/tắt | bật |

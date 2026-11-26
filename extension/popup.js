@@ -39,12 +39,13 @@
     bilingual: "Tiếng Anh ở trên (nhỏ hơn), tiếng Việt ở dưới.",
   };
   const BILINGUAL_VI_FIRST_HINT = "Tiếng Việt ở trên (nhỏ hơn), tiếng Anh ở dưới.";
+  const viFirstOn = () => $("viFirst").getAttribute("aria-pressed") === "true";
   const modeHint = (mode, viFirst) => (mode === "bilingual" && viFirst ? BILINGUAL_VI_FIRST_HINT : MODE_HINTS[mode]);
   const checkedMode = () => (document.querySelector('input[name="mode"]:checked') || {}).value;
   function renderOrder() {
     const bilingual = checkedMode() === "bilingual";
     $("viFirst").disabled = !bilingual;
-    $("mode-hint").textContent = modeHint(checkedMode(), $("viFirst").checked);
+    $("mode-hint").textContent = modeHint(checkedMode(), viFirstOn());
   }
   const POLL_MS = 1000;
   const SLIDER_SAVE_DEBOUNCE_MS = 300; // giữ phím mũi tên → chỉ ghi một lần sau khi nhả
@@ -68,7 +69,7 @@
 
   function renderSettings(settings) {
     for (const radio of document.querySelectorAll('input[name="mode"]')) radio.checked = radio.value === settings.mode;
-    $("viFirst").checked = settings.viFirst;
+    $("viFirst").setAttribute("aria-pressed", String(settings.viFirst));
     renderOrder();
     fontSelect.value = String(settings.fontScale);
     $("showTerms").checked = settings.showTerms;
@@ -99,9 +100,11 @@
   fontSelect.addEventListener("change", () => save({ fontScale: Number(fontSelect.value) }));
   $("showTerms").addEventListener("change", (e) => save({ showTerms: e.target.checked }));
   $("hideNative").addEventListener("change", (e) => save({ hideNative: e.target.checked }));
-  $("viFirst").addEventListener("change", (e) => {
+  $("viFirst").addEventListener("click", () => {
+    const on = !viFirstOn();
+    $("viFirst").setAttribute("aria-pressed", String(on));
     renderOrder();
-    save({ viFirst: e.target.checked });
+    save({ viFirst: on });
   });
 
   /**

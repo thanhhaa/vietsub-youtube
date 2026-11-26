@@ -15,7 +15,7 @@
 | GET  | /videos/{video_id}/files/{name} | tải `en.srt` / `vi.srt` / `cues.json` (attachment); 404 tên lạ hoặc chưa dịch (D84) |
 | GET  | /dashboard | trang HTML tĩnh liệt kê video, gọi `/videos` cùng origin; kèm CSP (D77, D82) |
 | POST | /lookup | `{text, sentence, src, tgt, model?}` → `{text, lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error, message}` (D110) |
-| GET  | /keys | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python}` — không bao giờ có key đầy đủ (D108) |
+| GET  | /keys | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, default_lookup_model}` — không bao giờ có key đầy đủ (D108) |
 | GET  | /keys/public-key | `{public_key}`: RSA 3072 SPKI base64 để popup mã hoá key (D124) |
 | PUT  | /keys/{provider} | `{wrapped_key, iv, ciphertext}` → cất vào Keychain, trả trạng thái; payload hỏng → 400 |
 | DELETE | /keys/{provider} | xoá mục Keychain (key trong `server/.env` không xoá được), trả trạng thái |
@@ -341,7 +341,9 @@ def create_app(
     @app.get("/keys", dependencies=extension_only)
     def get_keys() -> dict[str, Any]:
         return {"keys": [row.model_dump() for row in ks.status_all(store, settings)],
-                "dedicated_python": ks.is_dedicated_python()}
+                "dedicated_python": ks.is_dedicated_python(),
+                # model tra từ khi request không chỉ định (placeholder của ô model trong popup)
+                "default_lookup_model": settings.translate_model}
 
     @app.get("/keys/public-key", dependencies=extension_only)
     def get_public_key() -> dict[str, str]:

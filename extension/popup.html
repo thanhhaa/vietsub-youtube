@@ -29,6 +29,45 @@
     .header-text { line-height: 1.25; }
 
     main { display: grid; grid-template-columns: 330px 1fr; gap: 16px; padding: 12px 16px 0; align-items: start; }
+    main[hidden] { display: none; }
+    .mode-line { display: flex; align-items: center; gap: 6px; }
+    .mode-line .segmented { flex: 1; }
+    .swap { min-height: 24px; padding: 2px 9px; font-size: 14px; }
+    .swap[aria-pressed="true"] { background: linear-gradient(180deg, var(--accent-2), var(--accent)); color: var(--accent-fg); }
+
+    /* ---------- thanh tab (remove-glossary-add-word-lookup D118) ---------- */
+    .tabs { display: flex; margin-left: auto; padding: 2px; border-radius: 8px; background: var(--track); }
+    .tabs button { padding: 3px 14px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }
+    .tabs button[aria-selected="true"] { background: var(--seg-on); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.06); }
+    .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    /* ---------- tab Glossary ---------- */
+    #panel-glossary { display: block; }
+    #panel-glossary[hidden] { display: none; }
+    .gloss-head { display: flex; align-items: baseline; gap: 8px; }
+    .gloss-head .hint { margin: 0; }
+    .gloss-filter { width: 100%; }
+    .gloss-list { max-height: 380px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+    .gloss-item { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-top: 0.5px solid var(--separator); }
+    .gloss-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .gloss-del { min-height: 22px; padding: 2px 10px; }
+    .gloss-empty { margin: 0; padding: 8px 12px; }
+    .gloss-notice { margin: 0; padding: 6px 12px; color: var(--warn); cursor: pointer; }
+
+    /* ---------- tab Dịch vụ AI ---------- */
+    #panel-ai { grid-template-columns: 1fr 250px; }
+    .keys-notice { margin: 0 0 8px 10px; color: var(--warn); white-space: pre-line; }
+    .key-kind { font-weight: 400; }
+    .key-status { max-width: 250px; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    .key-status.muted { color: var(--muted); }
+    .key-status.ok, .key-msg.ok { color: var(--ok); }
+    .key-status.bad, .key-msg.bad, #ai-model-msg { color: var(--bad); }
+    .key-line { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+    .key-input { display: flex; flex: 1; gap: 4px; min-width: 0; }
+    .key-input .field { flex: 1; min-width: 0; }
+    .key-toggle { padding: 3px 8px; }
+    .key-msg { margin: 4px 0 0; }
+    .ai-model { width: 130px; }
     .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
     /* ---------- thẻ video (D38) ---------- */
@@ -126,9 +165,14 @@
       <h1>Vietsub</h1>
       <p class="hint">Phụ đề tiếng Việt và khung thuật ngữ cho YouTube</p>
     </div>
+    <nav class="tabs" role="tablist" aria-label="Mục của popup">
+      <button id="tab-subs" type="button" role="tab" aria-controls="panel-subs" aria-selected="true">Phụ đề</button>
+      <button id="tab-glossary" type="button" role="tab" aria-controls="panel-glossary" aria-selected="false" tabindex="-1">Glossary</button>
+      <button id="tab-ai" type="button" role="tab" aria-controls="panel-ai" aria-selected="false" tabindex="-1">Dịch vụ AI</button>
+    </nav>
   </header>
 
-  <main>
+  <main id="panel-subs" role="tabpanel" aria-labelledby="tab-subs">
     <!-- Cột trái: video đang mở + server -->
     <div class="col">
       <section>
@@ -232,16 +276,16 @@
         <h2 class="group-title">HIỂN THỊ</h2>
         <div class="group">
           <div class="row">
-            <div class="segmented" role="radiogroup" aria-label="Chế độ hiển thị">
-              <label><input type="radio" name="mode" value="en"><span>EN</span></label>
-              <label><input type="radio" name="mode" value="vi"><span>VI</span></label>
-              <label><input type="radio" name="mode" value="bilingual"><span>Song ngữ</span></label>
+            <div class="mode-line">
+              <div class="segmented" role="radiogroup" aria-label="Chế độ hiển thị">
+                <label><input type="radio" name="mode" value="en"><span>EN</span></label>
+                <label><input type="radio" name="mode" value="vi"><span>VI</span></label>
+                <label><input type="radio" name="mode" value="bilingual"><span>Song ngữ</span></label>
+              </div>
+              <!-- Song ngữ: đổi vị trí hai dòng; dòng ở trên luôn nhỏ hơn -->
+              <button class="btn btn-secondary swap" id="viFirst" type="button" aria-pressed="false" title="Song ngữ: đổi vị trí dòng tiếng Anh và tiếng Việt">⇅</button>
             </div>
             <p class="hint" id="mode-hint"></p>
-          </div>
-          <div class="row">
-            <div class="row-main"><label class="label" for="viFirst">Tiếng Việt ở trên</label><input class="switch" type="checkbox" id="viFirst"></div>
-            <p class="hint">Chỉ áp dụng cho chế độ Song ngữ.</p>
           </div>
           <div class="row">
             <div class="row-main"><label class="label" for="fontScale">Cỡ chữ</label><select class="popup-select" id="fontScale"></select></div>
@@ -282,8 +326,67 @@
     </div>
   </main>
 
+  <!-- Tab Glossary: từ người dùng đã thêm từ hộp tra từ (term-glossary, D112) -->
+  <main id="panel-glossary" role="tabpanel" aria-labelledby="tab-glossary" hidden>
+    <section>
+      <div class="gloss-head">
+        <h2 class="group-title">GLOSSARY CỦA BẠN</h2>
+        <p id="gloss-count" class="hint"></p>
+      </div>
+      <div class="group">
+        <div class="row">
+          <input id="gloss-filter" class="field gloss-filter" type="search" placeholder="Lọc theo chữ…" aria-label="Lọc glossary" autocomplete="off" spellcheck="false">
+        </div>
+        <p id="gloss-notice" class="hint gloss-notice" role="status" title="Bấm để ẩn" hidden></p>
+        <ul id="gloss-list" class="gloss-list"></ul>
+        <p id="gloss-empty" class="hint gloss-empty"></p>
+      </div>
+      <p class="hint">Bấm vào một từ trên dòng tiếng Anh của phụ đề rồi chọn “Thêm vào glossary”. Khung thuật ngữ trên video hiện các từ này khi chúng có trong câu đang phát.</p>
+    </section>
+  </main>
+
+  <!-- Tab Dịch vụ AI: key cất ở server (Keychain), không lưu trong extension (ai-providers, D108, D124) -->
+  <main id="panel-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
+    <div class="col">
+      <section>
+        <h2 class="group-title">KEY DỊCH VỤ AI</h2>
+        <p id="keys-notice" class="hint keys-notice" role="status" hidden></p>
+        <div id="keys-list" class="group"></div>
+      </section>
+    </div>
+    <div class="col">
+      <section>
+        <h2 class="group-title">TRA TỪ</h2>
+        <div class="group">
+          <div class="row">
+            <div class="row-main"><label class="label" for="ai-target">Ngôn ngữ đích</label><select id="ai-target" class="popup-select"></select></div>
+          </div>
+          <div class="row">
+            <div class="row-main"><label class="label" for="ai-model">Model</label><input id="ai-model" class="field ai-model" type="text" autocomplete="off" spellcheck="false"></div>
+            <p class="hint">Để trống: dùng model mặc định của server (chữ mờ trong ô).</p>
+            <p id="ai-model-msg" class="hint" hidden></p>
+          </div>
+        </div>
+      </section>
+      <section>
+        <h2 class="group-title">KEY ĐƯỢC CẤT Ở ĐÂU</h2>
+        <div class="group">
+          <div class="row">
+            <p class="hint">Key được mã hoá trước khi gửi tới server local, rồi cất trong macOS Keychain của máy này. Extension không lưu key và không xem lại được key đã lưu. Key trong <code>server/.env</code> vẫn dùng được nhưng không xoá được ở đây.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="providers.js"></script>
+  <script src="langs.js"></script>
+  <script src="glossary-store.js"></script>
   <script src="api.js"></script>
   <script src="cues.js"></script>
   <script src="popup.js"></script>
+  <script src="popup-tabs.js"></script>
+  <script src="popup-keys.js"></script>
+  <script src="popup-glossary.js"></script>
 </body>
 </html>
