@@ -117,7 +117,9 @@
   /** Vùng chọn trên dòng EN: chỉ số token của từ đầu/cuối, `dragging` khi đang giữ chuột. */
   const sel = { tokens: [], cue: null, anchor: -1, focus: -1, dragging: false };
   // Sự kiện chuột trên từ và trong hộp không được tới player (không phát/dừng, không toàn màn hình, D111).
-  const SWALLOW = ["mousedown", "mouseup", "click", "dblclick", "pointerdown", "pointerup", "contextmenu", "wheel"];
+  // Lưu ý: `preventDefault` trên `pointerdown` làm trình duyệt KHÔNG phát `mousedown`/`mouseup` nữa (chuẩn Pointer
+  // Events), nên vùng chọn dùng pointer events, không dùng mouse events.
+  const SWALLOW = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "contextmenu", "wheel"];
 
   function wordIndex(target) {
     const w = target && target.closest ? target.closest(".vietsub-word") : null;
@@ -158,14 +160,14 @@
         }
       });
     }
-    ui.en.addEventListener("mousedown", (e) => {
+    ui.en.addEventListener("pointerdown", (e) => {
       const i = wordIndex(e.target);
       if (i < 0 || e.button !== 0 || settings.mode === "vi") return;
       sel.anchor = sel.focus = i;
       sel.dragging = true;
       paintSelection();
     });
-    ui.en.addEventListener("mouseover", (e) => {
+    ui.en.addEventListener("pointerover", (e) => {
       if (!sel.dragging) return;
       const i = wordIndex(e.target);
       if (i >= 0 && i !== sel.focus) {
@@ -176,8 +178,8 @@
   }
 
   // Thả chuột ở đâu cũng kết thúc vùng chọn; bấm ra ngoài hộp/từ thì đóng hộp; Esc đóng hộp.
-  document.addEventListener("mouseup", () => finishSelection(), true);
-  document.addEventListener("mousedown", (e) => {
+  document.addEventListener("pointerup", () => finishSelection(), true);
+  document.addEventListener("pointerdown", (e) => {
     if (!lookupBox.isOpen()) return;
     if (lookupBox.element.contains(e.target) || (ui.en && wordIndex(e.target) >= 0)) return;
     closeLookup();

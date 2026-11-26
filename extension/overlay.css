@@ -60,7 +60,10 @@
   --vietsub-bg: 0.75; /* độ đục nền chữ và khung thuật ngữ, theo bgOpacity (D43) */
   position: absolute;
   inset: 0;
-  z-index: 40;
+  /* trên thanh điều khiển của YouTube (.ytp-chrome-bottom z-index 59, vẫn nhận chuột khi trong suốt lúc tự ẩn):
+   * dòng phụ đề hạ vào vùng đó khi thanh ẩn, nếu thấp hơn thì bấm vào từ sẽ trúng thanh điều khiển. Overlay không
+   * nhận chuột (pointer-events: none), chỉ từ và hộp tra từ nhận, nên không che nút của player. */
+  z-index: 60;
   pointer-events: none;
   font-family: "YouTube Noto", Roboto, Arial, "Helvetica Neue", sans-serif;
 }

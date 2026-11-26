@@ -106,3 +106,21 @@ test("Mọi lệnh ghi chrome.storage không chứa tên trường kiểu khoá 
   }
   assert.deepEqual(hits, []);
 });
+
+// --- remove-glossary-add-word-lookup 7.2: lỗi đo trên Chrome thật (2026-11-26) --------------------------------------
+
+test("Overlay nằm trên thanh điều khiển YouTube (z-index > 59), nếu không bấm từ sẽ trúng .ytp-chrome-bottom", () => {
+  const css = fs.readFileSync(path.join(ROOT, "overlay.css"), "utf8");
+  const block = (css.match(/\.vietsub-root\s*\{[^}]*\}/) || [""])[0];
+  const z = Number((block.match(/z-index:\s*(\d+)/) || [])[1]);
+  assert.ok(z > 59, `.vietsub-root z-index = ${z}`);
+  assert.match(block, /pointer-events:\s*none/);
+});
+
+test("Chọn từ dùng pointer events: preventDefault trên pointerdown làm mất mousedown/mouseup", () => {
+  const js = fs.readFileSync(path.join(ROOT, "content.js"), "utf8");
+  for (const t of ["pointerdown", "pointerover"]) assert.match(js, new RegExp(`ui\\.en\\.addEventListener\\("${t}"`));
+  assert.match(js, /document\.addEventListener\("pointerup", \(\) => finishSelection\(\)/);
+  assert.doesNotMatch(js, /ui\.en\.addEventListener\("mouse(down|over|up)"/);
+  assert.doesNotMatch(js, /document\.addEventListener\("mouseup"/);
+});

@@ -26,6 +26,13 @@
   (`server/tests/test_extension_contract.py`). Thêm endpoint chỉ dành cho extension → thêm thao tác vào test đó.
 - Test đơn vị tự đặt `Origin` không thay được test hợp đồng. Task chưa được đánh dấu xong trước khi thử trên Chrome thật.
 
+### Sự kiện chuột trên overlay YouTube
+- `.ytp-chrome-bottom` (z-index 59) vẫn nhận chuột khi trong suốt lúc tự ẩn; phần tử bấm được của overlay phải nằm
+  trên nó (`.vietsub-root` z-index > 59, bản thân overlay `pointer-events: none`).
+- `preventDefault()` trên `pointerdown` làm trình duyệt không phát `mousedown`/`mouseup`: chặn bằng pointer events
+  thì cũng phải lắng nghe bằng pointer events. Test DOM giả không bắt được lỗi này — phải thử bấm thật trên Chrome
+  (có thể dùng Claude in Chrome: `document.elementsFromPoint` để xem phần tử nào nằm trên cùng).
+
 ### Worktree
 - `server/.env` bị gitignore nên worktree mới **không có**. Server của worktree đọc `server/.env` nằm cạnh code
   của nó (`config.ENV_FILE`), không đọc của repo chính. `vietsub serve` cảnh báo khi thiếu file.
