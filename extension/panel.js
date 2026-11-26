@@ -23,7 +23,7 @@
 
   const R = root.VietsubReview;
   const POLL_MS = 2000;
-  const SERVER_HINT = "Khởi động server: mở Terminal, chạy\ncd vietsub-youtube/server && uv run vietsub serve";
+  const SERVER_HINT = "Khởi động server: mở Terminal, vào thư mục server/ của bản vietsub đang dùng (repo hoặc worktree) rồi chạy\nuv run vietsub serve";
 
   const CSS = `
 :host { all: initial; }

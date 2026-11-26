@@ -14,7 +14,7 @@
   const C = self.VietsubCues;
   const POLL_MS = 2000;
   const NOTICE_MS = 9000;
-  const SERVER_HINT = "Khởi động server: mở Terminal, chạy\n  cd vietsub-youtube/server && uv run vietsub serve";
+  const SERVER_HINT = "Khởi động server: mở Terminal, vào thư mục server/ của bản vietsub đang dùng (repo hoặc worktree) rồi chạy\n  uv run vietsub serve";
 
   const STAGE_LABELS = C.STAGE_LABELS;
 

@@ -19,7 +19,7 @@
   const Providers = root.VietsubProviders || (typeof require === "function" ? require("./providers.js") : null);
   const Langs = root.VietsubLangs || (typeof require === "function" ? require("./langs.js") : null);
 
-  const SERVER_HINT = "Cần chạy server local: mở Terminal, chạy\ncd vietsub-youtube/server && uv run vietsub serve";
+  const SERVER_HINT = "Cần chạy server local: mở Terminal, vào thư mục server/ của bản vietsub đang dùng (repo hoặc worktree) rồi chạy\nuv run vietsub serve";
   const PYTHON_HINT =
     "Server đang chạy bằng Python dùng chung, script khác chạy cùng Python đọc được key trong Keychain. " +
     "Chạy server/scripts/setup-python.sh rồi khởi động lại server.";

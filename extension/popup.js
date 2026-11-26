@@ -30,7 +30,7 @@
     planSrtApply,
     saveWithRetry,
   } = self.VietsubCues;
-  const SERVER_HINT = "Khởi động server: mở Terminal, chạy\ncd vietsub-youtube/server && uv run vietsub serve";
+  const SERVER_HINT = "Khởi động server: mở Terminal, vào thư mục server/ của bản vietsub đang dùng (repo hoặc worktree) rồi chạy\nuv run vietsub serve";
   /** Nhãn nguồn phụ đề. */
   const SOURCE_LABELS = { local: "Server local", file: "File .srt" };
   const MODE_HINTS = {
