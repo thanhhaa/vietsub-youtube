@@ -130,6 +130,7 @@ ngay lên mọi tab YouTube, không phải tải lại trang.
 | Tuỳ chọn | Giá trị | Mặc định |
 |---|---|---|
 | Chế độ | `EN` / `VI` / `Song ngữ` | Song ngữ |
+| Tiếng Việt ở trên | bật/tắt (chỉ có tác dụng ở chế độ Song ngữ; chỉ đổi vị trí, dòng ở trên luôn nhỏ, nhạt hơn) | tắt |
 | Cỡ chữ | 75–200% | 100% |
 | Khung thuật ngữ | bật/tắt | bật |
 | Ẩn phụ đề gốc của YouTube | bật/tắt | bật |
@@ -170,7 +171,7 @@ video vẫn như cũ.
 
 | Tuỳ chọn (popup) | Áp dụng cho hộp nổi? |
 |---|---|
-| Chế độ `EN` / `VI` / `Song ngữ` | có — song ngữ hiện từng cặp: dòng EN nhỏ, nhạt ở trên, dòng VI ở dưới |
+| Chế độ `EN` / `VI` / `Song ngữ` | có — song ngữ hiện từng cặp: dòng EN nhỏ, nhạt ở trên, dòng VI ở dưới (bật **Tiếng Việt ở trên** thì đổi vị trí; dòng ở trên vẫn nhỏ, nhạt) |
 | Cỡ chữ | có — 100% là chữ 20px trong hộp (không co giãn theo player) |
 | Khung thuật ngữ | có |
 | Ẩn phụ đề gốc của YouTube | không liên quan tới hộp — vẫn áp cho player |

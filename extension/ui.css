@@ -138,6 +138,7 @@ code { font: 12px/1.4 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, 
 }
 .switch:checked { background: var(--accent); }
 .switch:checked::before { transform: translateX(13px); }
+.switch:disabled { opacity: 0.4; cursor: default; }
 .switch:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 1px; }
 
 /* ---------- segmented control (radio) ---------- */

@@ -38,6 +38,14 @@
     vi: "Chỉ dòng tiếng Việt.",
     bilingual: "Tiếng Anh ở trên (nhỏ hơn), tiếng Việt ở dưới.",
   };
+  const BILINGUAL_VI_FIRST_HINT = "Tiếng Việt ở trên (nhỏ hơn), tiếng Anh ở dưới.";
+  const modeHint = (mode, viFirst) => (mode === "bilingual" && viFirst ? BILINGUAL_VI_FIRST_HINT : MODE_HINTS[mode]);
+  const checkedMode = () => (document.querySelector('input[name="mode"]:checked') || {}).value;
+  function renderOrder() {
+    const bilingual = checkedMode() === "bilingual";
+    $("viFirst").disabled = !bilingual;
+    $("mode-hint").textContent = modeHint(checkedMode(), $("viFirst").checked);
+  }
   const POLL_MS = 1000;
   const SLIDER_SAVE_DEBOUNCE_MS = 300; // giữ phím mũi tên → chỉ ghi một lần sau khi nhả
   const NEED_VIDEO = "Mở một video YouTube để xem trạng thái phụ đề, kiểm tra bản dịch hoặc nạp file phụ đề.";
@@ -60,7 +68,8 @@
 
   function renderSettings(settings) {
     for (const radio of document.querySelectorAll('input[name="mode"]')) radio.checked = radio.value === settings.mode;
-    $("mode-hint").textContent = MODE_HINTS[settings.mode];
+    $("viFirst").checked = settings.viFirst;
+    renderOrder();
     fontSelect.value = String(settings.fontScale);
     $("showTerms").checked = settings.showTerms;
     $("hideNative").checked = settings.hideNative;
@@ -83,13 +92,17 @@
   for (const radio of document.querySelectorAll('input[name="mode"]')) {
     radio.addEventListener("change", () => {
       if (!radio.checked) return;
-      $("mode-hint").textContent = MODE_HINTS[radio.value];
+      renderOrder();
       save({ mode: radio.value });
     });
   }
   fontSelect.addEventListener("change", () => save({ fontScale: Number(fontSelect.value) }));
   $("showTerms").addEventListener("change", (e) => save({ showTerms: e.target.checked }));
   $("hideNative").addEventListener("change", (e) => save({ hideNative: e.target.checked }));
+  $("viFirst").addEventListener("change", (e) => {
+    renderOrder();
+    save({ viFirst: e.target.checked });
+  });
 
   /**
    * Thanh kéo (D39, sửa 2026-11-15). Hạn mức của storage.sync là 120 lần ghi/phút, nên:

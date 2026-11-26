@@ -15,6 +15,7 @@
     hideNative: true,
     bottomOffset: 4, // % chiều cao player, 2–40 (D43)
     bgOpacity: 75, // % độ đục nền chữ và khung thuật ngữ, 0–100 bước 5 (D43)
+    viFirst: false, // song ngữ: true → dòng tiếng Việt ở trên, tiếng Anh ở dưới
   });
 
   /** Tên bước của job — dùng chung cho nút trên player và thẻ trạng thái trong popup (D38). */
@@ -122,6 +123,7 @@
       hideNative: typeof s.hideNative === "boolean" ? s.hideNative : DEFAULT_SETTINGS.hideNative,
       bottomOffset: isNum(s.bottomOffset) ? clamp(Math.round(s.bottomOffset), 2, 40) : DEFAULT_SETTINGS.bottomOffset,
       bgOpacity: isNum(s.bgOpacity) ? clamp(Math.round(s.bgOpacity / 5) * 5, 0, 100) : DEFAULT_SETTINGS.bgOpacity,
+      viFirst: typeof s.viFirst === "boolean" ? s.viFirst : DEFAULT_SETTINGS.viFirst,
     };
   }
 

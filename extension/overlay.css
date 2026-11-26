@@ -111,9 +111,12 @@
 }
 .vietsub-line.vietsub-empty { display: none; }
 
-/* song ngữ: EN (trên) nhỏ và nhạt hơn VI (dưới) */
-.vietsub-root[data-mode="bilingual"] .vietsub-line-en { font-size: 0.82em; }
-.vietsub-root[data-mode="bilingual"] .vietsub-line-en span { color: #e0e0e0; }
+/* song ngữ: dòng ở trên luôn nhỏ và nhạt hơn. Mặc định EN ở trên; "Tiếng Việt ở trên" chỉ đổi vị trí */
+.vietsub-root[data-order="vi-first"] .vietsub-subs { display: flex; flex-direction: column-reverse; }
+.vietsub-root[data-mode="bilingual"]:not([data-order="vi-first"]) .vietsub-line-en,
+.vietsub-root[data-mode="bilingual"][data-order="vi-first"] .vietsub-line-vi { font-size: 0.82em; }
+.vietsub-root[data-mode="bilingual"]:not([data-order="vi-first"]) .vietsub-line-en span,
+.vietsub-root[data-mode="bilingual"][data-order="vi-first"] .vietsub-line-vi span { color: #e0e0e0; }
 .vietsub-root[data-mode="en"] .vietsub-line-vi,
 .vietsub-root[data-mode="vi"] .vietsub-line-en { display: none; }
 

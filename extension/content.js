@@ -430,6 +430,7 @@
   function applySettings() {
     if (ui.root) {
       ui.root.dataset.mode = settings.mode;
+      ui.root.dataset.order = settings.viFirst ? "vi-first" : "en-first";
       ui.root.style.setProperty("--vietsub-scale", String(settings.fontScale / 100));
       ui.root.style.setProperty("--vietsub-bottom", `${settings.bottomOffset}%`);
       ui.root.style.setProperty("--vietsub-bg", String(settings.bgOpacity / 100));

@@ -101,7 +101,14 @@ test("normalizeSettings: thiếu/sai → mặc định, hợp lệ → giữ", (
     hideNative: false,
     bottomOffset: 4,
     bgOpacity: 75,
+    viFirst: false,
   });
+});
+
+test("normalizeSettings: viFirst (song ngữ, tiếng Việt ở trên) mặc định false, chỉ nhận boolean", () => {
+  assert.equal(DEFAULT_SETTINGS.viFirst, false);
+  assert.equal(normalizeSettings({ viFirst: true }).viFirst, true);
+  assert.equal(normalizeSettings({ viFirst: "yes" }).viFirst, false);
 });
 
 test("videoIdFromUrl: trang xem video có/không tham số khác; trang khác → null", () => {

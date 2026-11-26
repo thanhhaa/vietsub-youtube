@@ -70,7 +70,9 @@ body {
 .vf-cue { flex: none; opacity: 0.6; }
 .vf-cue.vf-current { opacity: 1; }
 .vf-en, .vf-vi { overflow-wrap: anywhere; }
-.vf-root[data-mode="bilingual"] .vf-en { font-size: 0.82em; color: #e0e0e0; }
+/* song ngữ: dòng ở trên luôn nhỏ và nhạt hơn */
+.vf-root[data-mode="bilingual"]:not([data-order="vi-first"]) .vf-en,
+.vf-root[data-mode="bilingual"][data-order="vi-first"] .vf-vi { font-size: 0.82em; color: #e0e0e0; }
 .vf-root[data-mode="en"] .vf-vi,
 .vf-root[data-mode="vi"] .vf-en { display: none; }
 `;
@@ -136,6 +138,7 @@ body {
       const { mk } = dom;
       const settings = view.settings || C.DEFAULT_SETTINGS;
       dom.root.dataset.mode = settings.mode;
+      dom.root.dataset.order = settings.viFirst ? "vi-first" : "en-first";
       dom.root.style.setProperty("--vf-font", `${fontPx(settings)}px`);
 
       dom.notice.textContent = notice || "";
@@ -146,8 +149,9 @@ body {
         ...items.map((i) => {
           const cue = view.cues[i] || {};
           const node = mk("div", i === win3.current ? "vf-cue vf-current" : "vf-cue");
-          if (cue.en) node.appendChild(mk("div", "vf-en", cue.en));
-          if (cue.vi) node.appendChild(mk("div", "vf-vi", cue.vi));
+          const en = cue.en ? mk("div", "vf-en", cue.en) : null;
+          const vi = cue.vi ? mk("div", "vf-vi", cue.vi) : null;
+          for (const line of settings.viFirst ? [vi, en] : [en, vi]) if (line) node.appendChild(line);
           return node;
         }),
       );
@@ -186,7 +190,7 @@ body {
       const s = view.settings || {};
       const key = notice
         ? `n|${notice}|${s.fontScale}`
-        : `w|${win3.items.join(",")}|${win3.current}|${s.mode}|${s.fontScale}|${s.showTerms}`;
+        : `w|${win3.items.join(",")}|${win3.current}|${s.mode}|${s.viFirst}|${s.fontScale}|${s.showTerms}`;
       if (dirty || key !== lastKey) {
         dirty = false;
         lastKey = key;
