@@ -98,3 +98,112 @@ def test_review_job_error_message(make_manager: Any) -> None:
     review.release.set()
     failed = wait_job(manager, job.job_id, "error")
     assert "câu 152" in (failed.message or "")
+
+
+# --- key của job: Keychain → .env, chụp lúc bắt đầu (task 4.5, D117) ------------------
+
+from fastapi.testclient import TestClient  # noqa: E402
+from pydantic import SecretStr  # noqa: E402
+
+from tests.conftest import SettingsFactory  # noqa: E402
+from vietsub.api import create_app  # noqa: E402
+from vietsub.key_store import MemoryKeyStore  # noqa: E402
+
+EXT = "abcdefghijklmnopabcdefghijklmnop"
+
+
+class KeyRecordingPipeline:
+    """Thay `Pipeline`: ghi key OpenAI mà job nhận, chờ `release` rồi xong."""
+
+    keys: list[str] = []
+    started = threading.Event()
+    release = threading.Event()
+
+    def __init__(self, settings: Any, video_id: str, **_: Any) -> None:
+        self.settings = settings
+
+    def run(self) -> Any:
+        KeyRecordingPipeline.keys.append(self.settings.require_api_key())
+        KeyRecordingPipeline.started.set()
+        assert KeyRecordingPipeline.release.wait(5)
+        return type("R", (), {"meta": type("M", (), {"cost_usd": 0.0})()})()
+
+
+@pytest.fixture
+def key_jobs(settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch):
+    import vietsub.pipeline
+
+    KeyRecordingPipeline.keys = []
+    KeyRecordingPipeline.started = threading.Event()
+    KeyRecordingPipeline.release = threading.Event()
+    monkeypatch.setattr(vietsub.pipeline, "Pipeline", KeyRecordingPipeline)
+    store = MemoryKeyStore()
+    settings = settings_factory(extension_id=EXT, openai_api_key=SecretStr("sk-env-A"))
+    client = TestClient(create_app(settings, key_store=store))
+    client.__enter__()
+    yield client, store
+    KeyRecordingPipeline.release.set()
+    client.__exit__(None, None, None)
+
+
+def test_job_uses_keychain_key_over_env(key_jobs: Any) -> None:
+    """Scenario "Keychain ưu tiên hơn .env": fake client nhận B."""
+    client, store = key_jobs
+    store.set("openai", SecretStr("sk-chain-B"), "t")
+    job = client.post("/jobs", json={"video_id": VID}).json()
+    assert KeyRecordingPipeline.started.wait(5)
+    KeyRecordingPipeline.release.set()
+    manager = client.app.state.jobs
+    wait_job(manager, job["job_id"], "done")
+    assert KeyRecordingPipeline.keys == ["sk-chain-B"]
+
+
+def test_key_change_during_job_does_not_affect_it(key_jobs: Any) -> None:
+    client, store = key_jobs
+    store.set("openai", SecretStr("sk-chain-B"), "t")
+    job = client.post("/jobs", json={"video_id": VID}).json()
+    assert KeyRecordingPipeline.started.wait(5)
+    store.set("openai", SecretStr("sk-chain-C"), "t2")  # đổi key khi job đang chạy
+    KeyRecordingPipeline.release.set()
+    wait_job(client.app.state.jobs, job["job_id"], "done")
+    assert KeyRecordingPipeline.keys == ["sk-chain-B"]
+
+
+def test_job_falls_back_to_env(key_jobs: Any) -> None:
+    client, _ = key_jobs
+    KeyRecordingPipeline.release.set()
+    job = client.post("/jobs", json={"video_id": VID}).json()
+    wait_job(client.app.state.jobs, job["job_id"], "done")
+    assert KeyRecordingPipeline.keys == ["sk-env-A"]
+
+
+@pytest.mark.parametrize(("path", "payload"), [
+    ("/jobs", {"video_id": VID, "keys": {"openai": "sk-test-SECRET123"}}),
+    (f"/subs/{VID}/review/retranslate", {"ids": [1], "keys": {"openai": "sk-test-SECRET123"}}),
+])
+def test_request_with_keys_field_rejected(key_jobs: Any, path: str, payload: dict[str, Any]) -> None:
+    """Scenario "Yêu cầu có trường key": 422, phản hồi không lặp lại giá trị."""
+    client, _ = key_jobs
+    if path.startswith("/subs"):
+        from vietsub.cache import VideoCache
+
+        cache = VideoCache(client.app.state.jobs.settings.cache_dir, VID)
+        cache.write_step("sentences", [])
+        cache.step_path("cues").write_text("{}", encoding="utf-8")
+    resp = client.post(path, json=payload)
+    assert resp.status_code == 422 and "SECRET123" not in resp.text
+    assert client.app.state.jobs.jobs == {}
+
+
+def test_job_error_message_redacts_key(key_jobs: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    client, store = key_jobs
+    store.set("openai", SecretStr("sk-test-SECRET123"), "t")
+
+    def boom(self: Any) -> Any:
+        raise RuntimeError("Error code: 401 - Incorrect API key provided: sk-test-SECRET123")
+
+    monkeypatch.setattr(KeyRecordingPipeline, "run", boom)
+    job = client.post("/jobs", json={"video_id": VID}).json()
+    done = wait_job(client.app.state.jobs, job["job_id"], "error")
+    assert "SECRET123" not in (done.message or "")
+    assert "SECRET123" not in client.get(f"/jobs/{job['job_id']}").text

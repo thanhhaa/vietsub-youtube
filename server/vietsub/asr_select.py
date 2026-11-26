@@ -93,7 +93,8 @@ def transcribe_with_fallback(
         names = ", ".join(dict.fromkeys(PROVIDER_KEY_ENV[n] for n in order))
         raise TranscriptionError(
             "Chưa cấu hình key cho dịch vụ transcription nào trong VIETSUB_TRANSCRIBE_PROVIDERS "
-            f"({', '.join(order)}) — đặt ít nhất một trong các biến: {names} (server/.env)."
+            f"({', '.join(order)}) — nhập key ở tab \"Dịch vụ AI\" trong popup, hoặc đặt ít nhất một "
+            f"trong các biến: {names} (server/.env)."
         )
     full_audio = prepare_audio()
     for name in order:

@@ -95,6 +95,8 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8765
     extension_id: str = ""
+    # Kho key của dịch vụ AI (remove-glossary-add-word-lookup D108); bản cloud thêm giá trị mới.
+    key_store: Literal["keychain"] = "keychain"
 
     # --- Đường dẫn (D12) -------------------------------------------------
     cache_dir: Path = Path("~/.vietsub/cache")
@@ -212,7 +214,8 @@ class Settings(BaseSettings):
         """Trả key dạng chuỗi cho client OpenAI; lỗi rõ ràng (không lộ giá trị) nếu thiếu."""
         if self.openai_api_key is None or not self.openai_api_key.get_secret_value():
             raise RuntimeError(
-                "Chưa cấu hình OPENAI_API_KEY trong server/.env (xem docs/api-key.md)."
+                "Chưa có key OpenAI: nhập ở tab \"Dịch vụ AI\" trong popup hoặc đặt OPENAI_API_KEY "
+                "trong server/.env (xem docs/api-key.md)."
             )
         return self.openai_api_key.get_secret_value()
 

@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from vietsub.cache import VideoCache
 from vietsub.config import Settings
+from vietsub.key_store import KeyStore, redact, resolved_settings
 from vietsub.models import JobKind, JobStatus
 
 log = logging.getLogger(__name__)
@@ -62,9 +63,16 @@ Runner = Callable[[str, str | None, RunCallbacks], float]
 ReviewRunner = Callable[[JobSpec, RunCallbacks], float]
 
 
-def default_runner(settings: Settings) -> Runner:
+def job_settings(settings: Settings, store: KeyStore | None) -> Settings:
+    """Key của mọi dịch vụ chụp một lần lúc job bắt đầu: Keychain → `.env` (D117)."""
+    return resolved_settings(store, settings) if store is not None else settings
+
+
+def default_runner(settings: Settings, store: KeyStore | None = None) -> Runner:
     def run(video_id: str, force: str | None, cb: RunCallbacks) -> float:
         from vietsub.pipeline import Pipeline
+
+        snapshot = job_settings(settings, store)
 
         holder: list[Pipeline] = []
 
@@ -73,19 +81,20 @@ def default_runner(settings: Settings) -> Runner:
             if holder:
                 cb.on_cost(holder[0].meta.cost_usd)
 
-        pipeline = Pipeline(settings, video_id, force=force, on_progress=progress)
+        pipeline = Pipeline(snapshot, video_id, force=force, on_progress=progress)
         holder.append(pipeline)
         return pipeline.run().meta.cost_usd
 
     return run
 
 
-def default_review_runner(settings: Settings) -> ReviewRunner:
+def default_review_runner(settings: Settings, store: KeyStore | None = None) -> ReviewRunner:
     def run(spec: JobSpec, cb: RunCallbacks) -> float:
         from vietsub import review_actions
 
         if spec.kind == "retranslate":
-            return review_actions.retranslate(settings, spec.video_id, list(spec.ids), cb)
+            snapshot = job_settings(settings, store)
+            return review_actions.retranslate(snapshot, spec.video_id, list(spec.ids), cb)
         raise ValueError(f"Loại job không hợp lệ: {spec.kind}")
 
     return run
@@ -97,10 +106,13 @@ class JobManager:
         settings: Settings,
         runner: Runner | None = None,
         review_runner: ReviewRunner | None = None,
+        *,
+        key_store: KeyStore | None = None,
     ) -> None:
         self.settings = settings
-        self.runner = runner or default_runner(settings)
-        self.review_runner = review_runner or default_review_runner(settings)
+        self.key_store = key_store
+        self.runner = runner or default_runner(settings, key_store)
+        self.review_runner = review_runner or default_review_runner(settings, key_store)
         self.jobs: dict[str, JobStatus] = {}
         self._active: dict[str, str] = {}  # video_id → job_id chưa xong
         self._queue: asyncio.Queue[tuple[str, JobSpec]] = asyncio.Queue()
@@ -191,6 +203,14 @@ class JobManager:
         job.stage = stage
         job.progress = round(max(job.progress, overall), 4)  # chỉ tăng
 
+    def _clean_error(self, exc: Exception) -> str:
+        """Lỗi từ SDK có thể chứa một phần key: bỏ key trước khi lưu vào job/log (D117)."""
+        try:
+            snapshot = job_settings(self.settings, self.key_store)
+        except Exception:  # noqa: BLE001 — Keychain lỗi vẫn phải làm sạch theo mẫu
+            snapshot = self.settings
+        return redact(str(exc), snapshot)
+
     async def _work(self) -> None:
         while True:
             job_id, spec = await self._queue.get()
@@ -208,9 +228,10 @@ class JobManager:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # thông điệp nêu bước và nguyên nhân (PipelineError)
-                log.warning("Job %s (%s) lỗi: %s", job_id, job.video_id, exc)
+                message = self._clean_error(exc)
+                log.warning("Job %s (%s) lỗi: %s", job_id, job.video_id, message)
                 job.status = "error"
-                job.message = str(exc)
+                job.message = message
             else:
                 job.status = "done"
                 job.stage = "done"

@@ -355,6 +355,13 @@ class _StopAfterCurrent:
 RunFn = Callable[[Settings, str], PipelineResult]
 
 
+def with_keys(settings: Settings) -> Settings:
+    """Key cho lệnh dòng lệnh: Keychain → `server/.env`, chụp một lần (D117)."""
+    from vietsub.key_store import make_key_store, resolved_settings
+
+    return resolved_settings(make_key_store(settings), settings)
+
+
 def _default_run(settings: Settings, video_id: str) -> PipelineResult:
     return run_pipeline(settings, video_id, on_progress=_Progress())
 
@@ -457,7 +464,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "cleanup-glossary":
         return cmd_cleanup_glossary(config.get_settings(), dry_run=args.dry_run)
     if args.command == "refresh-stale":
-        return cmd_refresh_stale(config.get_settings(), dry_run=args.dry_run, yes=args.yes)
+        return cmd_refresh_stale(with_keys(config.get_settings()), dry_run=args.dry_run, yes=args.yes)
     if args.command == "push":
         if bool(args.videos) == args.all:
             parser.error("push: truyền ID video hoặc --all (chỉ một trong hai)")
@@ -480,7 +487,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     settings = config.get_settings()
     if args.command == "run":
-        return cmd_run(settings, video_id, force=force)
+        return cmd_run(with_keys(settings), video_id, force=force)
     return cmd_review(settings, video_id)
 
 

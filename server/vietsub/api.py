@@ -14,6 +14,14 @@
 | GET  | /videos | `{videos, totals}`: mọi video trong cache, mới nhất trước; chỉ đọc (D78) |
 | GET  | /videos/{video_id}/files/{name} | tải `en.srt` / `vi.srt` / `cues.json` (attachment); 404 tên lạ hoặc chưa dịch (D84) |
 | GET  | /dashboard | trang HTML tĩnh liệt kê video, gọi `/videos` cùng origin; kèm CSP (D77, D82) |
+| POST | /lookup | `{text, sentence, src, tgt, model?}` → `{text, lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error, message}` (D110) |
+| GET  | /keys | `{keys: [{provider, present, source, mask, updated_at}]}` — không bao giờ có key đầy đủ (D108) |
+| GET  | /keys/public-key | `{public_key}`: RSA 3072 SPKI base64 để popup mã hoá key (D124) |
+| PUT  | /keys/{provider} | `{wrapped_key, iv, ciphertext}` → cất vào Keychain, trả trạng thái; payload hỏng → 400 |
+| DELETE | /keys/{provider} | xoá mục Keychain (key trong `server/.env` không xoá được), trả trạng thái |
+| POST | /keys/{provider}/verify | gửi request đọc tới dịch vụ bằng key đang dùng → `{valid, reason, message, status}` (D109) |
+
+Endpoint `/keys*` và `/lookup` chỉ nhận request có `Origin: chrome-extension://<extension_id>` (D125).
 
 CORS chỉ cho origin `chrome-extension://<extension_id>`; không bao giờ `*`.
 Không phản hồi nào chứa API key (key chỉ nằm trong `Settings.openai_api_key`, `SecretStr`).
@@ -21,22 +29,30 @@ Không phản hồi nào chứa API key (key chỉ nằm trong `Settings.openai_
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from vietsub import __version__
 from vietsub.cache import VideoCache, read_json
 from vietsub.config import Settings
 from vietsub.downloads import DOWNLOAD_MEDIA_TYPES, content_disposition, download_filename
 from vietsub.ids import is_valid_video_id
+from vietsub.asr_base import HttpRequest
+from vietsub.llm import LLMClient
+from vietsub.lookup import LookupRequest, WordLookupError
 from vietsub.jobs import JobConflict, JobManager, JobSpec
+from vietsub.key_store import KeyStore, KeyStoreError, make_key_store, now_iso
+from vietsub import key_store as ks
+from vietsub import providers
+from vietsub.transport_crypto import EncryptedKey, TransportError, TransportKeys
 from vietsub.library import VideoLibrary, list_videos
 from vietsub.pipeline import parse_force
 from vietsub.validate import AllowlistError
@@ -50,6 +66,8 @@ DASHBOARD_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; "
 
 
 class JobRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # gửi kèm `keys` → 422 (D117)
+
     video_id: str
     force: bool | str | None = None
 
@@ -69,6 +87,8 @@ class JobView(BaseModel):
 
 
 class RetranslateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     ids: list[int]
 
 
@@ -86,8 +106,30 @@ def _check_video_id(video_id: str) -> None:
         raise HTTPException(status_code=422, detail=f"ID video không hợp lệ: {video_id!r}")
 
 
-def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI:
-    jobs = manager or JobManager(settings)
+def create_app(
+    settings: Settings,
+    manager: JobManager | None = None,
+    *,
+    key_store: KeyStore | None = None,
+    http: HttpRequest | None = None,
+    llm_factory: Callable[[str], LLMClient] | None = None,
+) -> FastAPI:
+    """`key_store`/`http`/`llm_factory`: thay Keychain, `urllib` và OpenAI trong test."""
+    store = key_store or make_key_store(settings)
+    jobs = manager or JobManager(settings, key_store=store)
+    transport = TransportKeys(store)
+    extension_origin = f"chrome-extension://{settings.extension_id}" if settings.extension_id else None
+
+    def require_extension_origin(request: Request) -> None:
+        """D125: chỉ popup/content script của extension đã cấu hình; thiếu `Origin` cũng bị từ chối."""
+        origin = request.headers.get("origin")
+        if extension_origin is None or origin != extension_origin:
+            raise HTTPException(status_code=403, detail="Chỉ extension Vietsub được gọi endpoint này")
+
+    def _provider(provider: str) -> str:
+        if provider not in providers.PROVIDERS:
+            raise HTTPException(status_code=404, detail=f"Không có dịch vụ {provider!r}")
+        return provider
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -99,11 +141,19 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
 
     app = FastAPI(title="vietsub", version=__version__, lifespan=lifespan)
     app.state.jobs = jobs
-    origins = [f"chrome-extension://{settings.extension_id}"] if settings.extension_id else []
+    app.state.key_store = store
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        """422 không lặp lại giá trị đã gửi (`input`, `ctx`), để key gửi nhầm không bị trả về (D117)."""
+        errors = [{"loc": list(e.get("loc", ())), "msg": e.get("msg", ""), "type": e.get("type", "")}
+                  for e in exc.errors()]
+        return JSONResponse({"detail": errors}, status_code=422)
+    origins = [extension_origin] if extension_origin else []
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_methods=["GET", "POST", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type"],
     )
 
@@ -257,5 +307,73 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
         except AllowlistError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
         return {"ok": True, "removed": removed}
+
+    # --- Key dịch vụ AI (D108, D109, D124, D125) ---------------------------------
+
+    extension_only = [Depends(require_extension_origin)]
+
+    def _openai_client(key: str) -> LLMClient:
+        from vietsub.llm import OpenAILLM
+        from vietsub.lookup import LOOKUP_TIMEOUT_SECONDS
+
+        return OpenAILLM(key, timeout=LOOKUP_TIMEOUT_SECONDS, max_retries=0)
+
+    lookup_client = llm_factory or _openai_client
+    lookup_status = {"no_key": 400, "invalid_key": 502, "quota": 502, "rate_limit": 429,
+                     "timeout": 504, "bad_response": 502}
+
+    @app.post("/lookup", dependencies=extension_only)
+    def post_lookup(req: LookupRequest) -> JSONResponse:
+        """Tra từ (D110): key lấy theo Keychain → `.env` ở mỗi lần tra; request không kèm key."""
+        from vietsub.lookup import lookup
+
+        key = ks.resolve(store, settings, "openai")
+        try:
+            result = lookup(req, api_key=key.get_secret_value() if key else None,
+                            default_model=settings.translate_model, client_factory=lookup_client)
+        except WordLookupError as exc:
+            return JSONResponse({"error": exc.code, "message": str(exc)}, status_code=lookup_status[exc.code])
+        return JSONResponse(result.model_dump())
+
+    def _status(provider: str) -> dict[str, Any]:
+        return ks.status(store, settings, provider).model_dump()
+
+    @app.get("/keys", dependencies=extension_only)
+    def get_keys() -> dict[str, Any]:
+        return {"keys": [row.model_dump() for row in ks.status_all(store, settings)]}
+
+    @app.get("/keys/public-key", dependencies=extension_only)
+    def get_public_key() -> dict[str, str]:
+        try:
+            return {"public_key": transport.public_key_b64()}
+        except KeyStoreError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    @app.put("/keys/{provider}", dependencies=extension_only)
+    def put_key(provider: str, payload: EncryptedKey) -> dict[str, Any]:
+        _provider(provider)
+        try:
+            key = transport.decrypt(provider, payload)
+            store.set(provider, key, now_iso())
+        except TransportError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except KeyStoreError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from None
+        return _status(provider)
+
+    @app.delete("/keys/{provider}", dependencies=extension_only)
+    def delete_key(provider: str) -> dict[str, Any]:
+        _provider(provider)
+        try:
+            store.delete(provider)
+        except KeyStoreError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from None
+        return _status(provider)
+
+    @app.post("/keys/{provider}/verify", dependencies=extension_only)
+    def verify_key(provider: str) -> dict[str, Any]:
+        _provider(provider)
+        result = providers.verify(provider, ks.resolve(store, settings, provider), http=http)
+        return {**result.model_dump(), "status": _status(provider)}
 
     return app

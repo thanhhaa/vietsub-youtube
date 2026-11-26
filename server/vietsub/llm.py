@@ -51,10 +51,15 @@ def usage_from_response(usage: Any) -> Usage:
 class OpenAILLM:
     """Cài đặt thật dùng Responses API của SDK `openai` (design D8)."""
 
-    def __init__(self, api_key: str) -> None:
+    def __init__(self, api_key: str, *, timeout: float | None = None, max_retries: int | None = None) -> None:
         from openai import OpenAI
 
-        self._client = OpenAI(api_key=api_key)
+        options: dict[str, Any] = {}
+        if timeout is not None:
+            options["timeout"] = timeout
+        if max_retries is not None:
+            options["max_retries"] = max_retries
+        self._client = OpenAI(api_key=api_key, **options)
 
     def parse(
         self,

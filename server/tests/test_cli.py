@@ -463,3 +463,18 @@ def test_refresh_nothing_stale(settings: Settings, capsys: pytest.CaptureFixture
     run = FakeRun()
     assert cli.cmd_refresh_stale(settings, run=run, ask=lambda _q: "y") == 0
     assert "Không có video nào có phụ đề cũ." in capsys.readouterr().out and run.calls == []
+
+
+def test_cli_uses_keychain_before_env(settings_factory: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lệnh dòng lệnh dùng cùng thứ tự Keychain → `.env` (D117)."""
+    from pydantic import SecretStr
+
+    from vietsub import cli, key_store
+    from vietsub.key_store import MemoryKeyStore
+
+    store = MemoryKeyStore()
+    store.set("deepgram", SecretStr("dg-chain"), "t")
+    monkeypatch.setattr(key_store, "make_key_store", lambda s: store)
+    s = cli.with_keys(settings_factory(deepgram_api_key=SecretStr("dg-env")))
+    assert s.provider_key("deepgram") == "dg-chain"
+    assert s.provider_key("whisper") is not None  # OPENAI_API_KEY giả của conftest vẫn dùng được

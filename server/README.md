@@ -173,6 +173,33 @@ uv run vietsub refresh-stale                # hỏi y/N rồi làm mới lần l
   hình của lần dịch trước trong `meta.json`; bước cũ là `source` thì cộng phí audio. Một video lỗi không chặn video
   sau; cuối lệnh in số thành công, số lỗi kèm lý do và chi phí thực tế. Ctrl+C lần đầu: dừng sau video đang chạy.
 
+## Key dịch vụ AI và tra từ (remove-glossary-add-word-lookup)
+
+Key của OpenAI, Deepgram, Rev.ai, AssemblyAI nhập ở tab **Dịch vụ AI** trong popup. Server cất key vào **macOS
+Keychain** (service `vietsub`); extension không lưu key ở đâu cả. Mọi job, lệnh `vietsub run`/`refresh-stale`, tra
+từ và kiểm tra key lấy key theo thứ tự **Keychain → `server/.env`**, chụp một lần lúc bắt đầu job. Key trong
+`server/.env` hiện ở popup với nguồn "từ `server/.env`" và không xoá được từ popup.
+
+Popup mã hoá key trước khi gửi: AES-GCM 256 cho key, khoá AES bọc bằng RSA-OAEP SHA-256 với public key của server
+(RSA 3072, private key nằm trong Keychain, mục `transport-private-key`). Lần đầu macOS có thể hỏi quyền cho Python
+truy cập Keychain: chọn **Always Allow**.
+
+Các endpoint dưới đây chỉ nhận request có `Origin: chrome-extension://<VIETSUB_EXTENSION_ID>`; origin khác hoặc thiếu
+`Origin` → 403, kể cả trang `/dashboard`.
+
+| Method | Path | Mô tả | Chi phí |
+|---|---|---|---|
+| GET | `/keys` | `{keys: [{provider, present, source, mask, updated_at}]}`; `mask` = tối đa 6 ký tự đầu + `****` | $0 |
+| GET | `/keys/public-key` | `{public_key}` (SPKI base64) | $0 |
+| PUT | `/keys/{provider}` | `{wrapped_key, iv, ciphertext}` → cất vào Keychain; payload hỏng, `provider` lệch hoặc quá 5 phút → 400 | $0 |
+| DELETE | `/keys/{provider}` | xoá mục Keychain, trả trạng thái mới (về `.env` nếu có) | $0 |
+| POST | `/keys/{provider}/verify` | gửi request đọc tới dịch vụ (OpenAI `GET /v1/models`, Deepgram `GET /v1/projects`, Rev.ai `GET …/account`, AssemblyAI `GET /v2/transcript?limit=1`) → `{valid, reason, message}` | $0 |
+| POST | `/lookup` | `{text, sentence, src: "en", tgt: "vi", model?}` → `{lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error: no_key \| invalid_key \| quota \| rate_limit \| timeout \| bad_response, message}` | tốn phí rất nhỏ (một request ngắn) |
+
+Tra từ gọi model trong request (mặc định `VIETSUB_TRANSLATE_MODEL`), timeout 20 giây, không retry; chi phí không ghi
+vào `meta.json` của video. Body `POST /jobs` và `/review/retranslate` có trường lạ (vd. `keys`) → 422, và mọi lỗi 422
+không lặp lại giá trị đã gửi.
+
 ## 5. Kiểm tra bản dịch (add-translation-review)
 
 Sau mỗi job, server phát hiện bằng code — **$0, không gọi model** — các vấn đề theo câu: từ tiếng Anh trong câu
