@@ -174,7 +174,7 @@
     card.actions.appendChild(btn);
     return btn;
   }
-  const btnReload = makeButton("Tải lại trang");
+  const btnReload = $("header-reload"); // ở header, thấy được ở mọi tab
   const btnDownload = makeButton("Tải cues.json"); // add-export-dir D56
   btnDownload.className = "btn btn-secondary";
   btnDownload.title = "Lưu cues.json của video vào thư mục tải về, để nạp ở dòng Đầy đủ trên máy khác";
@@ -245,8 +245,7 @@
     btnDownload.hidden = true;
     hideFloating();
     btnReload.hidden = false;
-    btnReload.className = "btn btn-primary";
-    setDetail("Tải lại trang video để dùng Vietsub.");
+    setDetail("Bấm \"Tải lại trang\" ở trên cùng để dùng Vietsub.");
   }
 
   function hideFloating() {

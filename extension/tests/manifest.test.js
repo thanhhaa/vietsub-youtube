@@ -124,3 +124,12 @@ test("Chọn từ dùng pointer events: preventDefault trên pointerdown làm m�
   assert.doesNotMatch(js, /ui\.en\.addEventListener\("mouse(down|over|up)"/);
   assert.doesNotMatch(js, /document\.addEventListener\("mouseup"/);
 });
+
+test("Nút Tải lại trang nằm ở header, trước tab Phụ đề (thấy được ở mọi tab)", () => {
+  const html = fs.readFileSync(path.join(ROOT, "popup.html"), "utf8");
+  const header = (html.match(/<header>[\s\S]*?<\/header>/) || [""])[0];
+  const reload = header.indexOf('id="header-reload"');
+  assert.ok(reload > 0, "header thiếu #header-reload");
+  assert.ok(reload < header.indexOf('id="tab-subs"'), "nút phải đứng trước tab Phụ đề");
+  assert.match(fs.readFileSync(path.join(ROOT, "popup.js"), "utf8"), /const btnReload = \$\("header-reload"\)/);
+});
