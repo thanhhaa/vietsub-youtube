@@ -230,6 +230,24 @@ Bỏ hẳn dữ liệu glossary cũ, không giữ để tương thích. Thêm l�
 Lệnh chạy một lần lúc triển khai (Migration Plan bước 4). Sau đó server không còn biết tới `glossary_llm.json`: bước `summary` không đọc nó, và `stale_from` của video cũ là `translation` vì thiếu `summary.json`.
 - *Phương án khác:* tự xoá khi server khởi động. Bị loại vì xoá dữ liệu nên chạy bằng một lệnh chủ ý, có `--dry-run` để xem trước.
 
+### D127. Prompt cho video đời thường; hư từ không vào danh sách giữ nguyên
+Bổ sung sau khi xem thử video vlog 29RNfxge9ws (2026-11-27): 32/113 câu VI còn từ tiếng Anh ("comfort", "desperation", "version of myself", "of"). Có ba nguyên nhân:
+1. **Prompt `summary.md` chỉ viết cho bài giảng.** Với vlog, mô hình vẫn chọn từ đời thường làm thuật ngữ ("grief", "self-improvement", "ballerina", "wounded"…).
+   - Sửa: thêm bước "Trước hết xác định loại video" ở đầu mục "Chọn thuật ngữ nào". Bài giảng chuyên ngành vẫn chọn đầy đủ theo tiêu chí cũ (nhắc rõ "loss", "weight"…). Video đời thường chỉ chọn thuật ngữ chuyên ngành thật, thường 0–3 từ, được phép trả rỗng; chủ đề chính hay từ trong tiêu đề không vì thế mà thành thuật ngữ.
+   - Tóm tắt viết hoàn toàn bằng tiếng Việt, không chèn "(grief)".
+   - Phần tiêu chí và danh sách KHÔNG chọn của D115 giữ nguyên.
+2. **Prompt `translate.md` dạy ngược.** Ví dụ "Đúng" ở quy tắc 2 giữ "linear classifier" mà không nói rằng nó có trong `terms`, và quy tắc 4 chỉ có ví dụ máy học.
+   - Sửa: ghi rõ `terms` của ví dụ đó.
+   - Thêm ví dụ từ đời thường, từ cảm xúc và hư từ ("comfort" → "sự an ủi", "my younger self" → "tôi của ngày trước").
+   - Thêm bước tự rà trước khi trả về, và nói rằng từ tiếng Anh trong tóm tắt không phải danh sách giữ nguyên.
+3. **Hư từ trong danh sách cho phép thành thuật ngữ bắt buộc.** Danh sách cho phép của người dùng có "of", nên theo D115 mọi câu có "of" đều bị yêu cầu giữ "of".
+   - Sửa: `terms.keep_list` bỏ hư từ một chữ (`FUNCTION_WORDS`: mạo từ, giới từ, liên từ, đại từ, trợ động từ) ở cả hai nguồn.
+   - Từ đó vẫn được phép (bảng Kiểm tra không báo), chỉ không bị ép giữ. Cụm nhiều chữ ("out of") không bị ảnh hưởng.
+
+Đo trên 29RNfxge9ws (chỉ đọc cache, `gpt-5.4-mini`, bỏ "of" khỏi danh sách cho phép): số câu còn từ tiếng Anh giảm từ 32–39 xuống 6/113, và `keep_terms` rỗng. Bài giảng 6FkRvTtUc-o giữ được 50–74 thuật ngữ, so với 57–68 của prompt cũ. Một bản nháp đặt quy tắc đời thường áp cho mọi video đã làm bài giảng mất "loss", "weight", "gradient" (chỉ còn 31–46 mục), nên quy tắc này chỉ áp cho nhánh video đời thường. Chi tiết trong `docs/eval-notes.md`.
+- *Phương án khác:* tự dịch lại một lần câu có cờ `english_word`. Để cho change "Làm lại…" sau.
+- *Phương án khác:* không đưa danh sách cho phép vào `terms` nữa. Bị loại vì đổi phương án B + C đã chọn; chỉ chặn hư từ là đủ.
+
 ## Risks / Trade-offs
 
 - [Ai có quyền vào tài khoản macOS của bạn vẫn lấy được key] Keychain mở khoá theo mật khẩu đăng nhập, và key nằm trong bộ nhớ tiến trình Python khi đang dùng. → Không tránh được với bất kỳ cách nào có gọi API; mức này tương đương mọi ứng dụng desktop giữ key.

@@ -88,16 +88,30 @@ def surface_terms(text: str, terms: Sequence[TermLike]) -> list[str]:
     return list(seen.values())
 
 
+# Hư từ tiếng Anh một chữ: không bao giờ là thuật ngữ cần giữ (D127). Vẫn được phép xuất hiện trong
+# câu VI nếu nằm trong danh sách cho phép, nhưng không bị đưa vào `terms` bắt buộc của request dịch.
+FUNCTION_WORDS = frozenset("""
+a an the of to in on at by for from with without into onto about over under up down out off
+and or but nor so yet if then than as because while though although
+is are was were be been being am do does did have has had will would shall should can could may might must
+i me my mine you your yours he him his she her hers it its we us our ours they them their theirs
+this that these those there here what which who whom whose when where why how
+not no yes very just also too all any some each every both either neither
+""".split())
+
+
 def keep_list(auto: Iterable[KeepTerm], user: Iterable[str]) -> list[KeepTerm]:
     """Danh sách giữ nguyên của video (D115): tự động ∪ danh sách cho phép của người dùng.
 
     Trùng nhau (so chữ thường, gộp khoảng trắng) thì mục của người dùng thắng; cách viết khác của
     mục tự động vẫn được giữ để so khớp. Thứ tự: mục tự động trước, rồi mục chỉ có ở người dùng.
+    Hư từ một chữ (`FUNCTION_WORDS`, D127) bị bỏ ở cả hai nguồn.
     """
     def norm(text: str) -> str:
         return " ".join(text.split()).lower()
 
-    user_words = [" ".join(w.split()) for w in user if w.strip()]
+    auto = [t for t in auto if norm(t.en) not in FUNCTION_WORDS]
+    user_words = [" ".join(w.split()) for w in user if w.strip() and norm(w) not in FUNCTION_WORDS]
     user_keys = {norm(w): w for w in user_words}
     result: list[KeepTerm] = []
     seen: set[str] = set()

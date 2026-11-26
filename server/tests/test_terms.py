@@ -27,3 +27,12 @@ def test_matching_whole_words_plural_and_aliases() -> None:
     assert find_terms(text, AUTO) == ["gradient descent", "loss"]
     assert [text[m.start:m.end] for m in locate_terms(text, AUTO)] == ["GD", "losses", "gradient descents"]
     assert surface_terms(text, AUTO) == ["GD", "losses"]
+
+
+def test_keep_list_skips_function_words_from_any_source() -> None:
+    """D127: hư từ ("of", "the"…) không bao giờ thành thuật ngữ bắt buộc giữ, kể cả khi người dùng
+    lỡ bấm "Luôn cho phép" — nếu không, mọi câu có "of" bị ép giữ "of" trong bản dịch."""
+    auto = [KeepTerm(en="The"), *AUTO]
+    merged = keep_list(auto, ["of", " Of ", "thinking", "out of", "the internet"])
+    assert [t.en for t in merged] == ["gradient descent", "loss", "thinking", "out of", "the internet"]
+    assert surface_terms("A part of it has to wait.", merged) == []

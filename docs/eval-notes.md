@@ -937,3 +937,30 @@ Mỗi lần tra khoảng 2 giây. Câu thử khác câu few-shot trong `prompts/
 Nhận xét: IPA giọng Anh, dấu chấm tách âm tiết, dạng gốc số ít và từ loại đều đúng ở cả 12 từ. Nghĩa với từ đa
 nghĩa ("question", "problem sets") dao động giữa các lần gọi dù prompt có ví dụ gần như trùng — cần soát thêm
 (chấp nhận, hay thử reasoning `low` / thêm quy tắc "từ đa nghĩa: nghĩa thường gặp / nghĩa theo ngữ cảnh").
+
+## Prompt cho video đời thường (D127, task 2.9) — 2026-11-27
+
+Chỉ đọc cache, không ghi đè; model `gpt-5.4-mini`; tổng chi phí khoảng 0,4 USD. Mỗi lần chạy cho kết quả hơi khác nhau, nên đo nhiều lần.
+
+**Số câu VI còn từ tiếng Anh, vlog 29RNfxge9ws (113 câu):**
+
+| Bản | `keep_terms` | Câu còn tiếng Anh |
+|---|---|---|
+| Bản đang lưu (prompt cũ) | 9 mục | 32–39 |
+| Prompt mới, "of" vẫn trong danh sách cho phép | 0–4 | 3 và 16 ("of" bị ép giữ ở khoảng 35 câu) |
+| Prompt mới, bỏ "of" (như `FUNCTION_WORDS`) | 0 | 6 |
+
+6 câu còn sót: "self-improvement" (4 câu, từ trong tiêu đề), "ballerina", "dancer". Bảng Kiểm tra vẫn báo các câu này
+để bấm "Dịch lại".
+
+**Số thuật ngữ tự động:**
+
+| Video | Prompt cũ | Prompt mới |
+|---|---|---|
+| 6FkRvTtUc-o (bài giảng 60 phút) | 63, 68, 57, 66 | 74, 50 |
+| dtAJ2dOd3ko (nói chuyện về công cụ AI) | 26 | 19 |
+| eOyrkSMsEas (mẹo học) | 22 | 16 |
+| 29RNfxge9ws (vlog) | 9 (bản lưu) | 0, 0, 0 |
+
+Bản nháp áp quy tắc "chỉ thuật ngữ thật" cho mọi video làm bài giảng mất "loss", "weight", "gradient", "overfitting"
+(31–46 mục), nên bị bỏ.

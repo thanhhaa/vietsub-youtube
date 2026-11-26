@@ -16,6 +16,14 @@ Mỗi video SHALL có danh sách thuật ngữ giữ nguyên tiếng Anh, gộp 
 - **WHEN** danh sách cho phép có "internet", danh sách tự động không có, và câu gốc là "The internet changed everything."
 - **THEN** câu tiếng Việt chứa nguyên văn "internet"
 
+#### Scenario: Hư từ trong danh sách cho phép
+- **WHEN** danh sách cho phép có "of" và câu gốc là "A part of it has to wait."
+- **THEN** request dịch không yêu cầu giữ "of" (hư từ một chữ không vào danh sách giữ nguyên)
+
+#### Scenario: Video đời thường
+- **WHEN** video là vlog chia sẻ cá nhân, có tiêu đề "Self improvement means letting go of yourself"
+- **THEN** prompt chọn thuật ngữ cho phép danh sách tự động rỗng, và yêu cầu không coi chủ đề chính hay từ trong tiêu đề là thuật ngữ
+
 ### Requirement: Giữ thuật ngữ trong danh sách giữ nguyên
 Với mỗi thuật ngữ trong danh sách giữ nguyên của video xuất hiện trong câu gốc, request dịch SHALL yêu cầu câu tiếng Việt chứa thuật ngữ đó nguyên văn bằng tiếng Anh, không dịch và không thêm nghĩa trong ngoặc. Khi bản dịch vẫn bỏ mất thuật ngữ, hệ thống MUST NOT dịch lại và MUST NOT ghi cảnh báo vì lý do đó.
 
