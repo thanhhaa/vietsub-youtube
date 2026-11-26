@@ -30,13 +30,18 @@ Làm theo [`docs/api-key.md`](../docs/api-key.md) — tóm tắt:
 (umask 077; touch .env)     # trong thư mục server/, quyền 600
 ```
 
-Mở `server/.env` bằng editor, thêm `OPENAI_API_KEY=sk-...`. Mọi biến khác (mặc định trong
-[`.env.example`](.env.example)) là tuỳ chọn, ví dụ:
+Mở `server/.env` bằng editor, thêm `OPENAI_API_KEY=sk-...` và key của dịch vụ transcription muốn dùng
+(xem [mục 2.1](#21-dịch-vụ-transcription)). Mọi biến khác (mặc định trong [`.env.example`](.env.example)) là
+tuỳ chọn, ví dụ:
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `VIETSUB_TRANSLATE_MODEL` | `gpt-5.4-mini` | model dịch và tạo glossary |
-| `VIETSUB_TRANSCRIBE_MODEL` | `whisper-1` | model transcription (cần timestamp, xem design D2) |
+| `VIETSUB_TRANSCRIBE_MODEL` | `whisper-1` | model của dịch vụ `whisper` (cần timestamp, xem design D2) |
+| `DEEPGRAM_API_KEY`, `REVAI_ACCESS_TOKEN`, `ASSEMBLYAI_API_KEY` | (trống) | key của Deepgram, Rev.ai, AssemblyAI (không có tiền tố `VIETSUB_`, như `OPENAI_API_KEY`). Trống hoặc chỉ có khoảng trắng = chưa cấu hình |
+| `VIETSUB_TRANSCRIBE_PROVIDERS` | `deepgram,revai,assemblyai,whisper` | thứ tự thử dịch vụ transcription, phân tách bằng dấu phẩy. Để trống = mặc định; tên lạ hoặc trùng → lỗi khi khởi động |
+| `VIETSUB_TRANSCRIBE_MAX_ATTEMPTS` | `5` | số lần gọi tối đa một request khi gặp lỗi tạm thời (chờ 5 s, 15 s, 45 s, 135 s giữa các lần) |
+| `VIETSUB_TRANSCRIBE_TIMEOUT_SECONDS` | `600` | thời gian chờ tối đa của mỗi request tới dịch vụ transcription |
 | `VIETSUB_ALLOW_AUTO_CAPTIONS` | `false` | cho phép dùng phụ đề tự sinh của YouTube thay vì transcription |
 | `VIETSUB_EXTENSION_ID` | (trống) | không bắt buộc — extension gọi server qua service worker có `host_permissions` nên không bị CORS chặn; chỉ đặt nếu muốn origin `chrome-extension://<id>` được CORS cho phép |
 | `VIETSUB_COST_WARN_USD` | `2.0` | in cảnh báo khi chi phí một video vượt ngưỡng (không chặn) |
@@ -45,6 +50,45 @@ Mở `server/.env` bằng editor, thêm `OPENAI_API_KEY=sk-...`. Mọi biến kh
 
 Kiểm tra biến môi trường shell không ghi đè `.env`: `printenv OPENAI_API_KEY > /dev/null && echo có || echo không`
 → phải ra `không`.
+
+### 2.1 Dịch vụ transcription
+
+Video không có phụ đề tác giả được chép lời bằng dịch vụ đầu tiên dùng được trong
+`VIETSUB_TRANSCRIBE_PROVIDERS` (mặc định Deepgram → Rev.ai → AssemblyAI → Whisper):
+
+| Dịch vụ | Key | Cách gửi | Giá ước tính (`pricing.yaml`) |
+|---|---|---|---|
+| `deepgram` (nova-3) | `DEEPGRAM_API_KEY` | nguyên file, một request | 0,0043 USD/phút |
+| `revai` (machine, verbatim) | `REVAI_ACCESS_TOKEN` | nguyên file, job bất đồng bộ | 0,00333 USD/phút |
+| `assemblyai` (assemblyai-stt-3-7) | `ASSEMBLYAI_API_KEY` | nguyên file, job bất đồng bộ | 0,0035 USD/phút |
+| `whisper` (`VIETSUB_TRANSCRIBE_MODEL`) | `OPENAI_API_KEY` (chung với bước dịch) | cắt mảnh < 25 MB, có gợi ý ngữ cảnh | 0,006 USD/phút |
+
+Quy tắc:
+
+- **Thiếu key** → bỏ qua dịch vụ đó, không gửi request.
+- **Sai key / key bị thu hồi / hết credit hoặc quota** → chuyển sang dịch vụ kế tiếp và chép lại **toàn bộ** video
+  bằng dịch vụ đó. Một video chỉ dùng transcript của đúng một dịch vụ.
+- **Lỗi tạm thời** (quá thời gian chờ, lỗi mạng, 5xx, 429 do gọi quá nhanh) → **không** chuyển dịch vụ: chờ rồi gọi
+  lại chính dịch vụ đó (có `Retry-After` thì chờ ít nhất bằng giá trị đó), tới `VIETSUB_TRANSCRIBE_MAX_ATTEMPTS` lần
+  thì job báo lỗi. Chạy lại job sau đó.
+- Lỗi khác (vd. 400 do file hỏng) → job dừng, không chuyển dịch vụ.
+- Hết dịch vụ để thử → job báo lỗi liệt kê lý do của từng dịch vụ.
+- Rev.ai và AssemblyAI: mã job được lưu ở `audio/<dịch vụ>.job.json` ngay khi gửi xong. Job bị dừng giữa chừng thì
+  chạy lại sẽ hỏi tiếp job cũ, không gửi lại audio (tránh trả phí hai lần). Kết quả lưu ở `audio/<dịch vụ>.json`.
+- Transcript giữ nguyên dạng nói tắt (gonna, wanna, kinda) và dấu câu của dịch vụ; từ đệm um/uh bị lọc trước khi
+  ghép câu.
+- `meta.json` ghi `transcriber` (vd. `deepgram/nova-3`) và `transcriber_skipped` (dịch vụ bị bỏ qua kèm lý do
+  `missing_key` / `auth` / `no_credit`); `review.md` có dòng "Dịch vụ transcription". Chi phí audio tính theo giá của
+  dịch vụ đã dùng.
+
+Đổi thứ tự hay thêm key **không** làm video đã chép lời bị coi là cũ. Muốn chép lại một video bằng dịch vụ mới:
+`uv run vietsub run <id> --force source` (tốn phí chép lời lẫn dịch lại).
+
+Quay về cách cũ (chỉ Whisper): đặt `VIETSUB_TRANSCRIBE_PROVIDERS=whisper`, không cần sửa code hay cache.
+
+Thử tự chuyển dịch vụ mà không sửa `.env`: biến môi trường của lệnh thắng `.env`, ví dụ
+`DEEPGRAM_API_KEY=invalid uv run vietsub run <id> --force source` → `meta.json` ghi `deepgram: auth` và dùng dịch vụ kế
+tiếp.
 
 ## 3. Dùng bằng dòng lệnh
 
@@ -203,6 +247,9 @@ Tải file bằng dòng lệnh: `curl -OJ http://127.0.0.1:8765/videos/<id>/file
 
 - **yt-dlp lỗi sau khi YouTube thay đổi:** `uv lock --upgrade-package yt-dlp && uv sync`.
 - **`Không tìm thấy ffmpeg`:** `brew install ffmpeg`.
+- **`Chưa cấu hình key cho dịch vụ transcription nào`:** thêm ít nhất một key ở [mục 2.1](#21-dịch-vụ-transcription)
+  vào `server/.env`, hoặc kiểm tra `VIETSUB_TRANSCRIBE_PROVIDERS`.
+- **`… vẫn lỗi tạm thời sau N lần gọi`:** dịch vụ đang chập chờn; chạy lại job sau (job bất đồng bộ sẽ hỏi tiếp job cũ).
 - **Nút Vietsub báo không kết nối được server (`Vietsub ✕`):** kiểm tra `serve` đang chạy và địa chỉ trong popup
   extension khớp `VIETSUB_HOST`/`VIETSUB_PORT` (mặc định `http://127.0.0.1:8765`).
 - **Đổi cấu hình rồi chạy lại tốn phí:** xem design D12 — bước nào có cấu hình đổi thì bước đó và các bước sau chạy lại.

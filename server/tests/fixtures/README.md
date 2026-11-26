@@ -29,3 +29,11 @@ Ghi chú (task 6.2) — phụ đề tự sinh khác phụ đề tác giả:
 Ghi chú `info_no_subs.json` (task 6.2): không tìm được video thật nào không có cả phụ đề tự sinh (đã thử ~16 video,
 gồm `knb0zqjDeNE` — có phụ đề tự sinh). Với pipeline, trường hợp này chỉ khác ở hai trường phụ đề
 rỗng → luôn đi nhánh transcription, kể cả khi `allow_auto_captions` bật; nên fixture tự dựng là đủ cho việc chọn nguồn.
+
+## Dịch vụ transcription (add-transcribe-providers)
+
+`deepgram_29RNfxge9ws_short.json`, `revai_29RNfxge9ws_short.json`, `assemblyai_29RNfxge9ws_short.json`: phản hồi
+thật của Deepgram nova-3, Rev.ai machine (verbatim) và AssemblyAI stt-3-7 cho 29RNfxge9ws, lấy từ benchmark
+2026-11-26 (`~/.vietsub/benchmark-asr-2026-11-26/`) và cắt còn các từ bắt đầu trong 240–262 s và 312–320 s. Đoạn này
+có "kinda", "wanna" (Deepgram, Rev.ai) và từ đệm "Um," (Rev.ai, AssemblyAI). Trường thời lượng giữ nguyên giá trị
+gốc của cả video.

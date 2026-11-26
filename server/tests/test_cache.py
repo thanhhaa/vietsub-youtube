@@ -258,3 +258,29 @@ def test_stale_from_uses_given_prompts(settings: Settings) -> None:
     assert cache.stale_from(settings, **real) is None
     assert cache.stale_from(settings, **{**real, "glossary_prompt": "prompt khác"}) == "glossary"
     assert cache.stale_from(settings, **{**real, "translate_prompt": "prompt khác"}) == "translation"
+
+
+# --- add-transcribe-providers 1.4: khoá bước `source` giữ nguyên (D102) ------------------------
+
+
+def test_source_key_unchanged_by_transcribe_providers(settings_factory: SettingsFactory) -> None:
+    """Video đã chép lời bằng whisper không bị báo cũ: khoá `source` với cấu hình mặc định mới bằng
+    đúng khoá tính theo code trước thay đổi (trùng `meta.json` thật của 29RNfxge9ws, 6FkRvTtUc-o)."""
+    assert keys(settings_factory())["source"] == OLD_KEYS["source"]
+    variants = [
+        settings_factory(transcribe_providers=["whisper"]),
+        settings_factory(transcribe_providers=["assemblyai", "deepgram"]),
+        settings_factory(deepgram_api_key="dg-x", revai_access_token="rev-x",
+                         assemblyai_api_key="aai-x"),
+        settings_factory(transcribe_max_attempts=2, transcribe_timeout_seconds=30),
+    ]
+    for s in variants:
+        assert keys(s) == keys(settings_factory())
+    assert set(step_configs_source_keys()) == {
+        "allow_auto_captions", "sub_lang_priority", "transcribe_model", "audio_chunk_seconds"}
+
+
+def step_configs_source_keys() -> list[str]:
+    from vietsub.cache import step_configs
+
+    return list(step_configs(Settings(_env_file=None), **PROMPTS)["source"])

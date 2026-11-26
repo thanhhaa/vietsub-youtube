@@ -1,0 +1,138 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Transcription khi không có phụ đề tác giả
+Khi video không có phụ đề tiếng Anh do tác giả upload, hệ thống SHALL tải audio và tạo transcript bằng dịch vụ transcription, với timestamp tính theo thời gian của toàn video.
+
+#### Scenario: Video không có phụ đề tác giả
+- **WHEN** một video không có phụ đề tiếng Anh do tác giả upload được yêu cầu xử lý
+- **THEN** transcript được tạo bằng dịch vụ transcription
+- **AND** metadata kết quả ghi nguồn là `transcribed`
+
+#### Scenario: Audio dài vượt giới hạn kích thước của dịch vụ
+- **WHEN** dịch vụ được chọn là Whisper và audio của video vượt giới hạn kích thước một request của Whisper
+- **THEN** audio được chia thành nhiều đoạn, mỗi đoạn nằm dưới giới hạn
+- **AND** timestamp của mỗi đoạn được cộng offset để transcript ghép lại liên tục và tăng dần theo thời gian video
+
+#### Scenario: Dịch vụ không giới hạn kích thước gửi nguyên file
+- **WHEN** dịch vụ được chọn là Deepgram, Rev.ai hoặc AssemblyAI và audio của video dài 80 phút
+- **THEN** audio được gửi trong đúng một request, không chia đoạn
+
+### Requirement: Gợi ý ngữ cảnh cho transcription
+Khi gọi Whisper, hệ thống SHALL gửi kèm gợi ý ngữ cảnh gồm tiêu đề video, để tăng độ chính xác khi nhận dạng thuật ngữ. Gợi ý ngữ cảnh SHALL mở đầu bằng một câu mẫu tiếng Anh có dấu câu và chữ hoa đầu câu, để dịch vụ giữ dấu câu trong transcript. Tổng độ dài gợi ý MUST nằm trong giới hạn của dịch vụ. Các dịch vụ khác không nhận gợi ý ngữ cảnh.
+
+#### Scenario: Gửi tiêu đề làm gợi ý
+- **WHEN** hệ thống gọi Whisper cho một đoạn audio
+- **THEN** request chứa tiêu đề video trong phần gợi ý ngữ cảnh
+
+#### Scenario: Gợi ý có câu mẫu có dấu câu
+- **WHEN** hệ thống gọi Whisper cho đoạn audio đầu tiên của một video
+- **THEN** phần gợi ý ngữ cảnh bắt đầu bằng một câu mẫu có dấu phẩy, dấu chấm và chữ hoa đầu câu, tiếp theo là tiêu đề video
+
+#### Scenario: Đoạn sau mang đuôi transcript không dấu câu
+- **WHEN** hệ thống gọi Whisper cho đoạn audio thứ hai, và transcript của đoạn trước là chữ thường không dấu câu
+- **THEN** phần gợi ý ngữ cảnh vẫn bắt đầu bằng câu mẫu có dấu câu, sau đó mới đến tiêu đề và đuôi transcript đoạn trước
+- **AND** tổng độ dài gợi ý không vượt giới hạn cấu hình cho gợi ý
+
+#### Scenario: Dịch vụ khác không nhận gợi ý
+- **WHEN** hệ thống gọi Deepgram, Rev.ai hoặc AssemblyAI
+- **THEN** request không chứa câu mẫu, tiêu đề video hay danh sách thuật ngữ
+
+## ADDED Requirements
+
+### Requirement: Chọn dịch vụ transcription theo thứ tự ưu tiên
+Hệ thống SHALL thử các dịch vụ transcription theo thứ tự cấu hình, mặc định là Deepgram → Rev.ai → AssemblyAI → Whisper, và dùng dịch vụ đầu tiên chép lời thành công. Dịch vụ chưa có key trong cấu hình SHALL bị bỏ qua mà không gửi request nào.
+
+#### Scenario: Có đủ key, Deepgram chạy được
+- **WHEN** cả bốn dịch vụ đều có key, và một video không có phụ đề tác giả được xử lý
+- **THEN** transcript được tạo bằng Deepgram
+- **AND** không có request nào gửi tới Rev.ai, AssemblyAI hay Whisper
+
+#### Scenario: Thiếu key của dịch vụ đầu
+- **WHEN** chưa cấu hình key Deepgram, còn key Rev.ai thì có
+- **THEN** transcript được tạo bằng Rev.ai
+- **AND** không có request nào gửi tới Deepgram
+
+#### Scenario: Đổi thứ tự qua cấu hình
+- **WHEN** thứ tự dịch vụ được cấu hình là `assemblyai,deepgram` và cả hai đều có key
+- **THEN** transcript được tạo bằng AssemblyAI
+
+#### Scenario: Không dịch vụ nào có key
+- **WHEN** không dịch vụ nào trong thứ tự cấu hình có key
+- **THEN** job kết thúc với lỗi nêu rằng chưa cấu hình key cho dịch vụ transcription nào, kèm tên các biến cần đặt
+- **AND** không có request transcription nào được gửi
+
+### Requirement: Tự chuyển dịch vụ khi sai key hoặc hết credit
+Khi dịch vụ đang dùng từ chối vì key sai hoặc bị thu hồi, hoặc vì tài khoản hết credit/quota, hệ thống SHALL chuyển sang dịch vụ kế tiếp trong thứ tự và chép lại toàn bộ video bằng dịch vụ đó. Transcript của một video MUST đến từ đúng một dịch vụ. Hết dịch vụ để thử thì job SHALL báo lỗi liệt kê lý do của từng dịch vụ.
+
+#### Scenario: Deepgram hết credit
+- **WHEN** Deepgram trả lỗi hết credit cho một video và Rev.ai có key
+- **THEN** transcript được tạo bằng Rev.ai từ toàn bộ audio
+- **AND** metadata ghi dịch vụ đã dùng là Rev.ai và lý do bỏ qua Deepgram là hết credit
+
+#### Scenario: Key sai
+- **WHEN** Deepgram trả lỗi xác thực vì key sai
+- **THEN** hệ thống chuyển sang dịch vụ kế tiếp có key mà không thử lại Deepgram
+
+#### Scenario: Rev.ai báo hết số dư sau khi nhận job
+- **WHEN** job gửi lên Rev.ai kết thúc ở trạng thái thất bại với lý do hết số dư
+- **THEN** hệ thống chuyển sang dịch vụ kế tiếp trong thứ tự
+
+#### Scenario: Mọi dịch vụ đều không dùng được
+- **WHEN** Deepgram hết credit, Rev.ai sai key, chưa có key AssemblyAI, và Whisper hết quota
+- **THEN** job kết thúc với lỗi liệt kê từng dịch vụ kèm lý do không dùng được
+- **AND** không có transcript nào được ghi vào cache
+
+### Requirement: Chờ và gọi lại khi gặp lỗi tạm thời
+Khi request tới dịch vụ đang dùng gặp lỗi tạm thời (quá thời gian chờ, lỗi mạng, lỗi máy chủ 5xx, hoặc bị giới hạn tần suất gọi), hệ thống SHALL chờ rồi gọi lại chính dịch vụ đó, thời gian chờ tăng dần, tới số lần tối đa cấu hình. Lỗi tạm thời MUST NOT làm chuyển sang dịch vụ khác. Vượt số lần tối đa thì job báo lỗi nêu dịch vụ và lỗi cuối cùng.
+
+#### Scenario: Deepgram quá thời gian chờ một lần
+- **WHEN** request đầu tiên tới Deepgram quá thời gian chờ và request thứ hai thành công
+- **THEN** transcript được tạo bằng Deepgram
+- **AND** không có request nào gửi tới dịch vụ khác
+
+#### Scenario: Bị giới hạn tần suất gọi
+- **WHEN** dịch vụ trả lỗi giới hạn tần suất kèm thời gian chờ đề nghị
+- **THEN** hệ thống chờ ít nhất bằng thời gian đề nghị trước khi gọi lại
+
+#### Scenario: Lỗi tạm thời kéo dài
+- **WHEN** mọi lần gọi Deepgram đều gặp lỗi máy chủ cho tới số lần tối đa
+- **THEN** job kết thúc với lỗi nêu Deepgram và lỗi cuối cùng
+- **AND** không có request nào gửi tới Rev.ai, AssemblyAI hay Whisper
+
+### Requirement: Không gửi lại job transcription đã gửi
+Với dịch vụ xử lý bất đồng bộ (Rev.ai, AssemblyAI), hệ thống SHALL lưu mã job ngay sau khi gửi audio thành công. Khi chạy lại video mà job đó chưa có kết quả, hệ thống SHALL tiếp tục hỏi trạng thái job cũ thay vì gửi lại audio. Kết quả chép lời đã nhận SHALL được lưu để lần chạy lại không gọi dịch vụ.
+
+#### Scenario: Mất kết nối khi đang chờ kết quả
+- **WHEN** audio đã được gửi lên Rev.ai, rồi job bị dừng vì mất kết nối trong lúc hỏi trạng thái, và video được chạy lại
+- **THEN** hệ thống hỏi trạng thái đúng mã job đã lưu
+- **AND** không có request gửi audio mới nào tới Rev.ai
+
+#### Scenario: Đã có kết quả chép lời trong cache
+- **WHEN** kết quả chép lời của video đã được lưu và bước `source` được chạy lại vì một bước sau lỗi
+- **THEN** không có request nào gửi tới dịch vụ transcription
+
+### Requirement: Lọc từ đệm, giữ nguyên dạng nói tắt
+Transcript từ dịch vụ transcription SHALL giữ nguyên dạng nói tắt và dấu câu như dịch vụ trả về (ví dụ "gonna", "wanna", "kinda"), MUST NOT đổi sang dạng đầy đủ. Trước khi ghép câu, hệ thống SHALL bỏ các từ đệm "um", "uh" và biến thể kéo dài của chúng, kèm dấu câu dính theo, và viết hoa từ kế tiếp nếu từ đệm đứng đầu câu.
+
+#### Scenario: Dạng nói tắt được giữ
+- **WHEN** dịch vụ trả về câu "I'm gonna be honest, I kinda wanna stop."
+- **THEN** câu trong transcript vẫn chứa "gonna", "kinda" và "wanna"
+
+#### Scenario: Từ đệm bị bỏ
+- **WHEN** dịch vụ trả về câu "Um, so I, uh, think it works."
+- **THEN** câu trong transcript là "So I, think it works." hoặc tương đương, không còn "Um" và "uh"
+- **AND** thời gian của các từ còn lại giữ nguyên
+
+### Requirement: Không chép lại video cũ khi đổi dịch vụ
+Việc thêm dịch vụ hoặc đổi thứ tự dịch vụ MUST NOT làm video đã chép lời bị coi là có kết quả cũ. Video đã chép lời bằng bất kỳ dịch vụ nào SHALL chỉ được chép lại khi người dùng yêu cầu làm lại từ bước `source` cho video đó.
+
+#### Scenario: Video chép bằng whisper trước thay đổi này
+- **WHEN** một video đã chép lời bằng whisper trước thay đổi này, và job chạy lại video đó mà không chỉ định làm lại từ `source`
+- **THEN** video không bị báo là có kết quả cũ ở bước `source`
+- **AND** không có request nào gửi tới dịch vụ transcription
+
+#### Scenario: Làm lại từ source
+- **WHEN** người dùng yêu cầu làm lại từ `source` cho một video đã chép bằng whisper, và Deepgram có key
+- **THEN** video được chép lại bằng Deepgram

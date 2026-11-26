@@ -134,6 +134,16 @@ class Usage(BaseModel):
         )
 
 
+SkipReason = Literal["missing_key", "auth", "no_credit"]
+
+
+class SkippedTranscriber(BaseModel):
+    """Dịch vụ transcription bị bỏ qua và lý do (add-transcribe-providers D103)."""
+
+    provider: str
+    reason: SkipReason
+
+
 class Meta(BaseModel):
     """Nội dung `meta.json` / trường `meta` của `cues.json`."""
 
@@ -154,6 +164,9 @@ class Meta(BaseModel):
     step_keys: dict[str, str] = Field(default_factory=dict)
     # Token theo bước của kết quả hiện có trong cache; tổng tokens_* = tổng các bước.
     step_usage: dict[str, Usage] = Field(default_factory=dict)
+    # Dịch vụ đã chép lời, dạng "<provider>/<model>" (D103); video cũ / không chép lời → None.
+    transcriber: str | None = None
+    transcriber_skipped: list[SkippedTranscriber] = Field(default_factory=list)
 
 
 class VideoResult(BaseModel):

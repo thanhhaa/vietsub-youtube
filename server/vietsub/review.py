@@ -70,6 +70,25 @@ def issue_text(issue: ReviewIssue) -> str:
     return text + (" (đã bỏ qua)" if issue.ignored else "")
 
 
+_SKIP_REASONS = {
+    "missing_key": "chưa có key",
+    "auth": "key sai",
+    "no_credit": "hết credit",
+}
+
+
+def _transcriber_line(meta: Meta) -> list[str]:
+    """Dòng "Dịch vụ transcription" (add-transcribe-providers D103); video không có → không ghi."""
+    if not meta.transcriber:
+        return []
+    line = f"- Dịch vụ transcription: {meta.transcriber}"
+    if meta.transcriber_skipped:
+        line += " (bỏ qua " + ", ".join(
+            f"{s.provider}: {_SKIP_REASONS.get(s.reason, s.reason)}" for s in meta.transcriber_skipped
+        ) + ")"
+    return [line]
+
+
 def render_review_text(
     video_id: str,
     meta: Meta,
@@ -103,6 +122,7 @@ def render_review_text(
         f"- Video: https://www.youtube.com/watch?v={video_id}",
         f"- Nguồn transcript: {meta.source or '?'}"
         + (f" ({meta.source_lang})" if meta.source_lang else ""),
+        *_transcriber_line(meta),
         f"- Model: {meta.model or '?'} · pipeline_version {meta.pipeline_version}",
         f"- Câu đã dịch: {translated}/{len(sentences)}",
         f"- Cảnh báo: {n_sent('missing_term')} câu thiếu thuật ngữ, {n_sent('length_ratio')} câu "
