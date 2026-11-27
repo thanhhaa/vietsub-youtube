@@ -148,3 +148,10 @@ test("Task 8.3: mô tả, header popup và README không còn nói khung thuật
   for (const tab of ["**Phụ đề**", "**Glossary**", "**Dịch vụ AI**"]) assert.ok(readme.includes(tab), `README thiếu tab ${tab}`);
   assert.match(readme, /## Tra từ trên phụ đề/);
 });
+
+test("Khung thuật ngữ rộng tới 90% như vùng phụ đề, nghĩa thường gặp không xuống dòng (nghiệm thu 10.2)", () => {
+  const css = fs.readFileSync(path.join(ROOT, "overlay.css"), "utf8");
+  const block = (css.match(/\.vietsub-terms\s*\{[^}]*\}/) || [""])[0];
+  const w = Number((block.match(/max-width:\s*(\d+)%/) || [])[1]);
+  assert.ok(w >= 90, `.vietsub-terms max-width = ${w}%`);
+});

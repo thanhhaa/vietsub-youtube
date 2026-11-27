@@ -89,7 +89,8 @@
 .vietsub-terms {
   align-self: flex-start;
   margin-left: 2.5%;
-  max-width: 45%;
+  /* rộng bằng vùng phụ đề: nghĩa thường gặp nằm trên một dòng (45% làm "Share my thoughts … của mình" xuống dòng) */
+  max-width: 90%;
   padding: 0.35em 0.65em;
   border-left: 3px solid #ffd54a;
   border-radius: 4px;

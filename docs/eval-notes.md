@@ -964,3 +964,14 @@ Chỉ đọc cache, không ghi đè; model `gpt-5.4-mini`; tổng chi phí kho�
 
 Bản nháp áp quy tắc "chỉ thuật ngữ thật" cho mọi video làm bài giảng mất "loss", "weight", "gradient", "overfitting"
 (31–46 mục), nên bị bỏ.
+
+## Nghiệm thu (remove-glossary-add-word-lookup) — 2026-11-28
+
+- 4.7 Keychain thật (lưu, xoá từ popup; Python riêng D108): đạt.
+- 6.1 Ba tab popup, 6.4 tab Glossary: đạt.
+- 7.5 Kết quả tra từ ("question", "problem sets" và các từ mẫu D126): đạt.
+- 9.2 README gốc: đã đọc duyệt.
+- 10.2 Nghiệm thu trên Chrome thật: đạt. Phát hiện khung thuật ngữ trên overlay xuống dòng với nghĩa thường gặp
+  ("Share my thoughts /ʃeə maɪ θɔːts/ (phrase): Chia sẻ suy nghĩ của mình") vì `max-width: 45%`; đã nới lên 90%.
+- 10.3 Sau khi làm mới 29RNfxge9ws bằng prompt D127, số câu còn từ tiếng Anh giảm rất nhiều; còn 8 câu đều là
+  "self-improvement" (từ trong tiêu đề, `keep_terms` rỗng nên do bước dịch tự giữ). Kết quả: đạt.
