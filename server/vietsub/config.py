@@ -80,7 +80,6 @@ class Settings(BaseSettings):
     context_after: int = 3
     max_retries: int = 2
     min_split_size: int = 5
-    term_retries: int = 1
 
     # --- Kiểm tra ---------------------------------------------------------
     min_length_ratio: float = 0.6
@@ -96,10 +95,11 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8765
     extension_id: str = ""
+    # Kho key của dịch vụ AI (remove-glossary-add-word-lookup D108); bản cloud thêm giá trị mới.
+    key_store: Literal["keychain"] = "keychain"
 
-    # --- Đường dẫn (D12, D10) ---------------------------------------------
+    # --- Đường dẫn (D12) -------------------------------------------------
     cache_dir: Path = Path("~/.vietsub/cache")
-    overrides_path: Path = Path("~/.vietsub/glossary_overrides.yaml")
     allowlist_path: Path = Path("~/.vietsub/english_allowlist.yaml")
     # Thư mục xuất en.srt/vi.srt/cues.json theo <video_id>/ (add-export-dir D52); rỗng = tắt.
     export_dir: Path | None = Path("~/Documents/Vietsub")
@@ -169,7 +169,7 @@ class Settings(BaseSettings):
             return [part.strip() for part in value.split(",") if part.strip()]
         return value
 
-    @field_validator("cache_dir", "overrides_path", "allowlist_path", "export_dir", mode="after")
+    @field_validator("cache_dir", "allowlist_path", "export_dir", mode="after")
     @classmethod
     def _expand_user(cls, value: Path | None) -> Path | None:
         return value.expanduser() if value is not None else None
@@ -214,7 +214,8 @@ class Settings(BaseSettings):
         """Trả key dạng chuỗi cho client OpenAI; lỗi rõ ràng (không lộ giá trị) nếu thiếu."""
         if self.openai_api_key is None or not self.openai_api_key.get_secret_value():
             raise RuntimeError(
-                "Chưa cấu hình OPENAI_API_KEY trong server/.env (xem docs/api-key.md)."
+                "Chưa có key OpenAI: nhập ở tab \"Dịch vụ AI\" trong popup hoặc đặt OPENAI_API_KEY "
+                "trong server/.env (xem docs/api-key.md)."
             )
         return self.openai_api_key.get_secret_value()
 

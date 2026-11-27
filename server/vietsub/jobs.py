@@ -4,7 +4,7 @@
 - Registry trong bộ nhớ; gửi trùng cho video đang có job chưa xong → trả lại job đó.
 - Video đã có `cues.json` và không yêu cầu làm lại → job `done` ngay, không vào hàng đợi
   (trạng thái `done` suy từ cache, kể cả sau khi server khởi động lại).
-- Hàng đợi chứa `JobSpec` theo loại (D32): `translate` → `Pipeline`; `retranslate`, `suggest` →
+- Hàng đợi chứa `JobSpec` theo loại (D32): `translate` → `Pipeline`; `retranslate` →
   `review_actions`. Mỗi video tối đa một job chưa xong, dùng chung cho mọi loại.
 """
 
@@ -15,24 +15,23 @@ import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
 
 from vietsub.cache import VideoCache
 from vietsub.config import Settings
+from vietsub.key_store import KeyStore, redact, resolved_settings
 from vietsub.models import JobKind, JobStatus
 
 log = logging.getLogger(__name__)
 
 # Tỉ trọng tiến độ theo bước → `progress` tổng tăng dần từ 0 đến 1.
 STAGE_SPANS: dict[str, tuple[float, float]] = {
-    "overrides": (0.0, 0.0),
+    "allowlist": (0.0, 0.0),
     "source": (0.0, 0.15),
     "sentences": (0.15, 0.17),
-    "glossary": (0.17, 0.25),
-    "translation": (0.25, 0.97),
+    "summary": (0.17, 0.2),
+    "translation": (0.2, 0.97),
     "cues": (0.97, 1.0),
     "retranslate": (0.0, 1.0),
-    "suggest": (0.0, 1.0),
     "done": (1.0, 1.0),
 }
 
@@ -51,7 +50,6 @@ class JobSpec:
     video_id: str
     force: str | None = None
     ids: tuple[int, ...] = ()
-    phrases: tuple[str, ...] = ()
 
 
 @dataclass
@@ -62,13 +60,20 @@ class RunCallbacks:
 
 # (video_id, force, callbacks) → chi phí cuối (USD). Raise khi lỗi.
 Runner = Callable[[str, str | None, RunCallbacks], float]
-# (spec, callbacks) → (chi phí của riêng job, kết quả hoặc None). Raise khi lỗi.
-ReviewRunner = Callable[[JobSpec, RunCallbacks], tuple[float, dict[str, Any] | None]]
+# (spec, callbacks) → chi phí của riêng job. Raise khi lỗi.
+ReviewRunner = Callable[[JobSpec, RunCallbacks], float]
 
 
-def default_runner(settings: Settings) -> Runner:
+def job_settings(settings: Settings, store: KeyStore | None) -> Settings:
+    """Key của mọi dịch vụ chụp một lần lúc job bắt đầu: Keychain → `.env` (D117)."""
+    return resolved_settings(store, settings) if store is not None else settings
+
+
+def default_runner(settings: Settings, store: KeyStore | None = None) -> Runner:
     def run(video_id: str, force: str | None, cb: RunCallbacks) -> float:
         from vietsub.pipeline import Pipeline
+
+        snapshot = job_settings(settings, store)
 
         holder: list[Pipeline] = []
 
@@ -77,21 +82,20 @@ def default_runner(settings: Settings) -> Runner:
             if holder:
                 cb.on_cost(holder[0].meta.cost_usd)
 
-        pipeline = Pipeline(settings, video_id, force=force, on_progress=progress)
+        pipeline = Pipeline(snapshot, video_id, force=force, on_progress=progress)
         holder.append(pipeline)
         return pipeline.run().meta.cost_usd
 
     return run
 
 
-def default_review_runner(settings: Settings) -> ReviewRunner:
-    def run(spec: JobSpec, cb: RunCallbacks) -> tuple[float, dict[str, Any] | None]:
+def default_review_runner(settings: Settings, store: KeyStore | None = None) -> ReviewRunner:
+    def run(spec: JobSpec, cb: RunCallbacks) -> float:
         from vietsub import review_actions
 
         if spec.kind == "retranslate":
-            return review_actions.retranslate(settings, spec.video_id, list(spec.ids), cb), None
-        if spec.kind == "suggest":
-            return review_actions.suggest(settings, spec.video_id, list(spec.phrases), cb)
+            snapshot = job_settings(settings, store)
+            return review_actions.retranslate(snapshot, spec.video_id, list(spec.ids), cb)
         raise ValueError(f"Loại job không hợp lệ: {spec.kind}")
 
     return run
@@ -103,10 +107,13 @@ class JobManager:
         settings: Settings,
         runner: Runner | None = None,
         review_runner: ReviewRunner | None = None,
+        *,
+        key_store: KeyStore | None = None,
     ) -> None:
         self.settings = settings
-        self.runner = runner or default_runner(settings)
-        self.review_runner = review_runner or default_review_runner(settings)
+        self.key_store = key_store
+        self.runner = runner or default_runner(settings, key_store)
+        self.review_runner = review_runner or default_review_runner(settings, key_store)
         self.jobs: dict[str, JobStatus] = {}
         self._active: dict[str, str] = {}  # video_id → job_id chưa xong
         self._queue: asyncio.Queue[tuple[str, JobSpec]] = asyncio.Queue()
@@ -151,7 +158,7 @@ class JobManager:
         return self._enqueue(JobSpec(kind="translate", video_id=video_id, force=force))
 
     def submit_review(self, spec: JobSpec) -> JobStatus:
-        """Job `retranslate`/`suggest` (D32). Video có job chưa xong → `JobConflict`."""
+        """Job `retranslate` (D32). Video có job chưa xong → `JobConflict`."""
         if spec.kind == "translate":
             raise ValueError("Dùng submit() cho job dịch")
         busy = self.active_job(spec.video_id)
@@ -197,6 +204,14 @@ class JobManager:
         job.stage = stage
         job.progress = round(max(job.progress, overall), 4)  # chỉ tăng
 
+    def _clean_error(self, exc: Exception) -> str:
+        """Lỗi từ SDK có thể chứa một phần key: bỏ key trước khi lưu vào job/log (D117)."""
+        try:
+            snapshot = job_settings(self.settings, self.key_store)
+        except Exception:  # noqa: BLE001 — Keychain lỗi vẫn phải làm sạch theo mẫu
+            snapshot = self.settings
+        return redact(str(exc), snapshot)
+
     async def _work(self) -> None:
         while True:
             job_id, spec = await self._queue.get()
@@ -206,24 +221,23 @@ class JobManager:
                 on_progress=lambda stage, p, job=job: self._update_progress(job, stage, p),
                 on_cost=lambda c, job=job: setattr(job, "cost_usd", round(c, 6)),
             )
-            result: dict[str, Any] | None = None
             try:
                 if spec.kind == "translate":
                     cost = await asyncio.to_thread(self.runner, job.video_id, spec.force, cb)
                 else:
-                    cost, result = await asyncio.to_thread(self.review_runner, spec, cb)
+                    cost = await asyncio.to_thread(self.review_runner, spec, cb)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # thông điệp nêu bước và nguyên nhân (PipelineError)
-                log.warning("Job %s (%s) lỗi: %s", job_id, job.video_id, exc)
+                message = self._clean_error(exc)
+                log.warning("Job %s (%s) lỗi: %s", job_id, job.video_id, message)
                 job.status = "error"
-                job.message = str(exc)
+                job.message = message
             else:
                 job.status = "done"
                 job.stage = "done"
                 job.progress = 1.0
                 job.cost_usd = round(cost, 6)
-                job.result = result
             finally:
                 self._active.pop(job.video_id, None)
                 self._queue.task_done()

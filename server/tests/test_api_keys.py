@@ -1,0 +1,273 @@
+"""Endpoint key dịch vụ AI (task 4.3, spec ai-providers, design D108, D109, D124, D125)."""
+
+from __future__ import annotations
+
+import base64
+import json
+import time
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+
+from tests.conftest import SettingsFactory
+from tests.test_transport_crypto import encrypt_like_webcrypto
+from vietsub.api import create_app
+from vietsub.asr_base import HttpResponse, TransientError
+from vietsub.jobs import JobManager
+from vietsub.key_store import MemoryKeyStore
+
+EXT = "abcdefghijklmnopabcdefghijklmnop"
+ORIGIN = {"Origin": f"chrome-extension://{EXT}"}
+KEY = "sk-proj-AbCdEf123456"
+
+
+class FakeHttp:
+    """Thay `urllib`: trả status cố định, ghi lại request (không gọi mạng)."""
+
+    def __init__(self, status: int = 200, body: dict[str, Any] | None = None, error: bool = False) -> None:
+        self.status, self.body, self.error = status, body or {}, error
+        self.calls: list[tuple[str, str, dict[str, str]]] = []
+
+    def __call__(self, method: str, url: str, *, headers: dict[str, str], timeout: float,
+                 **_: Any) -> HttpResponse:
+        self.calls.append((method, url, dict(headers)))
+        if self.error:
+            raise TransientError("lỗi mạng")
+        return HttpResponse(self.status, {}, json.dumps(self.body).encode())
+
+
+@pytest.fixture
+def store() -> MemoryKeyStore:
+    return MemoryKeyStore()
+
+
+@pytest.fixture
+def client_for(settings_factory: SettingsFactory, store: MemoryKeyStore):
+    clients: list[TestClient] = []
+
+    def make(http: FakeHttp | None = None, **overrides: Any) -> TestClient:
+        s = settings_factory(**{"extension_id": EXT, **overrides})
+        app = create_app(s, JobManager(s, runner=lambda *a: 0.0), key_store=store, http=http or FakeHttp())
+        c = TestClient(app)
+        c.__enter__()
+        clients.append(c)
+        return c
+
+    yield make
+    for c in clients:
+        c.__exit__(None, None, None)
+
+
+def encrypted(client: TestClient, provider: str, key: str = KEY, ts: int | None = None) -> dict[str, str]:
+    public = client.get("/keys/public-key", headers=ORIGIN).json()["public_key"]
+    plain = {"provider": provider, "key": key, "ts": int(time.time() * 1000) if ts is None else ts}
+    return encrypt_like_webcrypto(public, plain).model_dump()
+
+
+def test_list_keys_masks_and_sources(client_for: Any, store: MemoryKeyStore) -> None:
+    """Scenario "Popup lấy danh sách key"."""
+    store.set("openai", SecretStr(KEY), "2026-11-26T10:00:00Z")
+    client = client_for(openai_api_key=SecretStr("sk-env-should-not-win"),
+                        deepgram_api_key=SecretStr("dg-env-0123456789abcdef"))
+    resp = client.get("/keys", headers=ORIGIN)
+    assert resp.status_code == 200
+    rows = {r["provider"]: r for r in resp.json()["keys"]}
+    assert list(rows) == ["openai", "deepgram", "revai", "assemblyai"]
+    assert rows["openai"] == {"provider": "openai", "present": True, "source": "keychain",
+                              "mask": "sk-pro****", "updated_at": "2026-11-26T10:00:00Z"}
+    assert rows["deepgram"]["source"] == "env" and rows["deepgram"]["mask"] == "dg-env****"
+    assert rows["revai"]["present"] is False and rows["assemblyai"]["source"] is None
+    assert KEY not in resp.text and "0123456789abcdef" not in resp.text and "should-not-win" not in resp.text
+    assert isinstance(resp.json()["dedicated_python"], bool)
+    assert resp.json()["default_lookup_model"] == "gpt-5.4-mini"
+
+
+def test_keys_reports_dedicated_python(client_for: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from vietsub import key_store
+
+    monkeypatch.setattr(key_store, "is_dedicated_python", lambda *a, **k: False)
+    assert client_for().get("/keys", headers=ORIGIN).json()["dedicated_python"] is False
+    monkeypatch.setattr(key_store, "is_dedicated_python", lambda *a, **k: True)
+    assert client_for().get("/keys", headers=ORIGIN).json()["dedicated_python"] is True
+
+
+def test_put_key_encrypted_roundtrip(client_for: Any, store: MemoryKeyStore) -> None:
+    """Scenario "Lưu key OpenAI" phía server: body không có key gốc, Keychain có key."""
+    client = client_for()
+    body = encrypted(client, "openai")
+    assert KEY not in json.dumps(body)
+    resp = client.put("/keys/openai", json=body, headers=ORIGIN)
+    assert resp.status_code == 200
+    assert resp.json()["mask"] == "sk-pro****" and resp.json()["source"] == "keychain"
+    stored = store.get("openai")
+    assert stored is not None and stored.get_secret_value() == KEY
+    assert store.updated_at("openai")
+    assert KEY not in resp.text
+
+
+def test_broken_payload_rejected(client_for: Any, store: MemoryKeyStore) -> None:
+    """Scenario "Payload hỏng": lỗi, Keychain không đổi, lỗi không chứa payload."""
+    store.set("openai", SecretStr("sk-old-key-0000"), "t")
+    client = client_for()
+    body = encrypted(client, "openai")
+    raw = bytearray(base64.b64decode(body["ciphertext"]))
+    raw[0] ^= 0xFF
+    body["ciphertext"] = base64.b64encode(bytes(raw)).decode()
+    resp = client.put("/keys/openai", json=body, headers=ORIGIN)
+    assert resp.status_code == 400
+    assert body["ciphertext"] not in resp.text and body["wrapped_key"] not in resp.text
+    assert store.get("openai").get_secret_value() == "sk-old-key-0000"  # type: ignore[union-attr]
+
+
+def test_put_key_for_other_provider_rejected(client_for: Any, store: MemoryKeyStore) -> None:
+    client = client_for()
+    resp = client.put("/keys/openai", json=encrypted(client, "deepgram"), headers=ORIGIN)
+    assert resp.status_code == 400 and store.get("openai") is None
+
+
+def test_unknown_provider_404(client_for: Any) -> None:
+    client = client_for()
+    assert client.delete("/keys/gemini", headers=ORIGIN).status_code == 404
+    assert client.post("/keys/gemini/verify", headers=ORIGIN).status_code == 404
+
+
+def test_delete_key_falls_back_to_env(client_for: Any, store: MemoryKeyStore) -> None:
+    """Scenario "Xoá key": về "chưa có" hoặc "từ server/.env"."""
+    store.set("deepgram", SecretStr("dg-chain-111111"), "t")
+    store.set("revai", SecretStr("rv-chain-222222"), "t")
+    client = client_for(deepgram_api_key=SecretStr("dg-env-333333"))
+    after = client.delete("/keys/deepgram", headers=ORIGIN).json()
+    assert after["source"] == "env" and store.get("deepgram") is None
+    after = client.delete("/keys/revai", headers=ORIGIN).json()
+    assert after["present"] is False and after["source"] is None
+
+
+@pytest.mark.parametrize("headers", [{"Origin": "https://example.com"}, {},
+                                     {"Origin": "chrome-extension://otherextensionidxxxxxxxxxxxxxxxx"}])
+def test_other_origin_forbidden(client_for: Any, store: MemoryKeyStore, headers: dict[str, str]) -> None:
+    """Scenario "Trang web khác gọi endpoint key" và thiếu `Origin` → 403, Keychain không đổi."""
+    store.set("openai", SecretStr(KEY), "t")
+    client = client_for()
+    assert client.delete("/keys/openai", headers=headers).status_code == 403
+    assert client.get("/keys", headers=headers).status_code == 403
+    assert client.get("/keys/public-key", headers=headers).status_code == 403
+    assert client.post("/keys/openai/verify", headers=headers).status_code == 403
+    assert store.get("openai") is not None
+
+
+def test_origin_errors_have_codes(client_for: Any) -> None:
+    """403 phân biệt server chưa đặt ID và origin sai, để popup chỉ đúng cách sửa."""
+    wrong = client_for().get("/keys", headers={"Origin": "chrome-extension://otherextensionidxxxxxxxxxxxxxxxx"})
+    assert wrong.status_code == 403 and wrong.json()["error"] == "forbidden_origin"
+    missing = client_for(extension_id="").get("/keys", headers=ORIGIN)
+    assert missing.status_code == 403 and missing.json()["error"] == "extension_id_missing"
+    assert "VIETSUB_EXTENSION_ID" in missing.json()["message"]
+
+
+EXT_HEADER = {"X-Vietsub-Extension": EXT}
+
+
+def test_no_origin_with_extension_header_allowed(client_for: Any, store: MemoryKeyStore) -> None:
+    """Chrome không gửi `Origin` cho GET/PUT/DELETE từ service worker có host_permissions (D125)."""
+    client = client_for()
+    assert client.get("/keys", headers=EXT_HEADER).status_code == 200
+    public = client.get("/keys/public-key", headers=EXT_HEADER).json()["public_key"]
+    body = encrypt_like_webcrypto(public, {"provider": "revai", "key": "rv-test-123456",
+                                           "ts": int(time.time() * 1000)}).model_dump()
+    assert client.put("/keys/revai", json=body, headers=EXT_HEADER).status_code == 200
+    assert store.get("revai") is not None
+    assert client.delete("/keys/revai", headers=EXT_HEADER).status_code == 200
+    assert store.get("revai") is None
+
+
+@pytest.mark.parametrize("headers", [
+    {"X-Vietsub-Extension": "otherextensionidxxxxxxxxxxxxxxxx"},           # ID khác
+    {"X-Vietsub-Extension": ""},                                          # rỗng
+    {**EXT_HEADER, "Sec-Fetch-Site": "same-origin"},                       # trang /dashboard
+    {**EXT_HEADER, "Origin": "https://example.com"},                       # web khác (preflight đã lọt)
+    {**EXT_HEADER, "Origin": "http://127.0.0.1:8765"},                     # /dashboard gửi POST
+])
+def test_extension_header_cannot_bypass(client_for: Any, store: MemoryKeyStore, headers: dict[str, str]) -> None:
+    store.set("openai", SecretStr(KEY), "t")
+    client = client_for()
+    assert client.delete("/keys/openai", headers=headers).status_code == 403
+    assert client.get("/keys", headers=headers).status_code == 403
+    assert store.get("openai") is not None
+
+
+def test_origin_rejection_logged_without_secrets(client_for: Any, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level("WARNING"):
+        client_for().get("/keys", headers={"X-Vietsub-Extension": "wrong-but-secretish-value"})
+    assert "Từ chối GET /keys" in caplog.text and "wrong-but-secretish-value" not in caplog.text
+
+
+def test_cors_allows_extension_header(client_for: Any) -> None:
+    pre = client_for().options("/keys", headers={
+        **ORIGIN, "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "x-vietsub-extension"})
+    assert pre.status_code == 200
+    assert "x-vietsub-extension" in pre.headers.get("access-control-allow-headers", "").lower()
+
+
+def test_dashboard_origin_forbidden(client_for: Any) -> None:
+    client = client_for()
+    assert client.get("/keys", headers={"Origin": "http://127.0.0.1:8765"}).status_code == 403
+
+
+def test_no_extension_id_forbids_everything(settings_factory: SettingsFactory, store: MemoryKeyStore) -> None:
+    s = settings_factory(extension_id="")
+    with TestClient(create_app(s, JobManager(s, runner=lambda *a: 0.0), key_store=store)) as client:
+        assert client.get("/keys", headers=ORIGIN).status_code == 403
+
+
+def test_verify_valid_key(client_for: Any, store: MemoryKeyStore) -> None:
+    """Scenario "Key hợp lệ" (AssemblyAI, HTTP 200)."""
+    store.set("assemblyai", SecretStr("aai-key-123456"), "t")
+    http = FakeHttp(200)
+    client = client_for(http)
+    resp = client.post("/keys/assemblyai/verify", headers=ORIGIN).json()
+    assert resp["valid"] is True and resp["reason"] == "ok"
+    method, url, headers = http.calls[0]
+    assert (method, url) == ("GET", "https://api.assemblyai.com/v2/transcript?limit=1")
+    assert headers == {"Authorization": "aai-key-123456"}
+
+
+def test_verify_wrong_key(client_for: Any, store: MemoryKeyStore) -> None:
+    """Scenario "Key sai" (Rev.ai, HTTP 401)."""
+    store.set("revai", SecretStr("rv-wrong-123456"), "t")
+    http = FakeHttp(401)
+    resp = client_for(http).post("/keys/revai/verify", headers=ORIGIN).json()
+    assert resp["valid"] is False and resp["reason"] == "invalid_key" and "sai" in resp["message"]
+    assert http.calls[0][1] == "https://api.rev.ai/speechtotext/v1/account"
+    assert http.calls[0][2] == {"Authorization": "Bearer rv-wrong-123456"}
+
+
+def test_verify_uses_env_key_when_no_keychain(client_for: Any) -> None:
+    http = FakeHttp(200)
+    client_for(http, deepgram_api_key=SecretStr("dg-env-123456")).post("/keys/deepgram/verify", headers=ORIGIN)
+    assert http.calls[0][1:] == ("https://api.deepgram.com/v1/projects", {"Authorization": "Token dg-env-123456"})
+
+
+def test_verify_openai_reasons(client_for: Any, store: MemoryKeyStore) -> None:
+    store.set("openai", SecretStr(KEY), "t")
+    no_credit = FakeHttp(429, {"error": {"code": "credit_balance_exhausted", "type": "insufficient_quota"}})
+    assert client_for(no_credit).post("/keys/openai/verify", headers=ORIGIN).json()["reason"] == "no_credit"
+    assert no_credit.calls[0][1:] == ("https://api.openai.com/v1/models", {"Authorization": f"Bearer {KEY}"})
+    limited = FakeHttp(429, {"error": {"code": "rate_limit_exceeded", "type": "requests"}})
+    assert client_for(limited).post("/keys/openai/verify", headers=ORIGIN).json()["reason"] == "rate_limit"
+    down = FakeHttp(error=True)
+    assert client_for(down).post("/keys/openai/verify", headers=ORIGIN).json()["reason"] == "network"
+
+
+def test_verify_without_key_does_not_call_network(client_for: Any) -> None:
+    http = FakeHttp(200)
+    resp = client_for(http, openai_api_key=None).post("/keys/openai/verify", headers=ORIGIN).json()
+    assert resp["reason"] == "no_key" and http.calls == []
+
+
+def test_cors_allows_put_for_extension(client_for: Any) -> None:
+    pre = client_for().options("/keys/openai", headers={
+        **ORIGIN, "Access-Control-Request-Method": "PUT", "Access-Control-Request-Headers": "content-type"})
+    assert pre.headers.get("access-control-allow-origin") == ORIGIN["Origin"]
+    assert "PUT" in pre.headers.get("access-control-allow-methods", "")

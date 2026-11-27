@@ -60,7 +60,10 @@
   --vietsub-bg: 0.75; /* độ đục nền chữ và khung thuật ngữ, theo bgOpacity (D43) */
   position: absolute;
   inset: 0;
-  z-index: 40;
+  /* trên thanh điều khiển của YouTube (.ytp-chrome-bottom z-index 59, vẫn nhận chuột khi trong suốt lúc tự ẩn):
+   * dòng phụ đề hạ vào vùng đó khi thanh ẩn, nếu thấp hơn thì bấm vào từ sẽ trúng thanh điều khiển. Overlay không
+   * nhận chuột (pointer-events: none), chỉ từ và hộp tra từ nhận, nên không che nút của player. */
+  z-index: 60;
   pointer-events: none;
   font-family: "YouTube Noto", Roboto, Arial, "Helvetica Neue", sans-serif;
 }
@@ -86,7 +89,8 @@
 .vietsub-terms {
   align-self: flex-start;
   margin-left: 2.5%;
-  max-width: 45%;
+  /* rộng bằng vùng phụ đề: nghĩa thường gặp nằm trên một dòng (45% làm "Share my thoughts … của mình" xuống dòng) */
+  max-width: 90%;
   padding: 0.35em 0.65em;
   border-left: 3px solid #ffd54a;
   border-radius: 4px;
@@ -102,7 +106,7 @@
   text-align: center;
 }
 .vietsub-line { line-height: 1.4; }
-.vietsub-line span {
+.vietsub-line > span {
   padding: 0.08em 0.35em;
   background: rgba(8, 8, 8, var(--vietsub-bg));
   color: #fff;
@@ -111,9 +115,12 @@
 }
 .vietsub-line.vietsub-empty { display: none; }
 
-/* song ngữ: EN (trên) nhỏ và nhạt hơn VI (dưới) */
-.vietsub-root[data-mode="bilingual"] .vietsub-line-en { font-size: 0.82em; }
-.vietsub-root[data-mode="bilingual"] .vietsub-line-en span { color: #e0e0e0; }
+/* song ngữ: dòng ở trên luôn nhỏ và nhạt hơn. Mặc định EN ở trên; "Tiếng Việt ở trên" chỉ đổi vị trí */
+.vietsub-root[data-order="vi-first"] .vietsub-subs { display: flex; flex-direction: column-reverse; }
+.vietsub-root[data-mode="bilingual"]:not([data-order="vi-first"]) .vietsub-line-en,
+.vietsub-root[data-mode="bilingual"][data-order="vi-first"] .vietsub-line-vi { font-size: 0.82em; }
+.vietsub-root[data-mode="bilingual"]:not([data-order="vi-first"]) .vietsub-line-en > span,
+.vietsub-root[data-mode="bilingual"][data-order="vi-first"] .vietsub-line-vi > span { color: #e0e0e0; }
 .vietsub-root[data-mode="en"] .vietsub-line-vi,
 .vietsub-root[data-mode="vi"] .vietsub-line-en { display: none; }
 
@@ -128,3 +135,49 @@
   line-height: 1.45;
   white-space: pre-line;
 }
+
+/* ---------- tra từ (remove-glossary-add-word-lookup D111) ----------
+ * Overlay không nhận chuột (pointer-events: none); chỉ từ trên dòng EN và hộp tra từ nhận. Dòng EN bị ẩn ở chế độ
+ * VI nên không có từ bấm được. */
+.vietsub-word {
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 3px;
+  user-select: none;
+}
+.vietsub-word:hover { background: rgba(255, 213, 74, 0.25); }
+.vietsub-word.vietsub-word-selected { background: rgba(255, 213, 74, 0.55); color: #fff; }
+
+.vietsub-lookup {
+  pointer-events: auto;
+  max-width: min(32em, 80%);
+  padding: 0.55em 0.75em 0.6em;
+  border-radius: 8px;
+  background: rgba(28, 28, 28, 0.96);
+  color: #fff;
+  font-size: 0.62em;
+  line-height: 1.45;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  text-align: left;
+  user-select: text;
+}
+.vietsub-lookup-head { display: flex; align-items: center; gap: 0.75em; justify-content: space-between; }
+.vietsub-lookup-term { font-weight: 600; color: #ffd54a; }
+.vietsub-lookup-result { margin: 0.35em 0 0; }
+.vietsub-lookup-result b { color: #ffd54a; font-weight: 600; }
+.vietsub-lookup-note { margin: 0.3em 0 0; color: #bdbdbd; }
+.vietsub-lookup-error { margin: 0.3em 0 0; color: #ffb74d; white-space: pre-line; }
+.vietsub-lookup-actions { display: flex; flex-wrap: wrap; gap: 0.45em; margin-top: 0.5em; }
+.vietsub-lookup-btn {
+  font: inherit;
+  padding: 0.25em 0.7em;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+}
+.vietsub-lookup-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.18); }
+.vietsub-lookup-btn:disabled { opacity: 0.5; cursor: default; }
+.vietsub-lookup-primary { border-color: #ffd54a; color: #ffd54a; }
+.vietsub-lookup-close { border: 0; background: transparent; padding: 0 0.3em; font-size: 1.2em; line-height: 1; }

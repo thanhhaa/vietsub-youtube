@@ -36,16 +36,16 @@ tuỳ chọn, ví dụ:
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `VIETSUB_TRANSLATE_MODEL` | `gpt-5.4-mini` | model dịch và tạo glossary |
+| `VIETSUB_TRANSLATE_MODEL` | `gpt-5.4-mini` | model dịch và tạo tóm tắt chủ đề + danh sách thuật ngữ giữ nguyên |
 | `VIETSUB_TRANSCRIBE_MODEL` | `whisper-1` | model của dịch vụ `whisper` (cần timestamp, xem design D2) |
 | `DEEPGRAM_API_KEY`, `REVAI_ACCESS_TOKEN`, `ASSEMBLYAI_API_KEY` | (trống) | key của Deepgram, Rev.ai, AssemblyAI (không có tiền tố `VIETSUB_`, như `OPENAI_API_KEY`). Trống hoặc chỉ có khoảng trắng = chưa cấu hình |
 | `VIETSUB_TRANSCRIBE_PROVIDERS` | `deepgram,revai,assemblyai,whisper` | thứ tự thử dịch vụ transcription, phân tách bằng dấu phẩy. Để trống = mặc định; tên lạ hoặc trùng → lỗi khi khởi động |
 | `VIETSUB_TRANSCRIBE_MAX_ATTEMPTS` | `5` | số lần gọi tối đa một request khi gặp lỗi tạm thời (chờ 5 s, 15 s, 45 s, 135 s giữa các lần) |
 | `VIETSUB_TRANSCRIBE_TIMEOUT_SECONDS` | `600` | thời gian chờ tối đa của mỗi request tới dịch vụ transcription |
 | `VIETSUB_ALLOW_AUTO_CAPTIONS` | `false` | cho phép dùng phụ đề tự sinh của YouTube thay vì transcription |
-| `VIETSUB_EXTENSION_ID` | (trống) | không bắt buộc — extension gọi server qua service worker có `host_permissions` nên không bị CORS chặn; chỉ đặt nếu muốn origin `chrome-extension://<id>` được CORS cho phép |
+| `VIETSUB_EXTENSION_ID` | (trống) | ID của extension (xem ở `chrome://extensions`). **Cần cho tab "Dịch vụ AI" và tra từ**: endpoint `/keys*` và `/lookup` chỉ nhận request từ đúng extension này, trống thì luôn 403 (`vietsub serve` cảnh báo). Phụ đề và bảng Kiểm tra không cần biến này. Cài lại extension từ thư mục khác thì ID đổi, phải sửa lại |
 | `VIETSUB_COST_WARN_USD` | `2.0` | in cảnh báo khi chi phí một video vượt ngưỡng (không chặn) |
-| `VIETSUB_EXPORT_DIR` | `~/Documents/Vietsub` | thư mục xuất: mỗi lần dịch xong / dịch lại / sửa glossary, server ghi `en.srt`, `vi.srt`, `cues.json` vào `<thư mục>/<video_id>/` để mang sang máy khác mà không phải mở `~/.vietsub` (thư mục ẩn). Đặt trong Google Drive/OneDrive để máy kia có sẵn file. Để trống (`VIETSUB_EXPORT_DIR=`) để tắt |
+| `VIETSUB_EXPORT_DIR` | `~/Documents/Vietsub` | thư mục xuất: mỗi lần dịch xong / dịch lại câu, server ghi `en.srt`, `vi.srt`, `cues.json` vào `<thư mục>/<video_id>/` để mang sang máy khác mà không phải mở `~/.vietsub` (thư mục ẩn). Đặt trong Google Drive/OneDrive để máy kia có sẵn file. Để trống (`VIETSUB_EXPORT_DIR=`) để tắt |
 | `VIETSUB_R2_ACCOUNT_ID`, `VIETSUB_R2_ACCESS_KEY_ID`, `VIETSUB_R2_SECRET_ACCESS_KEY`, `VIETSUB_R2_BUCKET` | (trống) | đủ bốn biến thì bật đồng bộ lên Cloudflare, xem [`docs/cloud-dashboard.md`](../docs/cloud-dashboard.md). Có một phần thì đồng bộ vẫn tắt và `vietsub serve` cảnh báo tên biến còn thiếu |
 
 Kiểm tra biến môi trường shell không ghi đè `.env`: `printenv OPENAI_API_KEY > /dev/null && echo có || echo không`
@@ -95,14 +95,15 @@ tiếp.
 ```bash
 uv run vietsub run "https://www.youtube.com/watch?v=6FkRvTtUc-o"   # URL hoặc ID
 uv run vietsub review 6FkRvTtUc-o        # tạo lại review.md từ cache — $0
-uv run vietsub reglossary 6FkRvTtUc-o    # áp lại glossary ghi đè — $0
 uv run vietsub export --all              # xuất mọi video đã dịch ra thư mục xuất — $0
 uv run vietsub export 6FkRvTtUc-o        # hoặc chỉ một/vài video (URL hoặc ID)
 uv run vietsub push --all                # đồng bộ lại mọi video đã dịch lên Cloudflare R2 — $0
 uv run vietsub push 6FkRvTtUc-o          # hoặc chỉ một/vài video (URL hoặc ID)
-uv run vietsub run 6FkRvTtUc-o --force                # làm lại từ glossary (không transcription lại)
-uv run vietsub run 6FkRvTtUc-o --force=translation    # source | glossary | translation | cues
+uv run vietsub run 6FkRvTtUc-o --force                # làm lại từ translation: tóm tắt + dịch (không transcription lại)
+uv run vietsub run 6FkRvTtUc-o --force=cues           # source | translation | cues
 uv run vietsub run 29RNfxge9ws --force=source         # chép lời lại (tốn phí) để có thời gian từng từ
+uv run vietsub cleanup-glossary --dry-run             # liệt kê dữ liệu glossary cũ sẽ xoá — $0 (mục 4)
+uv run vietsub refresh-stale --dry-run                # liệt kê video có phụ đề cũ kèm chi phí ước tính (mục 4)
 ```
 
 **Phụ đề cũ và thời gian từng từ** (align-cue-timing). Mỗi bước có phiên bản thuật toán riêng; đổi cách ghép câu
@@ -121,67 +122,119 @@ chạy `--force=source` như trên (tốn phí transcription, rồi dịch lại
 | `VIETSUB_CUE_LINGER_SECONDS` | `0.5` | giữ cue cuối của câu thêm tối đa chừng này giây, không chồng câu sau |
 
 Kết quả nằm trong `~/.vietsub/cache/<video_id>/`: `vi.srt`, `en.srt` (mở bằng VLC cùng file video),
-`cues.json` (cho extension), `review.md` (bảng đối chiếu EN/VI kèm thuật ngữ, cảnh báo, chi phí).
+`cues.json` (cho extension), `review.md` (bảng đối chiếu EN/VI kèm cảnh báo, chi phí).
 
 **Thư mục xuất** (`VIETSUB_EXPORT_DIR`, mặc định `~/Documents/Vietsub`): bản sao `en.srt`, `vi.srt`, `cues.json`
-theo `<video_id>/`, mở thẳng bằng Finder. Server tự ghi lại sau mỗi lần dịch xong, dịch lại câu hay sửa glossary
+theo `<video_id>/`, mở thẳng bằng Finder. Server tự ghi lại sau mỗi lần dịch xong hay dịch lại câu
 (ghi nguyên tử, không đụng file khác trong thư mục; sửa tay file trong đó sẽ bị ghi đè lần sau). Không ghi được
 (thiếu quyền, ổ chưa gắn…) thì job vẫn xong, server chỉ ghi cảnh báo vào log. Video dịch trước khi có tính năng
 này: chạy `uv run vietsub export --all` một lần.
 
 **Đồng bộ lên Cloudflare** (khi đặt đủ bốn biến `VIETSUB_R2_*`, xem [`docs/cloud-dashboard.md`](../docs/cloud-dashboard.md)):
-server tự đẩy `en.srt`, `vi.srt`, `cues.json` và danh sách video lên R2 sau mỗi lần dịch xong, dịch lại câu hay áp
-lại glossary, để mở dashboard từ mọi nơi kể cả khi Mac tắt. Đẩy thất bại chỉ ghi cảnh báo vào log. `vietsub push`
+server tự đẩy `en.srt`, `vi.srt`, `cues.json` và danh sách video lên R2 sau mỗi lần dịch xong hay dịch lại câu,
+để mở dashboard từ mọi nơi kể cả khi Mac tắt. Đẩy thất bại chỉ ghi cảnh báo vào log. `vietsub push`
 đồng bộ lại thủ công (video dịch trước khi bật, hoặc sau một lần đẩy lỗi); lệnh không bao giờ xoá gì trên R2.
 
 Chi phí tham khảo (video 61 phút có phụ đề tác giả): ~$0.16, ~3 phút. Video không có phụ đề tác giả cộng thêm
 phí transcription theo phút audio (`pricing.yaml`).
 
-## 4. Glossary cá nhân
+## 4. Thuật ngữ giữ nguyên tiếng Anh
 
-`~/.vietsub/glossary_overrides.yaml` — dùng chung cho mọi video, ưu tiên cao nhất. Mẫu (nên giữ comment đầu file):
+Server không còn tạo glossary có nghĩa. Mỗi video có **danh sách giữ nguyên** dùng khi dịch:
 
-```yaml
-# Glossary cá nhân của vietsub — dùng chung cho mọi video, ưu tiên cao nhất (design D10).
-#
-#   thuật ngữ: nghĩa                       → giữ tiếng Anh trong câu, nghĩa hiện ở khung thuật ngữ
-#   thuật ngữ: {vi: nghĩa, aliases: [...]} → như trên, kèm cách viết khác
-#   từ: ~                                  → KHÔNG phải thuật ngữ: luôn dịch sang tiếng Việt
-#
-# Sửa được bằng tay hoặc từ bảng "Kiểm tra bản dịch" của extension (nút Lưu nghĩa / Thêm vào
-# glossary / Dịch thay vì giữ — server ghi file này, bản trước lưu ở glossary_overrides.yaml.bak).
-# Đừng mở file trong editor lúc đang dùng bảng Kiểm tra: editor có thể ghi đè thay đổi của bảng.
-# Sửa tay xong: `vietsub review <id>` để xem, `vietsub reglossary <id>` để áp vào phụ đề (cả hai $0).
-# Muốn thuật ngữ mới vào cả prompt dịch: `vietsub run <id> --force` (tốn phí dịch lại).
+- **Tự động**: bước tóm tắt chủ đề (một lần gọi mô hình trên toàn transcript) chọn luôn các thuật ngữ cần giữ tiếng
+  Anh, mỗi mục gồm dạng chuẩn, cách viết khác và phiên âm IPA, không có nghĩa. Lưu ở
+  `~/.vietsub/cache/<id>/summary.json`, không hiện ở đâu cho người xem và không có trong `/subs`, `cues.json`,
+  bản xuất hay R2.
+- **Người dùng**: từ trong `~/.vietsub/english_allowlist.yaml` (nút "Luôn cho phép" của bảng Kiểm tra). Danh sách có
+  sẵn trong code (`BUILTIN_ALLOW`) không tính vào đây. File này đọc lúc dịch: thêm/gỡ từ **không** làm video nào bị
+  coi là cũ, chỉ áp dụng cho lần dịch hoặc dịch lại câu sau đó.
 
-gradient descent: phương pháp giảm dần độ dốc, chỉnh tham số ngược hướng gradient để giảm sai số
-loss: {vi: hàm mất mát, đo mức sai lệch giữa dự đoán và giá trị đúng, aliases: [loss function]}
-model: ~          # không phải thuật ngữ — luôn dịch sang tiếng Việt
+Mỗi câu gửi đi dịch kèm `terms` = các thuật ngữ của danh sách xuất hiện trong câu EN. Bản dịch bỏ mất thuật ngữ thì
+giữ nguyên: không dịch lại, không cảnh báo. Tên riêng, từ viết tắt, code, công thức, ký hiệu vẫn giữ tiếng Anh như
+trước. Nghĩa của từ người xem tự tra bằng cách bấm từ trên dòng EN của overlay (extension).
+
+### Video dịch trước khi bỏ glossary
+
+Prompt dịch đổi nên mọi video cũ có `stale_from = translation`; phụ đề cũ vẫn hiện bình thường cho tới khi làm mới.
+Làm mới video cũ tạo lại tóm tắt + danh sách giữ nguyên từ đầu rồi dịch lại (tốn phí, xấp xỉ chi phí mô hình của lần
+dịch trước).
+
+```bash
+uv run vietsub cleanup-glossary --dry-run   # in các glossary_llm.json và ~/.vietsub/glossary_overrides.yaml sẽ xoá
+uv run vietsub cleanup-glossary             # xoá thật; chạy lại an toàn (báo 0 file)
+uv run vietsub refresh-stale --dry-run      # bảng: id, bước cũ, chi phí ước tính, tiêu đề + tổng — $0
+uv run vietsub refresh-stale                # hỏi y/N rồi làm mới lần lượt (TỐN PHÍ); --yes để không hỏi
 ```
 
-Sửa xong: `vietsub review <id>` để xem, `vietsub reglossary <id>` để áp vào phụ đề (cả hai $0).
-Muốn thuật ngữ mới vào cả prompt dịch: `vietsub run <id> --force`.
+- `cleanup-glossary` chỉ xoá `glossary_llm.json` của mọi video và file glossary ghi đè cũ, không đụng `meta.json`,
+  bản dịch, `cues.json` hay file nào khác.
+- `refresh-stale` làm mới từng video như nút **Làm mới** (không chỉ định bước). Chi phí ước tính lấy từ chi phí mô
+  hình của lần dịch trước trong `meta.json`; bước cũ là `source` thì cộng phí audio. Một video lỗi không chặn video
+  sau; cuối lệnh in số thành công, số lỗi kèm lý do và chi phí thực tế. Ctrl+C lần đầu: dừng sau video đang chạy.
+
+## Key dịch vụ AI và tra từ (remove-glossary-add-word-lookup)
+
+Key của OpenAI, Deepgram, Rev.ai, AssemblyAI nhập ở tab **Dịch vụ AI** trong popup. Server cất key vào **macOS
+Keychain** (service `vietsub`); extension không lưu key ở đâu cả. Mọi job, lệnh `vietsub run`/`refresh-stale`, tra
+từ và kiểm tra key lấy key theo thứ tự **Keychain → `server/.env`**, chụp một lần lúc bắt đầu job. Key trong
+`server/.env` hiện ở popup với nguồn "từ `server/.env`" và không xoá được từ popup.
+
+Popup mã hoá key trước khi gửi: AES-GCM 256 cho key, khoá AES bọc bằng RSA-OAEP SHA-256 với public key của server
+(RSA 3072, private key nằm trong Keychain, mục `transport-private-key`).
+
+**Python riêng cho vietsub.** Keychain tin theo *binary Python* đọc mục, không theo dự án. Nếu server chạy bằng Python
+dùng chung (Homebrew), một script lạ chạy bằng cùng Python đó, ví dụ repo demo tải từ GitHub, đọc được key mà không
+bị hỏi. Vì vậy hãy chạy một lần:
+
+```bash
+server/scripts/setup-python.sh   # cài Python vào ~/.vietsub/python, ký lại riêng, tạo lại .venv, uv sync
+```
+
+Chạy lại script khi muốn nâng cấp Python. Server chạy bằng Python khác vẫn hoạt động, nhưng log cảnh báo, và
+`GET /keys` trả `dedicated_python: false`. Khi macOS hỏi quyền Keychain cho mục `vietsub`, chỉ chọn **Always Allow** nếu
+hộp hỏi hiện ngay sau khi bạn vừa chạy script hoặc vừa khởi động server. Nếu không rõ hộp hỏi từ đâu ra thì chọn
+**Deny**.
+
+Cách này chỉ chặn script lạ dùng Python khác. Code độc nhắm đúng vietsub vẫn gọi được Python riêng, và vẫn đọc được
+`server/.env`. Nên dùng key có giới hạn chi tiêu (project key riêng trên OpenAI, nạp ít credit cho dịch vụ
+transcription), và không chạy code lạ trên cùng tài khoản macOS.
+
+Các endpoint dưới đây chỉ nhận request có `Origin: chrome-extension://<VIETSUB_EXTENSION_ID>`; origin khác hoặc thiếu
+`Origin` → 403, kể cả trang `/dashboard`.
+
+| Method | Path | Mô tả | Chi phí |
+|---|---|---|---|
+| GET | `/keys` | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, default_lookup_model}`; `mask` = tối đa 6 ký tự đầu + `****` | $0 |
+| GET | `/keys/public-key` | `{public_key}` (SPKI base64) | $0 |
+| PUT | `/keys/{provider}` | `{wrapped_key, iv, ciphertext}` → cất vào Keychain; payload hỏng, `provider` lệch hoặc quá 5 phút → 400 | $0 |
+| DELETE | `/keys/{provider}` | xoá mục Keychain, trả trạng thái mới (về `.env` nếu có) | $0 |
+| POST | `/keys/{provider}/verify` | gửi request đọc tới dịch vụ (OpenAI `GET /v1/models`, Deepgram `GET /v1/projects`, Rev.ai `GET …/account`, AssemblyAI `GET /v2/transcript?limit=1`) → `{valid, reason, message}` | $0 |
+| POST | `/lookup` | `{text, sentence, src: "en", tgt: "vi", model?}` → `{lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error: no_key \| invalid_key \| quota \| rate_limit \| timeout \| bad_response, message}` | tốn phí rất nhỏ (một request ngắn) |
+
+Tra từ gọi model trong request (mặc định `VIETSUB_TRANSLATE_MODEL`), timeout 20 giây, không retry; chi phí không ghi
+vào `meta.json` của video. Body `POST /jobs` và `/review/retranslate` có trường lạ (vd. `keys`) → 422, và mọi lỗi 422
+không lặp lại giá trị đã gửi.
 
 ## 5. Kiểm tra bản dịch (add-translation-review)
 
-Sau mỗi job (và mỗi lần `reglossary`), server phát hiện bằng code — **$0, không gọi model** — các vấn đề:
-từ tiếng Anh ngoài glossary trong câu VI, chữ ngôn ngữ khác (Arabic, Cyrillic, CJK…), mất nhãn người nói,
-thiếu thuật ngữ, tỉ lệ độ dài thấp, và nghĩa glossary vi phạm quy ước. Kết quả nằm trong `meta.warnings`,
-`meta.glossary_warnings`, `meta.review_open` và trong `review.md`; bảng Kiểm tra của extension tính lại theo glossary
-hiện hành mỗi lần mở. Riêng câu lẫn chữ ngôn ngữ khác được job tự dịch lại **một lần** (~$0.001/câu).
+Sau mỗi job, server phát hiện bằng code — **$0, không gọi model** — các vấn đề theo câu: từ tiếng Anh trong câu
+VI (trừ thuật ngữ của danh sách tự động của video, từ được cho phép, tên riêng, từ viết tắt, code, ký hiệu), chữ ngôn
+ngữ khác (Arabic, Cyrillic, CJK…), mất nhãn người nói, tỉ lệ độ dài thấp. Kết quả nằm trong `meta.warnings`,
+`meta.review_open` (số câu còn vấn đề) và trong `review.md`; bảng Kiểm tra của extension tính lại theo danh sách cho
+phép hiện hành mỗi lần mở. Riêng câu lẫn chữ ngôn ngữ khác được job tự dịch lại **một lần** (~$0.001/câu).
 
 Mọi thao tác sửa đều do client gửi sau khi người dùng bấm **Accept**:
 
 | Method | Path | Mô tả | Chi phí |
 |---|---|---|---|
-| GET | `/subs/{id}/review` | báo cáo kiểm tra: `counts`, `open`, `ignored`, `sentences[]`, `glossary[]`, `estimate`; 404 khi chưa có phụ đề | $0 |
+| GET | `/subs/{id}/review` | báo cáo kiểm tra: `counts`, `open`, `ignored` (đếm theo câu), `sentences[]`, `estimate`, `allowlist`, `builtin_allow`; 404 khi chưa có phụ đề | $0 |
 | POST | `/subs/{id}/review/retranslate` | `{ids: [int]}` → job `retranslate` (`{job_id, status}`); 422 id lạ/rỗng, 409 khi video có job chưa xong | tốn phí |
-| POST | `/subs/{id}/review/suggest` | `{phrases: [str]}` (1–20 cụm) → job `suggest`; kết quả ở `GET /jobs/{job_id}` trường `result` | tốn phí |
-| POST | `/subs/{id}/review/glossary` | `{terms: [{en, vi, aliases?}], exclude: [str]}` → ghi file ghi đè + `reglossary`, trả báo cáo mới; 422 nghĩa rỗng, 409 khi có job | $0 |
 | POST | `/subs/{id}/review/ignore` | `{key, ignored: bool}` → bỏ qua/khôi phục một vấn đề của riêng video này, trả báo cáo mới; 409 khi có job | $0 |
 | POST | `/review/allowlist` | `{word}` → `{ok, added}`: luôn cho phép một từ tiếng Anh cho mọi video | $0 |
+| DELETE | `/review/allowlist` | `{word}` → `{ok, removed}`: gỡ từ khỏi danh sách cho phép (khớp cả số ít/số nhiều), giữ dòng khác và comment, bản trước lưu ở `.bak` | $0 |
 
-`GET /jobs/{job_id}` trả thêm `kind` (`translate` | `retranslate` | `suggest`) và `result`.
+`GET /jobs/{job_id}` trả thêm `kind` (`translate` | `retranslate`).
 
 ```bash
 uv run vietsub review vidCX_dMCu0                          # review.md có các loại cảnh báo mới — $0
@@ -194,14 +247,11 @@ File liên quan:
   biến `VIETSUB_ALLOWLIST_PATH`). Chưa có file = danh sách rỗng; nút "Luôn cho phép" tự tạo file. Ngoài ra code có sẵn
   một danh sách từ vay mượn/ký hiệu (`BUILTIN_ALLOW` trong `vietsub/validate.py`: `internet`, `video`, `code`, `vector`,
   tên chữ Hy Lạp…). File sai cú pháp → `GET …/review` trả 500 kèm `đường_dẫn:dòng:cột`.
-- `~/.vietsub/glossary_overrides.yaml.bak` — bản trước lần ghi gần nhất từ bảng Kiểm tra. Ghi chỉ sửa đúng dòng liên
-  quan (mục mới thêm cuối file dưới `# --- Thêm từ bảng Kiểm tra (YYYY-MM-DD)`); file đang sai cú pháp thì từ chối ghi.
-  **Không sửa file này trong editor khi đang dùng bảng Kiểm tra.**
 - `~/.vietsub/cache/<id>/review_state.json` — các vấn đề đã bỏ qua của video (`{"ignored": [khoá]}`); không thuộc khoá
   bước nào, làm lại job không xoá.
 - `VIETSUB_SPLIT_TRANSCRIBED_SEGMENTS` (mặc định `true`) — với video transcription, tách segment tại `. ? !` nằm giữa
-  segment trước khi ghép câu. Video transcription đã có trong cache chỉ áp dụng khi chạy lại chủ động
-  (`vietsub run <id> --force glossary`, tốn phí dịch lại, không transcription lại).
+  segment trước khi ghép câu. Đổi biến này làm bước `sentences` bị coi là cũ; `vietsub run <id>` chạy lại từ đó
+  (tốn phí dịch lại, không transcription lại).
 
 ## 6. Chạy server cho Chrome extension
 
@@ -210,13 +260,13 @@ uv run vietsub serve          # http://127.0.0.1:8765 — chỉ nhận kết n�
 curl http://127.0.0.1:8765/health
 ```
 
-API: `GET /health`, `POST /jobs {video_id, force?}`, `GET /jobs/{job_id}`, `GET /subs/{video_id}`,
-`POST /subs/{video_id}/reglossary` (design D14), cùng các endpoint kiểm tra ở mục 5. Server từ chối chạy nếu
+API: `GET /health`, `POST /jobs {video_id, force?}` (`force`: `source` | `translation` | `cues`, `true` =
+`translation`), `GET /jobs/{job_id}`, `GET /subs/{video_id}` (design D14), cùng các endpoint kiểm tra ở mục 5. Server từ chối chạy nếu
 `VIETSUB_HOST` không phải loopback.
 
 `GET /subs/{video_id}` trả nội dung `cues.json` cộng trường `stale_from`: tên bước sớm nhất (`source`,
-`sentences`, `glossary`, `translation`, `cues`) có kết quả trong cache không còn khớp code và cấu hình hiện tại, hoặc
-`null`. Trường này chỉ có trong phản hồi, không có trong `cues.json` trên đĩa hay ở thư mục xuất; tính nó không gọi
+`sentences`, `translation`, `cues`) có kết quả trong cache không còn khớp code và cấu hình hiện tại, hoặc
+`null`. Phản hồi không có `glossary`, cue không có `terms`. Trường này chỉ có trong phản hồi, không có trong `cues.json` trên đĩa hay ở thư mục xuất; tính nó không gọi
 dịch vụ trả phí và không sửa cache. `POST /jobs` không kèm `force` trên video đã có phụ đề: mọi bước còn khớp thì
 xong ngay, có bước cũ thì chạy job từ bước đó (nút **Làm mới** của extension).
 

@@ -1,0 +1,114 @@
+"""Hợp đồng extension ↔ server cho endpoint chỉ dành cho extension (D125).
+
+Test đơn vị của server tự đặt header `Origin`, nên không phát hiện được lỗi gặp trên máy thật: Chrome **không gửi
+`Origin`** cho GET/PUT/DELETE từ service worker có `host_permissions`, chỉ POST có. Test này:
+
+1. chạy `extension/api.js` thật bằng Node, ghi lại request (method, path, headers, body) mà nó tạo cho mọi thao tác
+   key và tra từ;
+2. thêm header theo đúng cách Chrome làm (`CHROME_ADDS_ORIGIN_FOR`);
+3. gửi lại vào server và đòi không có request nào bị 403.
+
+Đổi cách extension xưng danh hoặc cách server kiểm tra mà quên phía kia → test này đỏ.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.conftest import SettingsFactory
+from tests.fakes import FakeLLM
+from vietsub.api import create_app
+from vietsub.config import SERVER_DIR
+from vietsub.jobs import JobManager
+from vietsub.key_store import MemoryKeyStore
+
+EXT = "abcdefghijklmnopabcdefghijklmnop"
+EXTENSION_DIR = SERVER_DIR.parent / "extension"
+
+# Hành vi Chrome đo trên máy thật (2026-11-26, popup tab "Dịch vụ AI" bị 403 ở GET /keys): request từ service worker
+# có host_permissions chỉ mang `Origin: chrome-extension://<id>` khi method là POST.
+CHROME_ADDS_ORIGIN_FOR = frozenset({"POST"})
+
+DUMP_REQUESTS_JS = r"""
+const { createClient } = require("./api.js");
+const calls = [];
+const fetch = async (url, init = {}) => {
+  const u = new URL(url);
+  calls.push({ method: init.method || "GET", path: u.pathname + u.search, headers: init.headers || {},
+               body: init.body === undefined ? null : JSON.parse(init.body) });
+  return { ok: true, status: 200, json: async () => ({}) };
+};
+const c = createClient({ fetch, getServerUrl: async () => "http://127.0.0.1:8765", extensionId: process.argv[1] });
+const payload = { wrapped_key: "AAAA", iv: "AAAA", ciphertext: "AAAA" };
+(async () => {
+  await c.getKeys();
+  await c.getPublicKey();
+  await c.putKey("revai", payload);
+  await c.verifyKey("revai");
+  await c.deleteKey("revai");
+  await c.lookup({ text: "loss", sentence: "We minimize the loss.", src: "en", tgt: "vi" });
+  process.stdout.write(JSON.stringify(calls));
+})().catch((err) => { console.error(err); process.exit(1); });
+"""
+
+
+def extension_requests() -> list[dict[str, Any]]:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("không có node")
+    out = subprocess.run([node, "-e", DUMP_REQUESTS_JS, EXT], cwd=EXTENSION_DIR, capture_output=True,
+                         text=True, timeout=30, check=True)
+    calls: list[dict[str, Any]] = json.loads(out.stdout)
+    return calls
+
+
+def as_chrome_sends(call: dict[str, Any]) -> dict[str, str]:
+    headers = dict(call["headers"])
+    if call["method"] in CHROME_ADDS_ORIGIN_FOR:
+        headers["Origin"] = f"chrome-extension://{EXT}"
+    return headers
+
+
+@pytest.fixture
+def client(settings_factory: SettingsFactory):
+    s = settings_factory(extension_id=EXT)
+    llm = FakeLLM(lambda call: {"lemma": "loss", "reading": "lɒs", "part_of_speech": "n", "meaning": "mất mát"})
+    app = create_app(s, JobManager(s, runner=lambda *a: 0.0), key_store=MemoryKeyStore(),
+                     llm_factory=lambda key: llm)
+    with TestClient(app) as c:
+        yield c
+
+
+def send(client: TestClient, call: dict[str, Any], headers: dict[str, str]) -> int:
+    kwargs: dict[str, Any] = {"headers": headers}
+    if call["body"] is not None:
+        kwargs["json"] = call["body"]
+    return client.request(call["method"], call["path"], **kwargs).status_code
+
+
+def test_dump_covers_every_extension_only_method() -> None:
+    methods = {c["method"] for c in extension_requests()}
+    assert methods == {"GET", "PUT", "POST", "DELETE"}
+
+
+def test_every_extension_request_passes_origin_check(client: TestClient) -> None:
+    """Request đúng như Chrome gửi (GET/PUT/DELETE không có Origin) không được bị 403."""
+    rejected = [f"{c['method']} {c['path']}" for c in extension_requests()
+                if send(client, c, as_chrome_sends(c)) == 403]
+    assert rejected == []
+
+
+def test_without_extension_header_get_is_rejected(client: TestClient) -> None:
+    """Chứng minh test trên bắt được lỗi cũ: bỏ header tự xưng thì GET/PUT/DELETE (không có Origin) bị 403."""
+    rejected = set()
+    for c in extension_requests():
+        headers = {k: v for k, v in as_chrome_sends(c).items() if k.lower() != "x-vietsub-extension"}
+        if send(client, c, headers) == 403:
+            rejected.add(c["method"])
+    assert rejected == {"GET", "PUT", "DELETE"}

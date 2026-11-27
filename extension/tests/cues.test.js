@@ -4,8 +4,7 @@ const assert = require("node:assert/strict");
 const {
   findCueIndex,
   captionWindow,
-  buildGlossaryMap,
-  termLines,
+  glossaryLines,
   normalizeSettings,
   videoIdFromUrl,
   DEFAULT_SETTINGS,
@@ -73,22 +72,42 @@ test("findCueIndex: khớp tìm tuyến tính trên 5000 cue ngẫu nhiên", () 
   }
 });
 
-test("termLines: theo thứ tự terms của cue, tra glossary không phân biệt hoa thường", () => {
-  const map = buildGlossaryMap([
-    { en: "loss", vi: "hàm mất mát" },
-    { en: "gradient descent", vi: "phương pháp giảm dần độ dốc" },
-  ]);
-  assert.deepEqual(termLines({ terms: ["loss", "Gradient Descent"] }, map), [
-    { en: "loss", vi: "hàm mất mát" },
-    { en: "gradient descent", vi: "phương pháp giảm dần độ dốc" },
-  ]);
+// ---------------------------------------------------------------- glossaryLines (D113)
+
+const entry = (term, meaning = "nghĩa") => ({ term, meaning, reading: "", pos: "n" });
+const terms = (en, entries) => glossaryLines({ en }, entries).map((e) => e.term);
+
+test("glossaryLines: scenario \"Số nhiều\" — 'weight' khớp 'weights'", () => {
+  assert.deepEqual(terms("We update the weights.", [entry("weight")]), ["weight"]);
+  assert.deepEqual(terms("Two classes.", [entry("class")]), ["class"]); // đuôi es
 });
 
-test("termLines: cue không có thuật ngữ → rỗng; thuật ngữ thiếu trong glossary hoặc trùng bị bỏ", () => {
-  const map = buildGlossaryMap([{ en: "loss", vi: "hàm mất mát" }]);
-  assert.deepEqual(termLines({ terms: [] }, map), []);
-  assert.deepEqual(termLines({}, map), []);
-  assert.deepEqual(termLines({ terms: ["unknown", "loss", "LOSS"] }, map), [{ en: "loss", vi: "hàm mất mát" }]);
+test("glossaryLines: scenario \"Từ nằm trong từ khác\" — 'loss' không khớp 'lossless'", () => {
+  assert.deepEqual(terms("That was a lossless compression.", [entry("loss")]), []);
+  assert.deepEqual(terms("Use the floss.", [entry("loss")]), []);
+  assert.deepEqual(terms("Đây là lossy", [entry("loss")]), []);
+});
+
+test("glossaryLines: scenario \"Cụm nhiều từ\" — khoảng trắng linh hoạt, không phân biệt hoa thường", () => {
+  assert.deepEqual(terms("Gradient  descent converges slowly.", [entry("gradient descent")]), ["gradient descent"]);
+  assert.deepEqual(terms("GRADIENT\tDESCENT!", [entry("Gradient Descent")]), ["Gradient Descent"]);
+});
+
+test("glossaryLines: theo vị trí trong câu, không trùng, mục dài trước khi cùng vị trí", () => {
+  const list = [entry("loss"), entry("gradient"), entry("gradient descent"), entry("LOSS")];
+  assert.deepEqual(terms("Gradient descent lowers the loss.", list), ["gradient descent", "gradient", "loss"]);
+});
+
+test("glossaryLines: ký tự đặc biệt của regex trong từ được hiểu theo nghĩa đen", () => {
+  assert.deepEqual(terms("We use C++ and k-means.", [entry("C++"), entry("k-means"), entry("a.b")]), ["C++", "k-means"]);
+  assert.deepEqual(terms("axb", [entry("a.b")]), []);
+});
+
+test("glossaryLines: cue rỗng, không có mục hoặc mục hỏng → rỗng", () => {
+  assert.deepEqual(glossaryLines(null, [entry("loss")]), []);
+  assert.deepEqual(glossaryLines({ en: "loss" }, []), []);
+  assert.deepEqual(glossaryLines({ en: "loss" }, [null, { term: 3 }, { term: "  " }]), []);
+  assert.deepEqual(glossaryLines({ vi: "loss" }, [entry("loss")]), []);
 });
 
 test("normalizeSettings: thiếu/sai → mặc định, hợp lệ → giữ", () => {
@@ -101,7 +120,14 @@ test("normalizeSettings: thiếu/sai → mặc định, hợp lệ → giữ", (
     hideNative: false,
     bottomOffset: 4,
     bgOpacity: 75,
+    viFirst: false,
   });
+});
+
+test("normalizeSettings: viFirst (song ngữ, tiếng Việt ở trên) mặc định false, chỉ nhận boolean", () => {
+  assert.equal(DEFAULT_SETTINGS.viFirst, false);
+  assert.equal(normalizeSettings({ viFirst: true }).viFirst, true);
+  assert.equal(normalizeSettings({ viFirst: "yes" }).viFirst, false);
 });
 
 test("videoIdFromUrl: trang xem video có/không tham số khác; trang khác → null", () => {
@@ -147,6 +173,8 @@ test("normalizeSettings: bgOpacity kẹp 0–100, làm tròn bội 5", () => {
 test("STAGE_LABELS dùng chung từ cues.js", () => {
   assert.equal(STAGE_LABELS.translation, "dịch");
   assert.equal(STAGE_LABELS.cues, "chia cue");
+  assert.equal(STAGE_LABELS.summary, "tóm tắt chủ đề"); // D128: bước riêng trước "dịch"
+  assert.match(staleNotice("summary"), /"Tóm tắt chủ đề"/);
 });
 
 // ---------------------------------------------------------------- 2.2 parseSrt (D41)
@@ -214,7 +242,7 @@ function assertTimeline(cues) {
   for (let i = 0; i < cues.length; i += 1) {
     assert.ok(cues[i].end > cues[i].start, `cue ${i} có end > start`);
     if (i) assert.ok(cues[i].start >= cues[i - 1].end, `cue ${i} không chồng cue trước`);
-    assert.deepEqual(cues[i].terms, []);
+    assert.ok(!("terms" in cues[i]));
   }
 }
 
@@ -341,24 +369,25 @@ test("planSrtApply: nháp có cả hai → bỏ qua bản đang lưu", () => {
 const FULL_TEXT = fs.readFileSync(path.join(FIX, "pipeline_cues_full.json"), "utf8");
 const FULL = JSON.parse(FULL_TEXT);
 const VID = FULL.video_id;
-const cuesJson = (over) => JSON.stringify({ video_id: VID, glossary: [], cues: [], meta: {}, ...over });
+const cuesJson = (over) => JSON.stringify({ video_id: VID, cues: [], meta: {}, ...over });
 const cue = (start, end, en = "Hi", vi = "Chào", extra = {}) => ({ id: 1, start, end, en, vi, terms: [], ...extra });
 
-test("parseCuesJson: scenario \"File do pipeline xuất ra\" — đủ cue, đủ thuật ngữ, bỏ trường thừa", () => {
+test("parseCuesJson: scenario \"File do pipeline xuất ra\" — đủ cue, bỏ trường thừa", () => {
   const out = parseCuesJson(FULL_TEXT, VID);
   assert.equal(out.skipped, 0);
   assert.equal(out.cues.length, FULL.cues.length);
-  assert.equal(out.glossary.length, FULL.glossary.length);
   out.cues.forEach((c, i) => {
     const src = FULL.cues[i];
-    assert.deepEqual(c, { start: src.start, end: src.end, en: src.en, vi: src.vi, terms: src.terms });
+    assert.deepEqual(c, { start: src.start, end: src.end, en: src.en, vi: src.vi });
   });
-  assert.ok(out.cues.some((c) => c.terms.length > 0));
-  assert.deepEqual(out.glossary, FULL.glossary.map(({ en, vi }) => ({ en, vi })));
-  assert.ok(!("meta" in out));
-  // mọi thuật ngữ của cue trong fixture tra được trong glossary đọc ra
-  const map = buildGlossaryMap(out.glossary);
-  for (const c of out.cues) assert.equal(termLines(c, map).length, new Set(c.terms.map((t) => t.toLowerCase())).size);
+  assert.deepEqual(Object.keys(out).sort(), ["cues", "skipped"]);
+});
+
+test("parseCuesJson: scenario \"File cũ có glossary\" — đọc được, cue không có terms, không trả glossary", () => {
+  assert.ok(FULL.glossary.length > 0 && FULL.cues.some((c) => c.terms && c.terms.length)); // fixture là file cũ
+  const out = parseCuesJson(FULL_TEXT, VID);
+  assert.ok(out.cues.every((c) => !("terms" in c)));
+  assert.ok(!("glossary" in out));
 });
 
 test("parseCuesJson: scenario \"Có cue hỏng\" — 100 cue, 2 cue end < start → 98 cue, skipped 2", () => {
@@ -398,32 +427,15 @@ test("parseCuesJson: cue sai kiểu, rỗng, chồng thời gian bị bỏ và �
   assert.equal(out.skipped, 6);
 });
 
-test("parseCuesJson: terms thiếu, sai kiểu hoặc có phần tử không phải chuỗi → mảng chuỗi", () => {
+test("parseCuesJson: terms/glossary kiểu gì cũng bị bỏ qua", () => {
   const list = [
     { start: 0, end: 1, en: "a", vi: "b" },
     cue(1, 2, "a", "b", { terms: "loss" }),
-    cue(2, 3, "a", "b", { terms: ["loss", 3, null, "", "SGD", { en: "x" }] }),
+    cue(2, 3, "a", "b", { terms: ["loss", 3, null] }),
   ];
-  const out = parseCuesJson(cuesJson({ cues: list }), VID);
-  assert.deepEqual(out.cues.map((c) => c.terms), [[], [], ["loss", "SGD"]]);
-});
-
-test("parseCuesJson: glossary thiếu en/vi bị bỏ, trùng en khác hoa thường giữ mục đầu, không phải mảng → rỗng", () => {
-  const glossary = [
-    { en: "loss", vi: "hàm mất mát", aliases: ["losses"], source: "llm" },
-    { en: "SGD" },
-    { vi: "không có en" },
-    { en: "  ", vi: "rỗng" },
-    { en: "Loss", vi: "trùng" },
-    "chuỗi",
-    { en: "gradient descent", vi: "phương pháp giảm dần độ dốc" },
-  ];
-  const out = parseCuesJson(cuesJson({ cues: [cue(0, 1)], glossary }), VID);
-  assert.deepEqual(out.glossary, [
-    { en: "loss", vi: "hàm mất mát" },
-    { en: "gradient descent", vi: "phương pháp giảm dần độ dốc" },
-  ]);
-  assert.deepEqual(parseCuesJson(cuesJson({ cues: [cue(0, 1)], glossary: { a: 1 } }), VID).glossary, []);
+  const out = parseCuesJson(cuesJson({ cues: list, glossary: { a: 1 } }), VID);
+  assert.equal(out.cues.length, 3);
+  assert.ok(out.cues.every((c) => !("terms" in c)));
 });
 
 test("parseCuesJson: có BOM → đọc được", () => {
@@ -451,8 +463,8 @@ test("parseCuesJson: scenario \"File của video khác\" → lỗi nêu ID của
 // ---------------------------------------------------------------- planSrtApply với cues.json (D49)
 
 const FULL_DRAFT = () => {
-  const { cues, glossary, skipped } = parseCuesJson(FULL_TEXT, VID);
-  return { videoId: VID, full: { name: "cues.json", cues, glossary, skipped } };
+  const { cues, skipped } = parseCuesJson(FULL_TEXT, VID);
+  return { videoId: VID, full: { name: "cues.json", cues, skipped } };
 };
 
 test("planSrtApply: scenario \"Thay .srt bằng cues.json\" — nháp full thay hoàn toàn .srt đang dùng", () => {
@@ -462,7 +474,7 @@ test("planSrtApply: scenario \"Thay .srt bằng cues.json\" — nháp full thay 
   assert.equal(plan.kind, "cues");
   assert.deepEqual(plan.files, { cues: "cues.json" });
   assert.deepEqual(plan.cues, draft.full.cues);
-  assert.deepEqual(plan.glossary, draft.full.glossary);
+  assert.ok(!("glossary" in plan));
   assert.ok(!plan.cues.some((c) => ["One", "Two", "Three"].includes(c.en)));
 });
 
@@ -476,9 +488,10 @@ test("planSrtApply: scenario \"Thay cues.json bằng .srt\" — nháp chỉ VI �
   assert.deepEqual(splitTrack(plan.cues, "vi"), VI2);
 });
 
-test("planSrtApply: nháp full thiếu glossary → glossary rỗng", () => {
-  const plan = planSrtApply({ full: { name: "c.json", cues: [{ start: 0, end: 1, en: "a", vi: "b", terms: [] }] } }, null);
-  assert.deepEqual(plan.glossary, []);
+test("planSrtApply: nháp full cũ còn glossary → kế hoạch không mang glossary", () => {
+  const cues = [{ start: 0, end: 1, en: "a", vi: "b" }];
+  const plan = planSrtApply({ full: { name: "c.json", cues, glossary: [{ en: "a", vi: "b" }] } }, null);
+  assert.deepEqual(plan, { kind: "cues", files: { cues: "c.json" }, cues });
 });
 
 // ---------------------------------------------------------------- saveWithRetry (D39, sửa 2026-11-15)
@@ -559,7 +572,8 @@ test("staleNotice: nhãn bước viết hoa chữ đầu, có lưu ý tốn phí
   assert.match(text, /phiên bản cũ/);
   assert.match(text, /"Ghép câu"/);
   assert.match(text, /tốn phí/);
-  assert.match(staleNotice("glossary"), /"Tạo glossary"/);
+  assert.match(staleNotice("translation"), /"Dịch"/);
+  assert.ok(!("glossary" in STAGE_LABELS) && !("overrides" in STAGE_LABELS));
   assert.match(staleNotice("source"), /"Lấy transcript"/);
   assert.equal(staleNotice(null), null);
   assert.equal(staleNotice(""), null);

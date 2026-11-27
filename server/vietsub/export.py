@@ -46,7 +46,7 @@ def file_bytes(cache: VideoCache, name: str, max_chars: int) -> bytes:
         return path.read_bytes()
     result = VideoResult.model_validate_json(cache.step_path("cues").read_bytes())
     lang = "en" if name == "en.srt" else "vi"
-    return to_srt(result.cues, lang, max_chars=max_chars, glossary=result.glossary).encode("utf-8")
+    return to_srt(result.cues, lang, max_chars=max_chars).encode("utf-8")
 
 
 def export_video(cache: VideoCache, export_dir: Path | None, *, max_chars: int = 42) -> bool:

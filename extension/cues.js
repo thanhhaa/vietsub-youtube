@@ -15,14 +15,15 @@
     hideNative: true,
     bottomOffset: 4, // % chiều cao player, 2–40 (D43)
     bgOpacity: 75, // % độ đục nền chữ và khung thuật ngữ, 0–100 bước 5 (D43)
+    viFirst: false, // song ngữ: true → dòng tiếng Việt ở trên, tiếng Anh ở dưới
   });
 
   /** Tên bước của job — dùng chung cho nút trên player và thẻ trạng thái trong popup (D38). */
   const STAGE_LABELS = Object.freeze({
-    overrides: "đọc glossary ghi đè",
+    allowlist: "đọc danh sách cho phép",
     source: "lấy transcript",
     sentences: "ghép câu",
-    glossary: "tạo glossary",
+    summary: "tóm tắt chủ đề",
     translation: "dịch",
     cues: "chia cue",
     done: "xong",
@@ -82,31 +83,83 @@
     return { items: [anchor], current: t < cues[anchor].end ? anchor : -1 };
   }
 
-  /** Bảng tra glossary theo thuật ngữ (không phân biệt hoa thường). */
-  function buildGlossaryMap(glossary) {
-    const map = new Map();
-    for (const entry of glossary || []) {
-      if (entry && typeof entry.en === "string") map.set(entry.en.toLowerCase(), entry);
+  // ------------------------------------------------- glossary của người dùng trong câu EN (D113)
+
+  const REGEX_CACHE_MAX = 10000; // > giới hạn 5000 mục của glossary
+  const termRegexCache = new Map();
+
+  /**
+   * Regex của một từ/cụm: trọn từ (không nằm trong từ dài hơn), không phân biệt hoa thường, khoảng trắng giữa các
+   * từ linh hoạt, chấp nhận đuôi số nhiều `s`/`es` ở từ cuối. Cache theo chữ đã chuẩn hoá.
+   */
+  function termRegex(term) {
+    const key = String(term || "").replace(/\s+/g, " ").trim().toLowerCase();
+    if (!key) return null;
+    let re = termRegexCache.get(key);
+    if (!re) {
+      const body = key.split(" ").map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+      re = new RegExp(`(?<![\\p{L}\\p{N}])${body}(?:s|es)?(?![\\p{L}\\p{N}])`, "iu");
+      if (termRegexCache.size >= REGEX_CACHE_MAX) termRegexCache.clear();
+      termRegexCache.set(key, re);
     }
-    return map;
+    return re;
   }
 
   /**
-   * Các dòng của khung thuật ngữ cho một cue: `[{en, vi}]` theo thứ tự `cue.terms`,
-   * bỏ thuật ngữ không có trong glossary hoặc trùng lặp.
+   * Các mục glossary có trong câu EN của cue, theo vị trí xuất hiện, không trùng (D113). Hai mục cùng vị trí →
+   * mục dài hơn trước. `entries`: mảng mục `{term, …}` của glossary người dùng.
    */
-  function termLines(cue, glossaryMap) {
-    const lines = [];
+  function glossaryLines(cue, entries) {
+    const text = cue && typeof cue.en === "string" ? cue.en : "";
+    if (!text || !Array.isArray(entries) || !entries.length) return [];
+    const found = [];
     const seen = new Set();
-    for (const term of (cue && cue.terms) || []) {
-      const key = String(term).toLowerCase();
-      if (seen.has(key)) continue;
-      const entry = glossaryMap.get(key);
-      if (!entry || !entry.vi) continue;
+    for (const entry of entries) {
+      if (!entry || typeof entry.term !== "string") continue;
+      const key = entry.term.replace(/\s+/g, " ").trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      const re = termRegex(key);
+      const m = re && re.exec(text);
+      if (!m) continue;
       seen.add(key);
-      lines.push({ en: entry.en, vi: entry.vi });
+      found.push({ entry, at: m.index, len: m[0].length });
     }
-    return lines;
+    found.sort((a, b) => a.at - b.at || b.len - a.len);
+    return found.map((f) => f.entry);
+  }
+
+  /** Một từ: chữ/số, cho phép `'`, `’`, `-`, `.` nằm giữa (don't, state-of-the-art, GPT-4, e.g). */
+  const WORD_RE = /[\p{L}\p{N}]+(?:['’.\-][\p{L}\p{N}]+)*/gu;
+
+  /**
+   * Tách dòng EN thành token để vẽ span bấm được (D111): `{text, word}` theo thứ tự, ghép lại đúng chuỗi gốc.
+   * `word=true` là từ; phần còn lại (khoảng trắng, dấu câu) là `word=false`.
+   */
+  function tokenizeLine(text) {
+    const s = typeof text === "string" ? text : "";
+    const out = [];
+    let last = 0;
+    for (const m of s.matchAll(WORD_RE)) {
+      if (m.index > last) out.push({ text: s.slice(last, m.index), word: false });
+      out.push({ text: m[0], word: true });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) out.push({ text: s.slice(last), word: false });
+    return out;
+  }
+
+  /**
+   * Cụm từ giữa hai token từ `a` và `b` (chỉ số trong mảng của `tokenizeLine`, thứ tự nào cũng được), giữ dấu nối
+   * ở giữa, gộp khoảng trắng. Token không phải từ ở hai đầu → bỏ.
+   */
+  function phraseOf(tokens, a, b) {
+    if (!Array.isArray(tokens)) return "";
+    let lo = Math.max(0, Math.min(a, b));
+    let hi = Math.min(tokens.length - 1, Math.max(a, b));
+    while (lo <= hi && !(tokens[lo] && tokens[lo].word)) lo += 1;
+    while (hi >= lo && !(tokens[hi] && tokens[hi].word)) hi -= 1;
+    if (lo > hi) return "";
+    return tokens.slice(lo, hi + 1).map((t) => t.text).join("").replace(/\s+/g, " ").trim();
   }
 
   const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -122,6 +175,7 @@
       hideNative: typeof s.hideNative === "boolean" ? s.hideNative : DEFAULT_SETTINGS.hideNative,
       bottomOffset: isNum(s.bottomOffset) ? clamp(Math.round(s.bottomOffset), 2, 40) : DEFAULT_SETTINGS.bottomOffset,
       bgOpacity: isNum(s.bgOpacity) ? clamp(Math.round(s.bgOpacity / 5) * 5, 0, 100) : DEFAULT_SETTINGS.bgOpacity,
+      viFirst: typeof s.viFirst === "boolean" ? s.viFirst : DEFAULT_SETTINGS.viFirst,
     };
   }
 
@@ -192,7 +246,7 @@
 
   /**
    * Ghép track EN và VI (mỗi track `[{start, end, text}]`, có thể rỗng) thành cue overlay
-   * `[{start, end, en, vi, terms: []}]` bằng quét ranh giới (D41): sắp theo `start`, không chồng
+   * `[{start, end, en, vi}]` bằng quét ranh giới (D41): sắp theo `start`, không chồng
    * thời gian (bất biến của `findCueIndex`); khoảng liền nhau trùng chữ được gộp.
    */
   function mergeTracks(en, vi) {
@@ -208,7 +262,7 @@
       if (last && last.end === bounds[i] && last.en === e && last.vi === v) {
         last.end = bounds[i + 1];
       } else {
-        cues.push({ start: bounds[i], end: bounds[i + 1], en: e, vi: v, terms: [] });
+        cues.push({ start: bounds[i], end: bounds[i + 1], en: e, vi: v });
       }
     }
     return cues;
@@ -238,10 +292,9 @@
 
   /**
    * Đọc nội dung `cues.json` do pipeline xuất ra (`VideoResult`) cho video `videoId` (D47)
-   * → `{cues: [{start, end, en, vi, terms}], glossary: [{en, vi}], skipped}`.
+   * → `{cues: [{start, end, en, vi}], skipped}`.
    * Cue hỏng (thời gian sai, `en`/`vi` không phải chuỗi hoặc cả hai rỗng) và cue chồng thời gian với cue
-   * vừa nhận → `skipped`. Glossary chỉ giữ mục có `en`, `vi` không rỗng, trùng `en` (không phân biệt hoa thường)
-   * giữ mục đầu. `meta`, `id`, `aliases`, `source` và mọi trường khác bị bỏ.
+   * vừa nhận → `skipped`. `glossary`, `terms` của file cũ, `meta`, `id` và mọi trường khác bị bỏ (D116).
    * Không phải JSON / không phải cues.json / sai `video_id` / không còn cue hợp lệ → ném lỗi tiếng Việt.
    */
   function parseCuesJson(text, videoId) {
@@ -267,8 +320,7 @@
         skipped += 1;
         continue;
       }
-      const terms = Array.isArray(c.terms) ? c.terms.filter((t) => typeof t === "string" && t.trim()) : [];
-      valid.push({ start: c.start, end: c.end, en, vi, terms });
+      valid.push({ start: c.start, end: c.end, en, vi });
     }
     valid.sort((a, b) => a.start - b.start || a.end - b.end);
     const cues = [];
@@ -278,36 +330,25 @@
       else cues.push(c);
     }
     if (!cues.length) throw new Error("File không đọc được: không có cue hợp lệ nào");
-
-    const glossary = [];
-    const seen = new Set();
-    for (const g of Array.isArray(data.glossary) ? data.glossary : []) {
-      if (!isObj(g) || typeof g.en !== "string" || typeof g.vi !== "string") continue;
-      const en = g.en.trim();
-      const vi = g.vi.trim();
-      if (!en || !vi || seen.has(en.toLowerCase())) continue;
-      seen.add(en.toLowerCase());
-      glossary.push({ en, vi });
-    }
-    return { cues, glossary, skipped };
+    return { cues, skipped };
   }
 
   /**
    * Dữ liệu ghi vào `srt:<id>` khi bấm "Áp dụng" trong popup (D40, D49).
    * @param draft   `{videoId, en?: {name, cues}, vi?: {name, cues}}` (nháp .srt)
-   *                hoặc `{videoId, full: {name, cues, glossary}}` (nháp cues.json) — file đã chọn chưa áp dụng.
+   *                hoặc `{videoId, full: {name, cues}}` (nháp cues.json) — file đã chọn chưa áp dụng.
    * @param applied giá trị đang lưu cho video (`{files, cues, kind?}`), hoặc null.
-   * Nháp cues.json → `{kind: "cues", files: {cues}, cues, glossary}`, thay hoàn toàn bản đang lưu.
+   * Nháp cues.json → `{kind: "cues", files: {cues}, cues}`, thay hoàn toàn bản đang lưu.
    * Nháp .srt: ngôn ngữ có trong bản nháp lấy từ bản nháp; ngôn ngữ chỉ có trong bản `.srt` đang lưu được tách lại
    * bằng `splitTrack`, giữ tên file cũ (đổi riêng file VI không làm mất EN). Bản đang lưu là cues.json thì không
    * tách gì (mỗi video một nguồn). Bản nháp không có file nào → null.
-   * @returns {{kind?: "cues", files: object, cues: object[], glossary?: object[]} | null}
+   * @returns {{kind?: "cues", files: object, cues: object[]} | null}
    */
   function planSrtApply(draft, applied) {
     if (!draft || !(draft.en || draft.vi || draft.full)) return null;
     if (draft.full) {
-      const { name, cues, glossary } = draft.full;
-      return { kind: "cues", files: { cues: name }, cues, glossary: Array.isArray(glossary) ? glossary : [] };
+      const { name, cues } = draft.full;
+      return { kind: "cues", files: { cues: name }, cues };
     }
     const fromSrt = applied && applied.kind !== "cues";
     const files = {};
@@ -368,8 +409,9 @@
     staleNotice,
     findCueIndex,
     captionWindow,
-    buildGlossaryMap,
-    termLines,
+    glossaryLines,
+    tokenizeLine,
+    phraseOf,
     normalizeSettings,
     videoIdFromUrl,
     parseSrt,

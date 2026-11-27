@@ -97,8 +97,8 @@ def test_new_video_job_progresses_to_done(make_client: Any) -> None:
     runner.release.set()
     done = wait_status(client, job_id, "done")
     assert done["progress"] == 1.0 and done["cost_usd"] == 0.12 and done["message"] is None
-    assert set(done) == {"kind", "status", "stage", "progress", "message", "cost_usd", "result"}
-    assert done["kind"] == "translate" and done["result"] is None
+    assert set(done) == {"kind", "status", "stage", "progress", "message", "cost_usd"}
+    assert done["kind"] == "translate"
 
 
 def test_duplicate_submit_returns_same_job(make_client: Any) -> None:
@@ -119,7 +119,7 @@ def test_progress_monotonic(make_client: Any) -> None:
     m = JM.__new__(JM)
     job = JobStatus(job_id="x", video_id=VID, status="running")
     seen = []
-    for stage, p in [("source", 0.5), ("glossary", 1), ("translation", 0.1), ("translation", 0.0),
+    for stage, p in [("source", 0.5), ("sentences", 1), ("translation", 0.1), ("translation", 0.0),
                      ("translation", 0.9), ("cues", 1)]:
         JM._update_progress(m, job, stage, p)
         seen.append(job.progress)
@@ -147,6 +147,7 @@ def test_cached_video_done_immediately_and_subs(make_client: Any) -> None:
     subs = client.get(f"/subs/{VID}")
     assert subs.status_code == 200 and subs.json()["video_id"] == VID and subs.json()["cues"]
     assert subs.json()["stale_from"] is None  # scenario "Kết quả khớp code hiện tại"
+    assert "glossary" not in subs.json() and all("terms" not in c for c in subs.json()["cues"])
 
 
 def test_subs_stale_from_sentences(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -164,7 +165,7 @@ def test_subs_stale_from_sentences(make_client: Any, monkeypatch: pytest.MonkeyP
     assert "stale_from" not in VideoCache(s.cache_dir, VID).read_step("cues")
 
 
-def test_subs_stale_from_glossary_after_partial_run(make_client: Any) -> None:
+def test_subs_stale_from_translation_after_partial_run(make_client: Any) -> None:
     """Scenario "Cache dở dang sau lần chạy lỗi"."""
     from vietsub.cache import StepKeys, VideoCache
 
@@ -179,7 +180,27 @@ def test_subs_stale_from_glossary_after_partial_run(make_client: Any) -> None:
     meta.step_keys["sentences"] = StepKeys(s, cache)["sentences"]
     cache.save_meta(meta)
     body = client.get(f"/subs/{VID}").json()
-    assert body["stale_from"] == "glossary" and body["cues"] == old_cues
+    assert body["stale_from"] == "translation" and body["cues"] == old_cues
+
+
+def test_subs_of_cache_before_glossary_removal(make_client: Any) -> None:
+    """Scenario "Cache tạo trước khi bỏ glossary": cue cũ (thời gian, EN, VI), `stale_from` = translation."""
+    import json
+
+    from vietsub.cache import VideoCache
+
+    client, s, _ = make_client()
+    run_pipeline(s, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
+    cache = VideoCache(s.cache_dir, VID)
+    cache.step_path("summary").unlink()
+    cache.path("glossary_llm.json").write_text('{"summary": "s", "terms": []}', encoding="utf-8")
+    raw = cache.read_step("cues")
+    raw["glossary"] = [{"en": "loss", "vi": "hàm mất mát", "aliases": [], "source": "llm"}]
+    for c in raw["cues"]:
+        c["terms"] = ["loss"]
+    cache.step_path("cues").write_text(json.dumps(raw), encoding="utf-8")
+    body = client.get(f"/subs/{VID}").json()
+    assert body["stale_from"] == "translation" and body["cues"][0]["vi"]
 
 
 def test_stale_cache_without_force_queues_job(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -201,7 +222,7 @@ def test_force_on_cached_video_queues_job(make_client: Any) -> None:
     runner = ControlledRunner()
     client, s, _ = make_client(runner)
     run_pipeline(s, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
-    for force, expected in [(True, "glossary"), ("translation", "translation")]:
+    for force, expected in [(True, "translation"), ("translation", "translation")]:
         runner.release.clear(); runner.started.clear()
         job = client.post("/jobs", json={"video_id": VID, "force": force}).json()
         assert job["status"] in ("queued", "running")
@@ -214,6 +235,7 @@ def test_force_on_cached_video_queues_job(make_client: Any) -> None:
     {"video_id": "not valid!"},
     {"video_id": "short"},
     {"video_id": VID, "force": "abc"},
+    {"video_id": VID, "force": "glossary"},
     {"video_id": VID, "force": 3},
     {},
 ])
@@ -229,17 +251,17 @@ def test_not_found(make_client: Any) -> None:
     client, _, _ = make_client()
     assert client.get("/jobs/khongco").status_code == 404
     assert client.get(f"/subs/{VID}").status_code == 404
-    assert client.post(f"/subs/{VID}/reglossary").status_code == 404
     assert client.get("/subs/bad id").status_code == 422
 
 
-def test_reglossary_endpoint(make_client: Any) -> None:
+def test_removed_glossary_endpoints_404(make_client: Any) -> None:
+    """D116: ba endpoint glossary bị xoá → 404 kể cả với video đã dịch."""
     client, s, _ = make_client()
     run_pipeline(s, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
-    s.overrides_path.write_text("loss: hàm đo mức sai lệch\n", encoding="utf-8")
-    body = client.post(f"/subs/{VID}/reglossary").json()
-    assert {g["en"]: g["source"] for g in body["glossary"]}["loss"] == "override"
-    assert client.get(f"/subs/{VID}").json()["glossary"] == body["glossary"]
+    assert client.post(f"/subs/{VID}/reglossary").status_code == 404
+    assert client.post(f"/subs/{VID}/review/suggest", json={"phrases": ["loss"]}).status_code == 404
+    assert client.post(f"/subs/{VID}/review/glossary",
+                       json={"terms": [], "exclude": ["loss"]}).status_code == 404
 
 
 def test_cors_only_extension_origin(make_client: Any) -> None:

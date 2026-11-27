@@ -3,7 +3,7 @@
  * từ content script / popup. Không giữ trạng thái — service worker MV3 có thể bị
  * dừng bất kỳ lúc nào, nên địa chỉ server được đọc lại từ storage mỗi request.
  */
-importScripts("api.js");
+importScripts("providers.js", "langs.js", "glossary-store.js", "api.js", "lookup.js");
 
 const { createClient, createFileSource, handleMessage, normalizeServerUrl, DEFAULT_SERVER_URL } = self.VietsubApi;
 
@@ -20,11 +20,19 @@ async function getServerUrl() {
 const client = createClient({
   fetch: (...args) => fetch(...args),
   getServerUrl,
+  extensionId: chrome.runtime.id, // header X-Vietsub-Extension (D125)
   // phụ đề nạp tay (popup ghi `srt:<id>` khi bấm Áp dụng) đứng trước server local (D42)
   firstReadSources: [createFileSource({ getItem: async (key) => (await chrome.storage.local.get(key))[key] })],
 });
 
+// Tra từ (D110): kết quả lưu vào sổ từ `glossary:<src>-<tgt>` khi người dùng chọn lưu.
+const lookups = self.VietsubLookup.createLookupHandler({
+  client,
+  store: self.VietsubGlossary.createGlossaryStore(chrome.storage.local),
+  storage: chrome.storage.local,
+});
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  handleMessage(client, msg).then(sendResponse);
+  (lookups.handle(msg) || handleMessage(client, msg)).then(sendResponse);
   return true; // phản hồi bất đồng bộ
 });

@@ -47,36 +47,31 @@ Mỗi câu tiếng Việt MUST truyền đạt đầy đủ ý của câu tiến
 - **THEN** câu tiếng Việt truyền đạt đủ các ý "rất đơn giản", "biến thành linear classifier", "chỉ cần đặt một ngưỡng trên mặt phẳng đó"
 - **AND** câu tiếng Việt không bắt buộc có từ tương ứng với "actually" hay "all you're doing is"
 
-### Requirement: Giữ thuật ngữ bằng tiếng Anh trong câu
-Với mỗi thuật ngữ có trong glossary của video xuất hiện trong câu gốc, câu tiếng Việt MUST chứa thuật ngữ đó nguyên văn bằng tiếng Anh, không dịch. Khi bản dịch trả về thiếu thuật ngữ có nguồn `override`, hệ thống MUST dịch lại các câu đó kèm nhắc rõ thuật ngữ bị thiếu, tối đa số lần cấu hình; trường hợp vẫn thiếu sau khi hết lượt, và trường hợp thiếu thuật ngữ có nguồn `llm` (không dịch lại), được xử lý theo requirement "Cảnh báo dịch thiếu thuật ngữ hoặc rút gọn".
-
-#### Scenario: Câu chứa hai thuật ngữ
-- **WHEN** câu gốc là "We minimize the loss with gradient descent." và glossary có "loss", "gradient descent"
-- **THEN** câu tiếng Việt chứa nguyên văn "loss" và "gradient descent"
-
-#### Scenario: Bản dịch thiếu thuật ngữ được dịch lại
-- **WHEN** câu gốc chứa "gradient descent" (có trong glossary với nguồn `override`) và bản dịch đầu tiên của câu không chứa "gradient descent"
-- **THEN** câu đó được gửi dịch lại trong một request có nhắc rõ thuật ngữ "gradient descent"
-- **AND** nếu bản dịch lần sau chứa "gradient descent" thì bản đó được dùng làm kết quả và không có cảnh báo thiếu thuật ngữ cho câu đó
-
-#### Scenario: Thiếu thuật ngữ do mô hình tạo
-- **WHEN** câu gốc chứa "final project" (có trong glossary với nguồn `llm`) và bản dịch dịch nó sang tiếng Việt
-- **THEN** câu đó không được gửi dịch lại
-- **AND** metadata kết quả có cảnh báo thiếu thuật ngữ kèm id câu và "final project"
-
 ### Requirement: Chỉ giữ tiếng Anh cho thuật ngữ và tên riêng
-Ngoài thuật ngữ có trong glossary, tên riêng, code, công thức và ký hiệu, câu tiếng Việt MUST NOT giữ từ tiếng Anh nào khác, để mọi từ tiếng Anh người xem thấy đều có nghĩa trong khung thuật ngữ.
+Ngoài thuật ngữ trong danh sách thuật ngữ giữ nguyên của video, tên riêng (người, tổ chức, sản phẩm, model, dataset, sách, hội nghị), từ viết tắt toàn chữ hoa, code, tên biến/hàm, công thức và ký hiệu, câu tiếng Việt MUST NOT giữ từ tiếng Anh nào khác. Người xem tra từ gốc bằng cách bấm từ trên dòng EN (capability `word-lookup`).
 
 #### Scenario: Từ tiếng Anh ngoài glossary
-- **WHEN** câu gốc là "35% of the grade will be a final project." và glossary không có "final project"
+- **WHEN** câu gốc là "35% of the grade will be a final project." và danh sách giữ nguyên của video không có "final project"
 - **THEN** câu tiếng Việt dịch "final project" sang tiếng Việt (ví dụ "đồ án cuối kỳ")
 
+#### Scenario: Tên riêng và từ viết tắt
+- **WHEN** câu gốc là "Llama 2 was trained on GPUs."
+- **THEN** câu tiếng Việt giữ nguyên "Llama 2" và "GPU"
+
 ### Requirement: Dịch có ngữ cảnh
-Mỗi câu SHALL được dịch khi mô hình được cung cấp tóm tắt chủ đề video, glossary và các câu lân cận trước và sau nó.
+Mỗi câu SHALL được dịch khi mô hình được cung cấp tóm tắt chủ đề video và các câu lân cận trước và sau nó. Tóm tắt chủ đề SHALL được tạo một lần cho mỗi video từ transcript và tái sử dụng cho mọi cụm dịch của video đó.
 
 #### Scenario: Câu đầu một cụm dịch
 - **WHEN** một câu là câu đầu tiên của một cụm dịch nhưng không phải câu đầu của video
 - **THEN** request dịch cụm đó chứa các câu ngay trước nó làm ngữ cảnh chỉ đọc, không yêu cầu dịch lại
+
+#### Scenario: Tóm tắt dùng chung cho mọi cụm
+- **WHEN** một video được dịch thành 5 cụm
+- **THEN** cả 5 request dịch chứa cùng một tóm tắt chủ đề và tóm tắt chỉ được tạo một lần
+
+#### Scenario: Request dịch không có nghĩa thuật ngữ
+- **WHEN** kiểm tra request dịch gửi tới mô hình (mock) cho cụm có câu chứa "gradient descent" thuộc danh sách giữ nguyên
+- **THEN** câu đó trong request có "gradient descent" ở danh sách thuật ngữ giữ nguyên, và request không chứa nghĩa tiếng Việt của thuật ngữ nào
 
 ### Requirement: Kiểm tra tính toàn vẹn kết quả dịch
 Hệ thống MUST xác minh mỗi cụm dịch trả về đúng một bản dịch không rỗng cho mỗi câu đã gửi, không thừa và không thiếu, trước khi chấp nhận cụm đó.
@@ -89,18 +84,6 @@ Hệ thống MUST xác minh mỗi cụm dịch trả về đúng một bản d�
 - **WHEN** một cụm vẫn không hợp lệ sau số lần thử lại tối đa
 - **THEN** cụm được chia nhỏ hơn và dịch lại từng phần
 - **AND** nếu phần nhỏ nhất vẫn thất bại, job kết thúc với lỗi nêu khoảng thời gian video bị ảnh hưởng
-
-### Requirement: Cảnh báo dịch thiếu thuật ngữ hoặc rút gọn
-Hệ thống SHALL ghi cảnh báo, không chặn kết quả, khi một câu tiếng Việt thiếu thuật ngữ glossary có trong câu gốc (thuật ngữ `override`: sau khi đã hết số lần dịch lại; thuật ngữ `llm`: ngay lần đầu), hoặc có độ dài bất thường so với câu gốc. Khi vẫn thiếu thuật ngữ, hệ thống SHALL giữ bản dịch thiếu ít thuật ngữ nhất trong các lần thử.
-
-#### Scenario: Câu dịch quá ngắn
-- **WHEN** độ dài câu tiếng Việt nhỏ hơn ngưỡng tỉ lệ tối thiểu so với câu gốc
-- **THEN** metadata kết quả có cảnh báo kèm id câu đó
-
-#### Scenario: Vẫn thiếu thuật ngữ sau khi hết lượt dịch lại
-- **WHEN** một câu vẫn thiếu thuật ngữ glossary sau số lần dịch lại tối đa
-- **THEN** job vẫn hoàn tất với trạng thái `done`
-- **AND** metadata kết quả có cảnh báo kèm id câu và các thuật ngữ bị thiếu
 
 ### Requirement: Chia cue hiển thị theo thời gian
 Hệ thống SHALL chia mỗi câu thành các cue hiển thị tối đa 2 dòng và không vượt số ký tự mỗi dòng cấu hình; cue tiếng Anh và tiếng Việt dùng chung mốc thời gian. Khi câu có thời gian từ, ranh giới giữa hai cue liên tiếp của câu SHALL là thời điểm bắt đầu của từ tiếng Anh đầu tiên thuộc cue sau, trừ khi phải dời để mỗi cue đạt thời lượng tối thiểu cấu hình (nếu thời lượng câu cho phép). Khi câu không có thời gian từ, thời gian của câu SHALL được phân bổ theo tỉ lệ độ dài.
@@ -150,7 +133,7 @@ Trong job dịch, khi bản dịch đã hợp lệ của một câu chứa chữ
 - **THEN** không có request dịch lại nào vì chữ ngôn ngữ khác cho cụm đó
 
 ### Requirement: Ghi vấn đề kiểm tra bản dịch vào cảnh báo
-Cùng cơ chế cảnh báo dịch (không chặn kết quả), hệ thống SHALL ghi các vấn đề do capability `translation-review` phát hiện: từ tiếng Anh ngoài glossary, chữ ngôn ngữ khác còn sót sau khi tự dịch lại, mất nhãn người nói.
+Cùng cơ chế cảnh báo dịch (không chặn kết quả), hệ thống SHALL ghi các vấn đề do capability `translation-review` phát hiện: từ tiếng Anh còn sót trong câu VI, chữ ngôn ngữ khác còn sót sau khi tự dịch lại, mất nhãn người nói.
 
 #### Scenario: Câu mất nhãn người nói
 - **WHEN** câu gốc là "SARA BEERY: Yes, exactly." và bản dịch là "Đúng vậy."
@@ -194,3 +177,67 @@ Với transcript từ dịch vụ transcription không có danh sách từ, khi 
 #### Scenario: Audio không còn trong cache
 - **WHEN** video có nguồn transcription, không có danh sách từ, và thư mục audio đã bị xoá
 - **THEN** ranh giới câu được ước lượng theo tỉ lệ ký tự và job không tải lại audio
+
+### Requirement: Danh sách thuật ngữ giữ nguyên của video
+Mỗi video SHALL có danh sách thuật ngữ giữ nguyên tiếng Anh, gộp từ hai nguồn:
+- **Tự động**: mô hình chọn một lần trên toàn transcript, cùng lượt tạo tóm tắt chủ đề. Mỗi mục gồm dạng chuẩn, cách viết khác và cách phát âm (IPA), MUST NOT có nghĩa tiếng Việt.
+- **Người dùng**: từ trong danh sách cho phép (`translation-review`), không gồm danh sách có sẵn của hệ thống.
+
+#### Scenario: Thuật ngữ tự động
+- **WHEN** transcript nhắc "gradient descent" ở nhiều câu và mô hình (mock) chọn "gradient descent" vào danh sách tự động
+- **THEN** mục "gradient descent" trong danh sách có cách viết khác (có thể rỗng) và cách phát âm IPA, không có nghĩa tiếng Việt
+- **AND** mô hình được gọi đúng một lần cho cả tóm tắt chủ đề và danh sách tự động
+
+#### Scenario: Từ trong danh sách cho phép
+- **WHEN** danh sách cho phép có "internet", danh sách tự động không có, và câu gốc là "The internet changed everything."
+- **THEN** câu tiếng Việt chứa nguyên văn "internet"
+
+#### Scenario: Hư từ trong danh sách cho phép
+- **WHEN** danh sách cho phép có "of" và câu gốc là "A part of it has to wait."
+- **THEN** request dịch không yêu cầu giữ "of" (hư từ một chữ không vào danh sách giữ nguyên)
+
+#### Scenario: Video đời thường
+- **WHEN** video là vlog chia sẻ cá nhân, có tiêu đề "Self improvement means letting go of yourself"
+- **THEN** prompt chọn thuật ngữ cho phép danh sách tự động rỗng, và yêu cầu không coi chủ đề chính hay từ trong tiêu đề là thuật ngữ
+
+### Requirement: Giữ thuật ngữ trong danh sách giữ nguyên
+Với mỗi thuật ngữ trong danh sách giữ nguyên của video xuất hiện trong câu gốc, request dịch SHALL yêu cầu câu tiếng Việt chứa thuật ngữ đó nguyên văn bằng tiếng Anh, không dịch và không thêm nghĩa trong ngoặc. Khi bản dịch vẫn bỏ mất thuật ngữ, hệ thống MUST NOT dịch lại và MUST NOT ghi cảnh báo vì lý do đó.
+
+#### Scenario: Câu chứa hai thuật ngữ
+- **WHEN** câu gốc là "We minimize the loss with gradient descent." và danh sách giữ nguyên của video có "loss", "gradient descent"
+- **THEN** câu đó trong request dịch (mock) được đánh dấu phải giữ "loss" và "gradient descent"
+
+#### Scenario: Bản dịch bỏ mất thuật ngữ
+- **WHEN** câu gốc chứa "gradient descent" thuộc danh sách giữ nguyên và bản dịch trả về không chứa "gradient descent"
+- **THEN** bản dịch đó được dùng làm kết quả, câu không được gửi dịch lại và metadata không có cảnh báo thiếu thuật ngữ
+
+### Requirement: Danh sách cho phép chỉ áp dụng cho lần dịch sau
+Danh sách cho phép SHALL được đọc tại thời điểm dịch. Thêm hay gỡ một từ MUST NOT làm phụ đề đã có bị coi là cũ và MUST NOT tự dịch lại video nào.
+
+#### Scenario: Thêm từ vào danh sách cho phép sau khi dịch
+- **WHEN** video `abc123def45` đã dịch xong với `stale_from` là `null`, rồi người dùng thêm "dropout" vào danh sách cho phép
+- **THEN** `stale_from` của video vẫn là `null` và không job nào được tạo
+- **AND** lần dịch lại câu chứa "dropout" sau đó đánh dấu "dropout" phải giữ nguyên trong request dịch
+
+### Requirement: Danh sách tự động không hiển thị
+Danh sách tự động MUST NOT hiện cho người xem như glossary, MUST NOT có trong phản hồi phụ đề, `cues.json` hay bản xuất, và MUST NOT ghi vào glossary của người dùng.
+
+#### Scenario: Không hiện như glossary
+- **WHEN** danh sách tự động của video có "gradient descent" và glossary của người dùng không có "gradient descent"
+- **THEN** khung thuật ngữ không có dòng "gradient descent" và phản hồi phụ đề không có trường nào chứa danh sách tự động
+
+### Requirement: Video dịch trước thay đổi này tạo lại từ đầu
+Khi một video dịch trước thay đổi này được làm mới, tóm tắt chủ đề và danh sách tự động SHALL được tạo mới bằng mô hình. Dữ liệu glossary cũ MUST NOT được dùng lại.
+
+#### Scenario: Làm mới video cũ
+- **WHEN** cache của video có `glossary_llm.json` cũ với tóm tắt và mục "loss", và người dùng bấm "Làm mới"
+- **THEN** mô hình (mock) được gọi một lần để tạo tóm tắt và danh sách tự động mới, rồi bước dịch chạy lại
+- **AND** tóm tắt và danh sách trong `glossary_llm.json` không xuất hiện trong request nào
+
+### Requirement: Cảnh báo bản dịch rút gọn
+Hệ thống SHALL ghi cảnh báo, không chặn kết quả, khi một câu tiếng Việt có độ dài bất thường so với câu gốc theo ngưỡng tỉ lệ cấu hình.
+
+#### Scenario: Câu dịch quá ngắn
+- **WHEN** độ dài câu tiếng Việt nhỏ hơn ngưỡng tỉ lệ tối thiểu so với câu gốc
+- **THEN** job vẫn hoàn tất với trạng thái `done`
+- **AND** metadata kết quả có cảnh báo kèm id câu đó

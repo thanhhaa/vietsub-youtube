@@ -1,0 +1,264 @@
+// Chạy: cd extension && node --test
+// Tab "Dịch vụ AI" (task 6.3, spec ai-providers, D124): fetch/background giả, Web Crypto của Node.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { fakeDocument, serialize, memoryStorage } = require("./fake-dom.js");
+const { encryptKey, createKeysTab, statusText, normalizeAiSettings, SERVER_HINT, PYTHON_HINT } = require("../popup-keys.js");
+const EXT_ID = "abcdefghijklmnopabcdefghijklmnop";
+
+const KEY = "sk-proj-AbCdEf123456";
+const SERVER_DIR = path.join(__dirname, "..", "..", "server");
+
+async function rsaPair() {
+  const pair = await crypto.subtle.generateKey(
+    { name: "RSA-OAEP", modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["encrypt", "decrypt"],
+  );
+  const spki = Buffer.from(await crypto.subtle.exportKey("spki", pair.publicKey)).toString("base64");
+  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
+  const pem = `-----BEGIN PRIVATE KEY-----\n${pkcs8.match(/.{1,64}/g).join("\n")}\n-----END PRIVATE KEY-----\n`;
+  return { pair, spki, pem };
+}
+
+let PAIR;
+test.before(async () => {
+  PAIR = await rsaPair();
+});
+
+/** Server giả phía sau background: trạng thái key trong bộ nhớ, ghi lại mọi message. */
+function fakeBackground(opts = {}) {
+  const store = {}; // provider → key (giả Keychain)
+  const env = opts.env || {};
+  const sent = [];
+  const mask = (v) => v.slice(0, Math.min(6, Math.floor(v.length / 2))) + "****";
+  const status = (p) => {
+    if (store[p]) return { provider: p, present: true, source: "keychain", mask: mask(store[p]), updated_at: "t" };
+    if (env[p]) return { provider: p, present: true, source: "env", mask: mask(env[p]), updated_at: null };
+    return { provider: p, present: false, source: null, mask: null, updated_at: null };
+  };
+  const ids = ["openai", "deepgram", "revai", "assemblyai"];
+  async function send(msg) {
+    sent.push(structuredClone(msg));
+    if (opts.down) return { ok: false, error: { kind: "unreachable", message: "down" } };
+    if (opts.forbidden) return { ok: false, error: { kind: "http", status: 403, code: opts.forbidden, message: "Server chưa đặt VIETSUB_EXTENSION_ID." } };
+    switch (msg.type) {
+      case "getKeys":
+        return { ok: true, result: { keys: ids.map(status), dedicated_python: opts.dedicated !== false, default_lookup_model: "gpt-5.4-mini" } };
+      case "getPublicKey":
+        return { ok: true, result: { public_key: PAIR.spki } };
+      case "putKey": {
+        const wrapped = Buffer.from(msg.payload.wrapped_key, "base64");
+        const raw = await crypto.subtle.decrypt({ name: "RSA-OAEP" }, PAIR.pair.privateKey, wrapped);
+        const aes = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+        const plain = await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: Buffer.from(msg.payload.iv, "base64") }, aes, Buffer.from(msg.payload.ciphertext, "base64"));
+        const data = JSON.parse(Buffer.from(plain).toString("utf8"));
+        assert.equal(data.provider, msg.provider);
+        store[msg.provider] = data.key;
+        return { ok: true, result: status(msg.provider) };
+      }
+      case "deleteKey":
+        delete store[msg.provider];
+        return { ok: true, result: status(msg.provider) };
+      case "verifyKey":
+        return { ok: true, result: { valid: opts.verify !== 401, reason: opts.verify === 401 ? "invalid_key" : "ok",
+          message: opts.verify === 401 ? "Key sai hoặc đã bị thu hồi." : "Key hợp lệ.", status: status(msg.provider) } };
+      default:
+        return { ok: false, error: { kind: "invalid", message: msg.type } };
+    }
+  }
+  return { send, sent, store };
+}
+
+function setup(opts = {}) {
+  const bg = fakeBackground(opts);
+  const els = {
+    list: fakeDocument.createElement("div"),
+    notice: fakeDocument.createElement("p"),
+    target: fakeDocument.createElement("select"),
+    model: fakeDocument.createElement("input"),
+    modelMsg: fakeDocument.createElement("p"),
+  };
+  const storage = memoryStorage(opts.storage);
+  const tab = createKeysTab({ doc: fakeDocument, els, send: bg.send, storage, crypto: globalThis.crypto, extensionId: EXT_ID });
+  const row = (p) => tab.rows.get(p);
+  return { bg, els, storage, tab, row };
+}
+
+test("encryptKey: định dạng Web Crypto, giải mã ra đúng {provider, key, ts}", async () => {
+  const payload = await encryptKey(PAIR.spki, "openai", KEY, 1234, globalThis.crypto);
+  assert.deepEqual(Object.keys(payload).sort(), ["ciphertext", "iv", "wrapped_key"]);
+  assert.equal(Buffer.from(payload.iv, "base64").length, 12);
+  assert.equal(Buffer.from(payload.wrapped_key, "base64").length, 384); // RSA 3072
+  const text = JSON.stringify(payload);
+  for (let i = 0; i + 7 <= KEY.length; i += 1) assert.ok(!text.includes(KEY.slice(i, i + 7)));
+});
+
+test("Mở tab lần đầu: 4 dòng 'Chưa có', không có ô thêm dịch vụ", async () => {
+  const { tab, els, row } = setup();
+  await tab.refresh();
+  const items = els.list.findAll((n) => n.dataset.provider);
+  assert.deepEqual(items.map((n) => n.dataset.provider), ["openai", "deepgram", "revai", "assemblyai"]);
+  for (const p of ["openai", "deepgram", "revai", "assemblyai"]) {
+    assert.equal(row(p).status.textContent, "Chưa có");
+    assert.equal(row(p).del.hidden, true);
+    assert.equal(row(p).verify.disabled, true);
+  }
+  assert.equal(els.notice.hidden, true);
+  assert.equal(els.model.placeholder, "gpt-5.4-mini");
+});
+
+test("Lưu key OpenAI: body PUT đã mã hoá, ô nhập trắng, hiện mask, storage và DOM không có key", async () => {
+  const { tab, els, row, bg, storage } = setup();
+  await tab.refresh();
+  row("openai").input.value = `  ${KEY} `;
+  await row("openai").save.dispatch("click");
+  const put = bg.sent.find((m) => m.type === "putKey");
+  assert.ok(put, "không có request putKey");
+  const body = JSON.stringify(put);
+  for (let i = 0; i + 7 <= KEY.length; i += 1) assert.ok(!body.includes(KEY.slice(i, i + 7)), "body chứa đoạn key");
+  assert.equal(bg.store.openai, KEY);
+  assert.equal(row("openai").input.value, "");
+  assert.equal(row("openai").input.type, "password");
+  assert.equal(row("openai").status.textContent, "Đã lưu · sk-pro****");
+  assert.equal(row("openai").del.hidden, false);
+  assert.ok(!serialize(els.list).includes(KEY));
+  assert.ok(!JSON.stringify(storage.data).includes("AbCdEf"));
+});
+
+test("Kiểm tra lưu trữ của extension: lưu đủ 4 key, storage và DOM chỉ có dạng che", async () => {
+  const { tab, els, row, storage } = setup();
+  await tab.refresh();
+  const keys = { openai: "sk-proj-ZyXw987654", deepgram: "dg0123456789abcdefZZ", revai: "rv-QwErTy-555666", assemblyai: "aaiKEY0099887766" };
+  for (const [p, k] of Object.entries(keys)) {
+    row(p).input.value = k;
+    await row(p).save.dispatch("click");
+  }
+  const dump = JSON.stringify(storage.data) + serialize(els.list);
+  for (const k of Object.values(keys)) {
+    for (let i = 0; i + 8 <= k.length; i += 1) assert.ok(!dump.includes(k.slice(i, i + 8)), `lộ đoạn key ${k.slice(0, 4)}…`);
+  }
+  for (const p of Object.keys(keys)) assert.match(row(p).status.textContent, /^Đã lưu · .+\*\*\*\*$/);
+});
+
+test("Ô nhập rỗng: không gửi request nào, báo cần nhập key", async () => {
+  const { tab, row, bg } = setup();
+  await tab.refresh();
+  const before = bg.sent.length;
+  row("openai").input.value = "   ";
+  await row("openai").save.dispatch("click");
+  assert.equal(bg.sent.length, before);
+  assert.match(row("openai").msg.textContent, /Cần nhập key/);
+});
+
+test("Xoá key: về 'Chưa có', hoặc 'Từ server/.env' (không có nút Xoá)", async () => {
+  const { tab, row, bg } = setup({ env: { deepgram: "dg-env-123456789" } });
+  await tab.refresh();
+  assert.equal(row("deepgram").status.textContent, "Từ server/.env · dg-env****");
+  assert.equal(row("deepgram").del.hidden, true);
+  for (const p of ["deepgram", "revai"]) {
+    row(p).input.value = `${p}-chain-key-000`;
+    await row(p).save.dispatch("click");
+    assert.equal(row(p).del.hidden, false);
+    await row(p).del.dispatch("click");
+  }
+  assert.equal(row("deepgram").status.textContent, "Từ server/.env · dg-env****");
+  assert.equal(row("revai").status.textContent, "Chưa có");
+  assert.deepEqual(bg.sent.filter((m) => m.type === "deleteKey").map((m) => m.provider), ["deepgram", "revai"]);
+});
+
+test("Kiểm tra: hợp lệ / không hợp lệ kèm lý do", async () => {
+  for (const [verify, want] of [[200, /hợp lệ$/], [401, /không hợp lệ: Key sai/]]) {
+    const { tab, row } = setup({ env: { assemblyai: "aai-env-123456" }, verify });
+    await tab.refresh();
+    await row("assemblyai").verify.dispatch("click");
+    assert.match(row("assemblyai").status.textContent, want);
+  }
+});
+
+test("Server không chạy: báo cần chạy server, mọi nút và ô bị vô hiệu", async () => {
+  const { tab, row, els } = setup({ down: true });
+  assert.equal(await tab.refresh(), false);
+  assert.equal(els.notice.hidden, false);
+  assert.equal(els.notice.textContent, SERVER_HINT);
+  for (const p of ["openai", "deepgram", "revai", "assemblyai"]) {
+    for (const b of ["input", "save", "verify", "del", "toggle"]) assert.equal(row(p)[b].disabled, true, `${p}.${b}`);
+  }
+});
+
+for (const code of ["extension_id_missing", "forbidden_origin"]) {
+  test(`Server từ chối origin (${code}): chỉ đúng dòng VIETSUB_EXTENSION_ID, không bảo chạy server`, async () => {
+    const { tab, row, els } = setup({ forbidden: code });
+    assert.equal(await tab.refresh(), false);
+    assert.match(els.notice.textContent, new RegExp(`VIETSUB_EXTENSION_ID=${EXT_ID}`));
+    assert.match(els.notice.textContent, /server\/\.env/);
+    assert.ok(!els.notice.textContent.includes(SERVER_HINT));
+    assert.equal(row("openai").input.disabled, true);
+  });
+}
+
+test("Server chạy bằng Python dùng chung → nhắc chạy setup-python.sh", async () => {
+  const { tab, els } = setup({ dedicated: false });
+  await tab.refresh();
+  assert.equal(els.notice.textContent, PYTHON_HINT);
+  assert.match(PYTHON_HINT, /setup-python\.sh/);
+});
+
+test("Hiện/ẩn chỉ áp cho ô đang gõ", async () => {
+  const { tab, row } = setup();
+  await tab.refresh();
+  row("openai").input.value = "sk-typing";
+  await row("openai").toggle.dispatch("click");
+  assert.equal(row("openai").input.type, "text");
+  await row("openai").toggle.dispatch("click");
+  assert.equal(row("openai").input.type, "password");
+});
+
+test("aiSettings: mặc định Tiếng Việt là lựa chọn duy nhất, model rỗng; lưu model hợp lệ, từ chối tên lạ", async () => {
+  const { tab, els, storage } = setup();
+  const s = await tab.loadAiSettings();
+  assert.deepEqual(s, { targetLang: "vi", lookupModel: "" });
+  assert.deepEqual(els.target.children.map((o) => [o.value, o.textContent]), [["vi", "Tiếng Việt"]]);
+  els.model.value = " gpt-5.4 ";
+  assert.equal(await tab.saveAiSettings(), true);
+  assert.deepEqual(storage.data.aiSettings, { targetLang: "vi", lookupModel: "gpt-5.4" });
+  els.model.value = "gpt 5; rm";
+  assert.equal(await tab.saveAiSettings(), false);
+  assert.equal(els.modelMsg.hidden, false);
+  assert.deepEqual(storage.data.aiSettings, { targetLang: "vi", lookupModel: "gpt-5.4" });
+  assert.deepEqual(normalizeAiSettings({ targetLang: "fr", lookupModel: "bad model" }), { targetLang: "vi", lookupModel: "" });
+});
+
+test("statusText: nguồn và kết quả kiểm tra", () => {
+  assert.equal(statusText(null).text, "Chưa có");
+  assert.equal(statusText({ present: true, source: "keychain", mask: "sk-pro****" }).text, "Đã lưu · sk-pro****");
+});
+
+// --- test chéo: payload do Node tạo giải mã được bằng transport_crypto.py ----------------------
+
+const hasUv = spawnSync("uv", ["--version"]).status === 0;
+
+test("payload của popup giải mã được bằng server/vietsub/transport_crypto.py", { skip: !hasUv && "không có uv" }, async () => {
+  const payload = await encryptKey(PAIR.spki, "openai", KEY, Date.now(), globalThis.crypto);
+  const code = [
+    "import json, sys",
+    "from vietsub.key_store import MemoryKeyStore",
+    "from vietsub.transport_crypto import PRIVATE_KEY_BLOB, EncryptedKey, TransportKeys",
+    "data = json.load(sys.stdin)",
+    "store = MemoryKeyStore()",
+    "store.set_blob(PRIVATE_KEY_BLOB, data['pem'])",
+    "key = TransportKeys(store).decrypt('openai', EncryptedKey(**data['payload']))",
+    "print('MATCH' if key.get_secret_value() == data['expect'] else 'MISMATCH')",
+  ].join("\n");
+  const run = spawnSync("uv", ["run", "--quiet", "python", "-c", code], {
+    cwd: SERVER_DIR,
+    input: JSON.stringify({ pem: PAIR.pem, payload, expect: KEY }),
+    encoding: "utf8",
+    timeout: 60000,
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout.trim(), "MATCH");
+});

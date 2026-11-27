@@ -3,7 +3,8 @@
  * khung thuật ngữ, ẩn phụ đề gốc. Không gọi server trực tiếp — mọi request đi qua
  * background (api.js) bằng message theo ý nghĩa.
  * Bảng "Kiểm tra bản dịch" (panel.js, D35) có khi video có phụ đề từ server local; sau thao tác
- * làm đổi bản dịch/glossary, phụ đề được tải lại tại chỗ (không tải lại trang).
+ * làm đổi bản dịch, phụ đề được tải lại tại chỗ (không tải lại trang). Khung thuật ngữ lấy từ glossary của người
+ * dùng (`glossary:<src>-<tgt>` trong storage.local, D112) và vẽ lại khi glossary đổi.
  * Popup hỏi trạng thái qua message `getStatus` và bật/tắt qua `setEnabled` (D38). Phụ đề nạp tay
  * (`srt:<id>` trong storage.local, D42) đổi thì tải lại phụ đề của video đang xem.
  */
@@ -14,7 +15,7 @@
   const C = self.VietsubCues;
   const POLL_MS = 2000;
   const NOTICE_MS = 9000;
-  const SERVER_HINT = "Khởi động server: mở Terminal, chạy\n  cd vietsub-youtube/server && uv run vietsub serve";
+  const SERVER_HINT = "Khởi động server: mở Terminal, vào thư mục server/ của bản vietsub đang dùng (repo hoặc worktree) rồi chạy\n  uv run vietsub serve";
 
   const STAGE_LABELS = C.STAGE_LABELS;
 
@@ -24,7 +25,7 @@
     videoId: null,
     status: "checking",
     cues: [],
-    glossaryMap: new Map(),
+    glossaryEntries: [], // glossary của người dùng (D112), nạp bằng loadGlossary()
     stage: null,
     progress: 0,
     message: "",
@@ -90,6 +91,125 @@
     });
   }
 
+  // ---------------------------------------------------------------- tra từ (D111, D122)
+
+  const glossaryStore = self.VietsubGlossary.createGlossaryStore(chrome.storage.local);
+  const lookupBox = self.VietsubWordLookup.createLookupBox({
+    doc: document,
+    send,
+    store: glossaryStore,
+    speaker: self.VietsubSpeak.createSpeaker({ synth: self.speechSynthesis, Utterance: self.SpeechSynthesisUtterance }),
+    getTarget: () => targetLang(),
+    video: {
+      isPlaying: () => {
+        const v = getVideo();
+        return !!v && !v.paused && !v.ended;
+      },
+      pause: () => getVideo() && getVideo().pause(),
+      play: () => {
+        const v = getVideo();
+        if (v) v.play().catch(() => {});
+      },
+    },
+  });
+  /** Ngôn ngữ đích từ cài đặt tab "Dịch vụ AI" (D119). */
+  async function targetLang() {
+    const got = await chrome.storage.local.get("aiSettings");
+    return self.VietsubLangs.normalizeTarget(got.aiSettings && got.aiSettings.targetLang);
+  }
+
+  /** Nạp glossary của cặp ngôn ngữ đang dùng vào khung thuật ngữ (overlay và hộp nổi), task 8.1. */
+  async function loadGlossary() {
+    try {
+      state.glossaryEntries = await glossaryStore.list(self.VietsubLangs.SOURCE_LANG, await targetLang());
+    } catch (_) {
+      state.glossaryEntries = [];
+    }
+    state.dirty = true;
+    floating.refresh();
+  }
+
+  /** Vùng chọn trên dòng EN: chỉ số token của từ đầu/cuối, `dragging` khi đang giữ chuột. */
+  const sel = { tokens: [], cue: null, anchor: -1, focus: -1, dragging: false };
+  // Sự kiện chuột trên từ và trong hộp không được tới player (không phát/dừng, không toàn màn hình, D111).
+  // Lưu ý: `preventDefault` trên `pointerdown` làm trình duyệt KHÔNG phát `mousedown`/`mouseup` nữa (chuẩn Pointer
+  // Events), nên vùng chọn dùng pointer events, không dùng mouse events.
+  const SWALLOW = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "contextmenu", "wheel"];
+
+  function wordIndex(target) {
+    const w = target && target.closest ? target.closest(".vietsub-word") : null;
+    return w && ui.en.contains(w) ? Number(w.dataset.i) : -1;
+  }
+
+  function paintSelection() {
+    const lo = Math.min(sel.anchor, sel.focus);
+    const hi = Math.max(sel.anchor, sel.focus);
+    for (const w of ui.en.querySelectorAll(".vietsub-word")) {
+      const i = Number(w.dataset.i);
+      w.classList.toggle("vietsub-word-selected", lo >= 0 && i >= lo && i <= hi);
+    }
+  }
+
+  function clearSelection() {
+    sel.anchor = sel.focus = -1;
+    sel.dragging = false;
+    if (ui.en) paintSelection();
+  }
+
+  function finishSelection() {
+    if (!sel.dragging) return;
+    sel.dragging = false;
+    const text = C.phraseOf(sel.tokens, sel.anchor, sel.focus);
+    if (!text || !sel.cue) return clearSelection();
+    lookupBox.open({ text, sentence: sel.cue.en, videoId: state.videoId });
+  }
+
+  function attachWordSelection() {
+    for (const type of SWALLOW) {
+      ui.root.addEventListener(type, (e) => {
+        if (lookupBox.element.contains(e.target)) {
+          e.stopPropagation(); // nút trong hộp vẫn chạy, chữ trong hộp vẫn bôi đen được
+        } else if (wordIndex(e.target) >= 0) {
+          e.stopPropagation();
+          if (type !== "wheel") e.preventDefault(); // không bôi đen chữ, không focus player
+        }
+      });
+    }
+    ui.en.addEventListener("pointerdown", (e) => {
+      const i = wordIndex(e.target);
+      if (i < 0 || e.button !== 0 || settings.mode === "vi") return;
+      sel.anchor = sel.focus = i;
+      sel.dragging = true;
+      paintSelection();
+    });
+    ui.en.addEventListener("pointerover", (e) => {
+      if (!sel.dragging) return;
+      const i = wordIndex(e.target);
+      if (i >= 0 && i !== sel.focus) {
+        sel.focus = i;
+        paintSelection();
+      }
+    });
+  }
+
+  // Thả chuột ở đâu cũng kết thúc vùng chọn; bấm ra ngoài hộp/từ thì đóng hộp; Esc đóng hộp.
+  document.addEventListener("pointerup", () => finishSelection(), true);
+  document.addEventListener("pointerdown", (e) => {
+    if (!lookupBox.isOpen()) return;
+    if (lookupBox.element.contains(e.target) || (ui.en && wordIndex(e.target) >= 0)) return;
+    closeLookup();
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !lookupBox.isOpen()) return;
+    e.stopPropagation();
+    closeLookup();
+  }, true);
+
+  function closeLookup() {
+    lookupBox.close();
+    clearSelection();
+  }
+
   // ---------------------------------------------------------------- bảng Kiểm tra (D35)
 
   const panel = self.VietsubPanel.create({ send, getVideo, onChanged: () => refreshSubs() });
@@ -105,7 +225,7 @@
       status: subsVisible() ? "on" : state.status,
       message: state.message,
       cues: state.cues,
-      glossaryMap: state.glossaryMap,
+      glossaryEntries: state.glossaryEntries,
       settings,
       videoId: state.videoId,
     }),
@@ -116,7 +236,7 @@
     },
   });
 
-  /** Tải lại phụ đề tại chỗ sau khi bản dịch/glossary đổi: giữ trạng thái bật/tắt, không nháy. */
+  /** Tải lại phụ đề tại chỗ sau khi bản dịch đổi: giữ trạng thái bật/tắt, không nháy. */
   async function refreshSubs() {
     if (state.status !== "on" && state.status !== "off") return loadSubs();
     const session = state.session;
@@ -124,7 +244,6 @@
     if (session !== state.session || !res.ok || res.result.status !== "found") return;
     const data = res.result.data || {};
     state.cues = Array.isArray(data.cues) ? data.cues : [];
-    state.glossaryMap = C.buildGlossaryMap(data.glossary);
     rememberSource(res.result);
     state.lastIdx = -2;
     state.dirty = true;
@@ -333,8 +452,9 @@
       ui.en.appendChild(el("span"));
       ui.vi.appendChild(el("span"));
       subs.append(ui.en, ui.vi);
-      ui.stack.append(ui.notice, ui.terms, subs);
+      ui.stack.append(ui.notice, ui.terms, lookupBox.element, subs);
       ui.root.appendChild(ui.stack);
+      attachWordSelection();
       applySettings();
     }
     if (ui.root.parentElement !== host) {
@@ -379,17 +499,35 @@
     line.classList.toggle("vietsub-empty", !text);
   }
 
+  /**
+   * Dòng EN: mỗi từ là một span bấm được (D111), phần còn lại là chữ thường. Chế độ VI ẩn hẳn dòng EN nên không có
+   * từ nào bấm được.
+   */
+  function setEnLine(text) {
+    const holder = ui.en.firstChild;
+    sel.tokens = C.tokenizeLine(text || "");
+    sel.anchor = sel.focus = -1;
+    holder.replaceChildren(...sel.tokens.map((t, i) => {
+      if (!t.word) return document.createTextNode(t.text);
+      const w = el("span", "vietsub-word", t.text);
+      w.dataset.i = String(i);
+      return w;
+    }));
+    ui.en.classList.toggle("vietsub-empty", !text);
+  }
+
   /** Vẽ cue thứ `idx` (-1 = không có gì: khoảng lặng, quảng cáo, tắt). */
   function renderCue(idx) {
     if (!ui.root) return;
     const cue = idx >= 0 ? state.cues[idx] : null;
-    setLine(ui.en, cue ? cue.en : "");
+    sel.cue = cue;
+    setEnLine(cue ? cue.en : "");
     setLine(ui.vi, cue ? cue.vi : "");
     ui.terms.replaceChildren();
-    const lines = cue && settings.showTerms ? C.termLines(cue, state.glossaryMap) : [];
-    for (const { en, vi } of lines) {
+    const lines = cue && settings.showTerms ? self.VietsubGlossary.termRows(cue, state.glossaryEntries) : [];
+    for (const { head, rest } of lines) {
       const row = el("div", "vietsub-term");
-      row.append(el("b", null, en), document.createTextNode(` — ${vi}`));
+      row.append(el("b", null, head), document.createTextNode(rest));
       ui.terms.appendChild(row);
     }
     ui.terms.hidden = lines.length === 0;
@@ -430,6 +568,7 @@
   function applySettings() {
     if (ui.root) {
       ui.root.dataset.mode = settings.mode;
+      ui.root.dataset.order = settings.viFirst ? "vi-first" : "en-first";
       ui.root.style.setProperty("--vietsub-scale", String(settings.fontScale / 100));
       ui.root.style.setProperty("--vietsub-bottom", `${settings.bottomOffset}%`);
       ui.root.style.setProperty("--vietsub-bg", String(settings.bgOpacity / 100));
@@ -488,7 +627,6 @@
     }
     const data = res.result.data || {};
     state.cues = Array.isArray(data.cues) ? data.cues : [];
-    state.glossaryMap = C.buildGlossaryMap(data.glossary);
     rememberSource(res.result);
     setStatus("on"); // video đã dịch → hiện ngay, không phải bấm
     panel.setVideo(res.result.source === "local" ? videoId : null); // nguồn file không có báo cáo
@@ -531,7 +669,6 @@
     if (res.result.status !== "found") return failRefresh({ message: "server không trả phụ đề sau khi làm mới" });
     const data = res.result.data || {};
     state.cues = Array.isArray(data.cues) ? data.cues : [];
-    state.glossaryMap = C.buildGlossaryMap(data.glossary);
     rememberSource(res.result);
     const from = state.refresh.from;
     state.refresh = null;
@@ -571,11 +708,11 @@
 
   function teardown() {
     state.session += 1;
+    if (lookupBox.isOpen()) closeLookup();
     panel.setVideo(null, true); // đang chuyển video: bảng mở lại nếu video mới đã dịch
     stopPolling();
     hideNotice();
     state.cues = [];
-    state.glossaryMap = new Map();
     state.source = null;
     state.files = null;
     state.staleFrom = null;
@@ -622,6 +759,8 @@
       for (const [key, change] of Object.entries(changes)) next[key] = change.newValue;
       settings = C.normalizeSettings(next);
       applySettings();
+    } else if (area === "local" && Object.keys(changes).some((k) => k.startsWith("glossary:") || k === "aiSettings")) {
+      loadGlossary(); // thêm/sửa/xoá từ ở hộp tra từ hoặc tab Glossary → khung thuật ngữ vẽ lại ngay
     } else if (area === "local" && changes.serverUrl && state.videoId) {
       teardown(); // đổi địa chỉ server → tải lại phụ đề theo địa chỉ mới
       ensureUi();
@@ -648,5 +787,6 @@
     else ensureUi();
   }, 1000);
 
+  loadGlossary();
   onNavigate();
 })();

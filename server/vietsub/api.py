@@ -6,16 +6,25 @@
 | POST | /jobs | `{video_id, force?}` → `{job_id, status}`; `force` sai → 422 |
 | GET  | /jobs/{job_id} | `{status, stage, progress, message, cost_usd}` |
 | GET  | /subs/{video_id} | `cues.json` + `stale_from` (D75) hoặc 404 |
-| POST | /subs/{video_id}/reglossary | áp lại glossary ghi đè, trả `cues.json` mới |
 | GET  | /subs/{video_id}/review | báo cáo kiểm tra ($0, D31) hoặc 404 |
 | POST | /subs/{video_id}/review/retranslate | `{ids}` → job `retranslate`; 422 id lạ/rỗng, 409 đang có job |
-| POST | /subs/{video_id}/review/suggest | `{phrases}` (1–20) → job `suggest`; 409 đang có job |
-| POST | /subs/{video_id}/review/glossary | `{terms, exclude, unallow?}` → (gỡ khỏi danh sách cho phép) + ghi file ghi đè + reglossary, trả báo cáo |
 | POST | /subs/{video_id}/review/ignore | `{key, ignored}` → trả báo cáo |
-| POST | /review/allowlist | `{word, resolve?, video_id?}` → `{ok, added, unexcluded}` (D45) |
+| POST | /review/allowlist | `{word}` → `{ok, added}` |
+| DELETE | /review/allowlist | `{word}` → `{ok, removed}`: gỡ từ (kể cả số ít/số nhiều), giữ dòng khác + comment, có `.bak` |
 | GET  | /videos | `{videos, totals}`: mọi video trong cache, mới nhất trước; chỉ đọc (D78) |
 | GET  | /videos/{video_id}/files/{name} | tải `en.srt` / `vi.srt` / `cues.json` (attachment); 404 tên lạ hoặc chưa dịch (D84) |
 | GET  | /dashboard | trang HTML tĩnh liệt kê video, gọi `/videos` cùng origin; kèm CSP (D77, D82) |
+| POST | /lookup | `{text, sentence, src, tgt, model?}` → `{text, lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error, message}` (D110) |
+| GET  | /keys | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, default_lookup_model}` — không bao giờ có key đầy đủ (D108) |
+| GET  | /keys/public-key | `{public_key}`: RSA 3072 SPKI base64 để popup mã hoá key (D124) |
+| PUT  | /keys/{provider} | `{wrapped_key, iv, ciphertext}` → cất vào Keychain, trả trạng thái; payload hỏng → 400 |
+| DELETE | /keys/{provider} | xoá mục Keychain (key trong `server/.env` không xoá được), trả trạng thái |
+| POST | /keys/{provider}/verify | gửi request đọc tới dịch vụ bằng key đang dùng → `{valid, reason, message, status}` (D109) |
+
+Endpoint `/keys*` và `/lookup` chỉ nhận request có `Origin: chrome-extension://<extension_id>`, hoặc (Chrome không gửi
+`Origin` cho GET/PUT/DELETE của extension) không có `Origin` nhưng có `X-Vietsub-Extension: <extension_id>` và không
+cùng origin với server (D125); không thì 403
+`{error: "extension_id_missing" | "forbidden_origin", message}`.
 
 CORS chỉ cho origin `chrome-extension://<extension_id>`; không bao giờ `*`.
 Không phản hồi nào chứa API key (key chỉ nằm trong `Settings.openai_api_key`, `SecretStr`).
@@ -23,29 +32,51 @@ Không phản hồi nào chứa API key (key chỉ nằm trong `Settings.openai_
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+import logging
+
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from vietsub import __version__
 from vietsub.cache import VideoCache, read_json
 from vietsub.config import Settings
 from vietsub.downloads import DOWNLOAD_MEDIA_TYPES, content_disposition, download_filename
 from vietsub.ids import is_valid_video_id
-from vietsub.glossary import OverridesError
+from vietsub.asr_base import HttpRequest
+from vietsub.llm import LLMClient
+from vietsub.lookup import LookupRequest, WordLookupError
 from vietsub.jobs import JobConflict, JobManager, JobSpec
+from vietsub.key_store import KeyStore, KeyStoreError, make_key_store, now_iso
+from vietsub import key_store as ks
+from vietsub import providers
+from vietsub.transport_crypto import EncryptedKey, TransportError, TransportKeys
 from vietsub.library import VideoLibrary, list_videos
-from vietsub.models import GlossaryTerm
-from vietsub.pipeline import PipelineError, parse_force, reglossary
+from vietsub.pipeline import parse_force
 from vietsub.validate import AllowlistError
 
+log = logging.getLogger(__name__)
+
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+EXTENSION_HEADER = "X-Vietsub-Extension"
+EXTENSION_ID_MISSING = ("Server chưa đặt VIETSUB_EXTENSION_ID trong server/.env nên từ chối tab Dịch vụ AI và tra từ.")
+FORBIDDEN_ORIGIN = "Chỉ extension Vietsub được gọi endpoint này (VIETSUB_EXTENSION_ID khác ID của extension)."
+
+
+class ExtensionOriginError(Exception):
+    """403 của D125, trả `{error, message}`: `extension_id_missing` hoặc `forbidden_origin`."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code, self.message = code, message
 
 DASHBOARD_HTML = Path(__file__).parent / "static" / "dashboard.html"
 # Trình duyệt chặn mọi tài nguyên không đến từ chính server (D82, spec "Trang dashboard").
@@ -54,6 +85,8 @@ DASHBOARD_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; "
 
 
 class JobRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # gửi kèm `keys` → 422 (D117)
+
     video_id: str
     force: bool | str | None = None
 
@@ -70,27 +103,12 @@ class JobView(BaseModel):
     progress: float
     message: str | None
     cost_usd: float
-    result: dict[str, Any] | None = None
 
 
 class RetranslateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     ids: list[int]
-
-
-class SuggestRequest(BaseModel):
-    phrases: list[str]
-
-
-class TermEdit(BaseModel):
-    en: str
-    vi: str
-    aliases: list[str] = []
-
-
-class GlossaryRequest(BaseModel):
-    terms: list[TermEdit] = []
-    exclude: list[str] = []
-    unallow: list[str] = []  # từ cần gỡ khỏi danh sách cho phép (D45)
 
 
 class IgnoreRequest(BaseModel):
@@ -100,11 +118,6 @@ class IgnoreRequest(BaseModel):
 
 class AllowRequest(BaseModel):
     word: str
-    resolve: bool = False  # đồng thời gỡ mục `từ: ~` khớp khỏi file ghi đè (D45)
-    video_id: str | None = None  # có mục bị gỡ thì áp lại glossary của video này
-
-
-MAX_PHRASES = 20
 
 
 def _check_video_id(video_id: str) -> None:
@@ -112,8 +125,47 @@ def _check_video_id(video_id: str) -> None:
         raise HTTPException(status_code=422, detail=f"ID video không hợp lệ: {video_id!r}")
 
 
-def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI:
-    jobs = manager or JobManager(settings)
+def create_app(
+    settings: Settings,
+    manager: JobManager | None = None,
+    *,
+    key_store: KeyStore | None = None,
+    http: HttpRequest | None = None,
+    llm_factory: Callable[[str], LLMClient] | None = None,
+) -> FastAPI:
+    """`key_store`/`http`/`llm_factory`: thay Keychain, `urllib` và OpenAI trong test."""
+    store = key_store or make_key_store(settings)
+    jobs = manager or JobManager(settings, key_store=store)
+    transport = TransportKeys(store)
+    extension_origin = f"chrome-extension://{settings.extension_id}" if settings.extension_id else None
+
+    def require_extension_origin(request: Request) -> None:
+        """D125: chỉ service worker của extension đã cấu hình.
+
+        Có `Origin` → phải đúng origin extension. Chrome không gửi `Origin` cho GET/PUT/DELETE từ service worker có
+        `host_permissions` (chỉ POST có), nên khi thiếu `Origin`: phải có header `X-Vietsub-Extension` = ID extension
+        (trang web khác muốn gửi header này phải qua preflight CORS, bị chặn) và không phải request cùng origin với
+        server (`Sec-Fetch-Site: same-origin`, tức trang `/dashboard`).
+        """
+        if extension_origin is None:
+            log.warning("Từ chối %s %s: VIETSUB_EXTENSION_ID trống", request.method, request.url.path)
+            raise ExtensionOriginError("extension_id_missing", EXTENSION_ID_MISSING)
+        origin = request.headers.get("origin")
+        if origin is not None:
+            ok = origin == extension_origin
+        else:
+            ok = (request.headers.get(EXTENSION_HEADER) == settings.extension_id
+                  and request.headers.get("sec-fetch-site") != "same-origin")
+        if not ok:
+            log.warning("Từ chối %s %s: Origin=%r, %s=%s, Sec-Fetch-Site=%r", request.method, request.url.path,
+                        origin, EXTENSION_HEADER, "có" if request.headers.get(EXTENSION_HEADER) else "không có",
+                        request.headers.get("sec-fetch-site"))
+            raise ExtensionOriginError("forbidden_origin", FORBIDDEN_ORIGIN)
+
+    def _provider(provider: str) -> str:
+        if provider not in providers.PROVIDERS:
+            raise HTTPException(status_code=404, detail=f"Không có dịch vụ {provider!r}")
+        return provider
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -125,12 +177,24 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
 
     app = FastAPI(title="vietsub", version=__version__, lifespan=lifespan)
     app.state.jobs = jobs
-    origins = [f"chrome-extension://{settings.extension_id}"] if settings.extension_id else []
+    app.state.key_store = store
+
+    @app.exception_handler(ExtensionOriginError)
+    async def origin_error(request: Request, exc: ExtensionOriginError) -> JSONResponse:
+        return JSONResponse({"error": exc.code, "message": exc.message}, status_code=403)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        """422 không lặp lại giá trị đã gửi (`input`, `ctx`), để key gửi nhầm không bị trả về (D117)."""
+        errors = [{"loc": list(e.get("loc", ())), "msg": e.get("msg", ""), "type": e.get("type", "")}
+                  for e in exc.errors()]
+        return JSONResponse({"detail": errors}, status_code=422)
+    origins = [extension_origin] if extension_origin else []
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Content-Type", EXTENSION_HEADER],
     )
 
     @app.get("/health")
@@ -155,7 +219,7 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
         if job is None:
             raise HTTPException(status_code=404, detail="Không tìm thấy job")
         return JobView(kind=job.kind, status=job.status, stage=job.stage, progress=job.progress,
-                       message=job.message, cost_usd=job.cost_usd, result=job.result)
+                       message=job.message, cost_usd=job.cost_usd)
 
     @app.get("/subs/{video_id}")
     def get_subs(video_id: str) -> JSONResponse:
@@ -200,17 +264,6 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
                             # no-cache: trình duyệt luôn hỏi lại (ETag) → không hiện trang cũ sau khi cập nhật
                             headers={"Content-Security-Policy": DASHBOARD_CSP, "Cache-Control": "no-cache"})
 
-    @app.post("/subs/{video_id}/reglossary")
-    def post_reglossary(video_id: str) -> JSONResponse:
-        _check_video_id(video_id)
-        if not VideoCache(settings.cache_dir, video_id).step_path("cues").exists():
-            raise HTTPException(status_code=404, detail="Video chưa có phụ đề")
-        try:
-            result = reglossary(settings, video_id)
-        except PipelineError as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return JSONResponse(result.model_dump(mode="json"))
-
     # --- Kiểm tra bản dịch (D31) ------------------------------------------------
 
     from vietsub import review_actions
@@ -233,7 +286,7 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
             report = review_actions.build_report(settings, video_id)
         except review_actions.NotTranslated as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except (OverridesError, AllowlistError) as exc:
+        except AllowlistError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
         return JSONResponse(report.model_dump(mode="json"))
 
@@ -257,62 +310,6 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return JobCreated(job_id=job.job_id, status=job.status)
 
-    @app.post("/subs/{video_id}/review/suggest", response_model=JobCreated)
-    def post_suggest(video_id: str, req: SuggestRequest) -> JobCreated:
-        _translated(video_id)
-        phrases = list(dict.fromkeys(" ".join(p.split()) for p in req.phrases))
-        if not phrases or len(phrases) > MAX_PHRASES or any(not p for p in phrases):
-            raise HTTPException(status_code=422, detail=f"Cần 1–{MAX_PHRASES} cụm không rỗng")
-        try:
-            job = jobs.submit_review(JobSpec(kind="suggest", video_id=video_id, phrases=tuple(phrases)))
-        except JobConflict as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return JobCreated(job_id=job.job_id, status=job.status)
-
-    @app.post("/subs/{video_id}/review/glossary")
-    def post_glossary(video_id: str, req: GlossaryRequest) -> JSONResponse:
-        from vietsub.glossary import load_overrides
-        from vietsub.overrides_writer import (
-            apply_override_edits,
-            remove_allowed_words,
-            restore,
-            snapshot,
-        )
-        from vietsub.validate import load_allowlist
-
-        _translated(video_id)
-        terms = [GlossaryTerm(en=" ".join(t.en.split()), vi=" ".join(t.vi.split()),
-                              aliases=[a for a in t.aliases if a.strip()]) for t in req.terms]
-        exclude = [" ".join(w.split()) for w in req.exclude]
-        keys = [t.en.lower() for t in terms] + [w.lower() for w in exclude]
-        if not keys:
-            raise HTTPException(status_code=422, detail="Không có mục nào để ghi")
-        if any(not t.en or not t.vi for t in terms) or any(not w for w in exclude):
-            raise HTTPException(status_code=422, detail="Thuật ngữ và nghĩa không được rỗng")
-        if len(keys) > MAX_PHRASES or len(set(keys)) != len(keys):
-            raise HTTPException(status_code=422, detail=f"Tối đa {MAX_PHRASES} mục, không trùng")
-        unallow = [" ".join(w.split()) for w in req.unallow]
-        if len(unallow) > MAX_PHRASES or any(not w for w in unallow):
-            raise HTTPException(status_code=422, detail=f"unallow: tối đa {MAX_PHRASES} từ không rỗng")
-        _not_busy(video_id)
-        allow_path = settings.allowlist_path
-        try:
-            if unallow:  # kiểm tra cú pháp cả hai file trước khi ghi file nào (D45)
-                load_allowlist(allow_path)
-                load_overrides(settings.overrides_path)
-            old_allow = snapshot(allow_path)
-            removed = remove_allowed_words(allow_path, unallow) if unallow else []
-            try:
-                apply_override_edits(settings.overrides_path, terms, exclude)
-            except Exception:
-                if removed:
-                    restore(allow_path, old_allow)
-                raise
-            reglossary(settings, video_id)
-        except (OverridesError, AllowlistError, PipelineError) as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return _report(video_id)
-
     @app.post("/subs/{video_id}/review/ignore")
     def post_ignore(video_id: str, req: IgnoreRequest) -> JSONResponse:
         cache = _translated(video_id)
@@ -324,36 +321,102 @@ def create_app(settings: Settings, manager: JobManager | None = None) -> FastAPI
 
     @app.post("/review/allowlist")
     def post_allowlist(req: AllowRequest) -> dict[str, Any]:
-        from vietsub.glossary import load_overrides
-        from vietsub.overrides_writer import add_allowed_word, remove_excluded, restore, snapshot
-        from vietsub.validate import load_allowlist
+        """Thêm một từ vào danh sách cho phép. Chỉ áp dụng cho lần kiểm tra/dịch sau (D115)."""
+        from vietsub.allowlist_writer import add_allowed_word
 
         word = " ".join(req.word.split())
         if not word or len(word) > 100:
             raise HTTPException(status_code=422, detail="Từ không hợp lệ")
-        if req.video_id is not None:
-            _translated(req.video_id)
-            if req.resolve:
-                _not_busy(req.video_id)
-        allow_path = settings.allowlist_path
-        unexcluded: list[str] = []
         try:
-            if req.resolve:  # kiểm tra cú pháp cả hai file trước khi ghi file nào (D45)
-                load_allowlist(allow_path)
-                load_overrides(settings.overrides_path)
-            old_allow = snapshot(allow_path)
-            added = add_allowed_word(allow_path, word)
-            if req.resolve:
-                try:
-                    unexcluded = remove_excluded(settings.overrides_path, [word])
-                except Exception:
-                    if added:
-                        restore(allow_path, old_allow)
-                    raise
-            if unexcluded and req.video_id is not None:
-                reglossary(settings, req.video_id)
-        except (OverridesError, AllowlistError, PipelineError) as exc:
+            added = add_allowed_word(settings.allowlist_path, word)
+        except AllowlistError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return {"ok": True, "added": added, "unexcluded": unexcluded}
+        return {"ok": True, "added": added}
+
+    @app.delete("/review/allowlist")
+    def delete_allowlist(req: AllowRequest) -> dict[str, Any]:
+        """Gỡ một từ khỏi danh sách cho phép (spec translation-review "Danh sách từ tiếng Anh được
+        cho phép"). Chỉ áp dụng cho lần kiểm tra/dịch sau (D115)."""
+        from vietsub.allowlist_writer import remove_allowed_words
+
+        word = " ".join(req.word.split())
+        if not word or len(word) > 100:
+            raise HTTPException(status_code=422, detail="Từ không hợp lệ")
+        try:
+            removed = remove_allowed_words(settings.allowlist_path, [word])
+        except AllowlistError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        return {"ok": True, "removed": removed}
+
+    # --- Key dịch vụ AI (D108, D109, D124, D125) ---------------------------------
+
+    extension_only = [Depends(require_extension_origin)]
+
+    def _openai_client(key: str) -> LLMClient:
+        from vietsub.llm import OpenAILLM
+        from vietsub.lookup import LOOKUP_TIMEOUT_SECONDS
+
+        return OpenAILLM(key, timeout=LOOKUP_TIMEOUT_SECONDS, max_retries=0)
+
+    lookup_client = llm_factory or _openai_client
+    lookup_status = {"no_key": 400, "invalid_key": 502, "quota": 502, "rate_limit": 429,
+                     "timeout": 504, "bad_response": 502}
+
+    @app.post("/lookup", dependencies=extension_only)
+    def post_lookup(req: LookupRequest) -> JSONResponse:
+        """Tra từ (D110): key lấy theo Keychain → `.env` ở mỗi lần tra; request không kèm key."""
+        from vietsub.lookup import lookup
+
+        key = ks.resolve(store, settings, "openai")
+        try:
+            result = lookup(req, api_key=key.get_secret_value() if key else None,
+                            default_model=settings.translate_model, client_factory=lookup_client)
+        except WordLookupError as exc:
+            return JSONResponse({"error": exc.code, "message": str(exc)}, status_code=lookup_status[exc.code])
+        return JSONResponse(result.model_dump())
+
+    def _status(provider: str) -> dict[str, Any]:
+        return ks.status(store, settings, provider).model_dump()
+
+    @app.get("/keys", dependencies=extension_only)
+    def get_keys() -> dict[str, Any]:
+        return {"keys": [row.model_dump() for row in ks.status_all(store, settings)],
+                "dedicated_python": ks.is_dedicated_python(),
+                # model tra từ khi request không chỉ định (placeholder của ô model trong popup)
+                "default_lookup_model": settings.translate_model}
+
+    @app.get("/keys/public-key", dependencies=extension_only)
+    def get_public_key() -> dict[str, str]:
+        try:
+            return {"public_key": transport.public_key_b64()}
+        except KeyStoreError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    @app.put("/keys/{provider}", dependencies=extension_only)
+    def put_key(provider: str, payload: EncryptedKey) -> dict[str, Any]:
+        _provider(provider)
+        try:
+            key = transport.decrypt(provider, payload)
+            store.set(provider, key, now_iso())
+        except TransportError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except KeyStoreError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from None
+        return _status(provider)
+
+    @app.delete("/keys/{provider}", dependencies=extension_only)
+    def delete_key(provider: str) -> dict[str, Any]:
+        _provider(provider)
+        try:
+            store.delete(provider)
+        except KeyStoreError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from None
+        return _status(provider)
+
+    @app.post("/keys/{provider}/verify", dependencies=extension_only)
+    def verify_key(provider: str) -> dict[str, Any]:
+        _provider(provider)
+        result = providers.verify(provider, ks.resolve(store, settings, provider), http=http)
+        return {**result.model_dump(), "status": _status(provider)}
 
     return app

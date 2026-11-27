@@ -107,11 +107,11 @@ def list_videos(settings: Settings, *, active: Callable[[str], bool]) -> VideoLi
         stale_from: str | None = None
         if has_cues:
             if prompts is None:  # đọc prompt một lần cho cả danh sách (D81)
-                from vietsub.glossary import glossary_prompt_text
+                from vietsub.summary import summary_prompt_text
                 from vietsub.translate import translate_prompt_text
 
                 prompts = {
-                    "glossary_prompt": glossary_prompt_text(),
+                    "summary_prompt": summary_prompt_text(),
                     "translate_prompt": translate_prompt_text(),
                 }
             review_open = meta.review_open if meta is not None else None

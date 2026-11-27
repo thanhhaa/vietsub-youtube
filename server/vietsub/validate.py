@@ -1,13 +1,14 @@
-"""Kiểm tra kết quả dịch (task 4.4, design D6, D20–D24, D27–D29) — toàn hàm thuần (trừ đọc allowlist).
+"""Kiểm tra kết quả dịch (task 4.4, design D6, D20–D23, D27–D29, D115) — toàn hàm thuần
+(trừ đọc allowlist).
 
 - `check_chunk`: tính toàn vẹn của một cụm (đủ id, không thừa, không rỗng).
-- `missing_terms` / `compute_warnings`: cảnh báo theo câu (thiếu thuật ngữ, tỉ lệ độ dài,
-  từ tiếng Anh, chữ ngôn ngữ khác, mất nhãn người nói).
-- `gloss_issues`: vấn đề nghĩa glossary.
-- `compute_review`: báo cáo theo câu + theo thuật ngữ, đánh dấu mục đã bỏ qua.
+- `compute_warnings`: cảnh báo theo câu (tỉ lệ độ dài, từ tiếng Anh, chữ ngôn ngữ khác, mất nhãn
+  người nói). Ngoại lệ của "từ tiếng Anh": danh sách tự động của video (`summary.json`) và danh
+  sách cho phép.
+- `compute_review`: báo cáo theo câu, đánh dấu mục đã bỏ qua.
 
-Pipeline, `reglossary`, `review.md` và API đều đi qua `compute_warnings`/`compute_review`
-nên số đếm ở mọi nơi nhất quán (D20).
+Pipeline, `review.md` và API đều đi qua `compute_warnings`/`compute_review` nên số đếm ở mọi nơi
+nhất quán (D20).
 """
 
 from __future__ import annotations
@@ -20,21 +21,14 @@ from pathlib import Path
 
 import yaml
 
-from vietsub.glossary import find_terms, locate_terms
 from vietsub.models import (
-    GlossaryEntry,
-    GlossaryTerm,
-    GlossaryWarning,
-    GlossReason,
-    ReviewConflict,
-    ReviewGlossaryItem,
     ReviewIssue,
     ReviewReport,
     ReviewSentence,
     Sentence,
     TranslationWarning,
-    WordAction,
 )
+from vietsub.terms import TermLike, locate_terms
 
 
 def check_chunk(sent_ids: Sequence[int], items: Iterable[tuple[int, str]]) -> list[str]:
@@ -54,15 +48,6 @@ def check_chunk(sent_ids: Sequence[int], items: Iterable[tuple[int, str]]) -> li
     if missing:
         problems.append(f"thiếu id {missing}")
     return problems
-
-
-def missing_terms(en: str, vi: str, glossary: Sequence[GlossaryTerm]) -> list[str]:
-    """Thuật ngữ có trong câu EN nhưng không có trong câu VI (cùng bộ so khớp D9)."""
-    required = find_terms(en, glossary)
-    if not required:
-        return []
-    present = set(find_terms(vi, glossary))
-    return [t for t in required if t not in present]
 
 
 # Câu EN ngắn hơn ngưỡng này ("Yeah.", "It's slightly biased.") cho tỉ lệ độ dài nhiễu → không xét.
@@ -157,14 +142,6 @@ def forms_overlap(a: str, b: str) -> bool:
     return bool(_forms(" ".join(a.split())) & _forms(" ".join(b.split())))
 
 
-def find_conflicts(allowlist: Collection[str], excluded: Collection[str]) -> list[ReviewConflict]:
-    """Cặp (từ cho phép của người dùng, mục `từ: ~`) cùng một từ theo `forms_overlap` (D44).
-    Không tính `BUILTIN_ALLOW` — truyền vào chỉ danh sách của người dùng."""
-    allow = sorted({" ".join(a.split()).lower() for a in allowlist})
-    banned = sorted({" ".join(e.split()).lower() for e in excluded})
-    return [ReviewConflict(allow=a, excluded=e) for a in allow for e in banned if forms_overlap(a, e)]
-
-
 def _in_words(word: str, words: Collection[str]) -> bool:
     return any(f in words for f in _forms(word))
 
@@ -257,8 +234,8 @@ def _scan(text: str, *, allow: Collection[str], protected: Sequence[tuple[int, i
           en: str | None) -> list[_Token]:
     """Mọi token theo thứ tự; `english=True` cho từ tiếng Anh không thuộc trường hợp loại trừ.
 
-    `protected`: vùng không báo (thuật ngữ glossary, backtick). `en`: câu gốc để xét ngoại lệ
-    đầu câu của quy tắc 6; `None` → không có ngoại lệ (nghĩa glossary, D24).
+    `protected`: vùng không báo (thuật ngữ giữ nguyên, backtick). `en`: câu gốc để xét ngoại lệ
+    đầu câu của quy tắc 6; `None` → không có ngoại lệ.
     """
     skip = list(protected) + [(m.start(), m.end()) for m in _BACKTICK_RE.finditer(text)]
     en_words = _word_forms(en) if en is not None else None
@@ -319,10 +296,10 @@ def _variant_forms(text: str) -> set[str]:
     return forms
 
 
-def _unflag_variants(text: str, tokens: list[_Token], glossary: Sequence[GlossaryTerm]) -> list[_Token]:
-    """Bỏ báo dãy token tiếng Anh liền nhau là biến thể viết của thuật ngữ glossary (D21 quy tắc 1):
+def _unflag_variants(text: str, tokens: list[_Token], keep_terms: Sequence[TermLike]) -> list[_Token]:
+    """Bỏ báo dãy token tiếng Anh liền nhau là biến thể viết của thuật ngữ giữ nguyên (D21 quy tắc 1):
     trùng thuật ngữ/alias khi bỏ khoảng trắng và gạch nối, tính số nhiều `s/es/ies`."""
-    keys = {_squash(p) for g in glossary for p in (g.en, *g.aliases) if p.strip()}
+    keys = {_squash(p) for g in keep_terms for p in (g.en, *g.aliases) if p.strip()}
     if not keys:
         return tokens
     result = list(tokens)
@@ -347,28 +324,20 @@ def _unflag_variants(text: str, tokens: list[_Token], glossary: Sequence[Glossar
     return result
 
 
-@dataclass(frozen=True)
-class EnglishPhrase:
-    text: str
-    action: WordAction
-
-
 def english_words(
     en: str,
     vi: str,
-    glossary: Sequence[GlossaryTerm],
+    keep_terms: Sequence[TermLike],
     allow: Collection[str] = BUILTIN_ALLOW,
-    *,
-    excluded: Collection[str] = (),
-) -> list[EnglishPhrase]:
-    """Cụm tiếng Anh ngoài glossary trong câu VI (D21), không trùng (so chữ thường).
+) -> list[str]:
+    """Cụm tiếng Anh trong câu VI (D21), không trùng (so chữ thường).
 
-    `excluded`: từ loại trừ của file ghi đè (`từ: ~`) — cụm chứa chúng gợi ý `translate`.
+    Không báo: thuật ngữ trong `keep_terms` (danh sách tự động của video, D115), từ trong `allow`,
+    tên riêng, từ viết tắt, code, ký hiệu.
     """
-    protected = [(m.start, m.end) for m in locate_terms(vi, glossary)]
-    tokens = _unflag_variants(vi, _scan(vi, allow=allow, protected=protected, en=en), glossary)
-    banned = {e.lower() for e in excluded}
-    result: list[EnglishPhrase] = []
+    protected = [(m.start, m.end) for m in locate_terms(vi, keep_terms)]
+    tokens = _unflag_variants(vi, _scan(vi, allow=allow, protected=protected, en=en), keep_terms)
+    result: list[str] = []
     seen: set[str] = set()
     for start, end in _phrases(vi, tokens):
         phrase = vi[start:end]
@@ -376,12 +345,7 @@ def english_words(
         if key in seen or key in allow:
             continue
         seen.add(key)
-        words = phrase.split()
-        multi = len(words) >= 2
-        has_banned = any(_in_words(w, banned) for w in re.split(r"[\s-]+", phrase)) or (
-            _in_words(" ".join(words), banned)
-        )
-        result.append(EnglishPhrase(phrase, "glossary" if multi and not has_banned else "translate"))
+        result.append(phrase)
     return result
 
 
@@ -430,49 +394,6 @@ def speaker_label(en: str, vi: str) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# Nghĩa glossary (D24)
-# ---------------------------------------------------------------------------
-
-
-def gloss_issues(
-    glossary: Sequence[GlossaryTerm], allow: Collection[str] = BUILTIN_ALLOW
-) -> list[GlossaryWarning]:
-    """Mục glossary có nghĩa mở đầu bằng tiếng Anh, chứa từ tiếng Anh, hoặc chứa chính nó."""
-    result: list[GlossaryWarning] = []
-    for entry in glossary:
-        vi = entry.vi
-        others = [g for g in glossary if g.en.lower() != entry.en.lower()]
-        other_spans = [(m.start, m.end) for m in locate_terms(vi, others)]
-        self_spans = [(m.start, m.end) for m in locate_terms(vi, [entry])
-                      if not _spans_overlap(m.start, m.end, other_spans)]
-        reasons: list[GlossReason] = []
-        words: list[str] = []
-
-        bare = _scan(vi, allow=allow, protected=[], en=None)
-        first = next((t for t in bare if any(ch.isalpha() for ch in t.text)), None)
-        if first is not None and first.english:
-            reasons.append("starts_english")
-            lead = next(((s, e) for s, e in other_spans + self_spans if s <= first.start < e), None)
-            if lead is None:
-                lead = next(((s, e) for s, e in _phrases(vi, bare) if s <= first.start < e),
-                            (first.start, first.end))
-            words.append(vi[lead[0]:lead[1]])
-
-        tokens = _scan(vi, allow=allow, protected=other_spans + self_spans, en=None)
-        english = [vi[s:e] for s, e in _phrases(vi, tokens)]
-        if english:
-            reasons.append("english_word")
-            words.extend(english)
-        if self_spans:
-            reasons.append("self_term")
-            words.extend(vi[s:e] for s, e in self_spans)
-        if reasons:
-            result.append(GlossaryWarning(term=entry.en, reasons=reasons,
-                                          words=list(dict.fromkeys(words))))
-    return result
-
-
-# ---------------------------------------------------------------------------
 # Tổng hợp (D20, D27)
 # ---------------------------------------------------------------------------
 
@@ -480,29 +401,24 @@ def gloss_issues(
 def compute_warnings(
     sentences: Sequence[Sentence],
     translations: Mapping[int, str],
-    glossary: Sequence[GlossaryTerm],
+    keep_terms: Sequence[TermLike],
     min_length_ratio: float,
     *,
     allow: Collection[str] = BUILTIN_ALLOW,
-    excluded: Collection[str] = (),
 ) -> list[TranslationWarning]:
-    """Cảnh báo cho mọi câu đã dịch; câu chưa dịch bị bỏ qua."""
+    """Cảnh báo cho mọi câu đã dịch; câu chưa dịch bị bỏ qua. Bản dịch bỏ mất thuật ngữ không bị
+    cảnh báo (D115)."""
     warnings: list[TranslationWarning] = []
     for s in sentences:
         vi = translations.get(s.id)
         if vi is None:
             continue
-        lost = missing_terms(s.text, vi, glossary)
-        if lost:
-            warnings.append(TranslationWarning(type="missing_term", id=s.id, terms=lost))
         ratio = length_ratio(s.text, vi)
         if len(s.text.strip()) >= MIN_RATIO_CHECK_CHARS and ratio < min_length_ratio:
             warnings.append(TranslationWarning(type="length_ratio", id=s.id, ratio=round(ratio, 3)))
-        phrases = english_words(s.text, vi, glossary, allow, excluded=excluded)
+        phrases = english_words(s.text, vi, keep_terms, allow)
         if phrases:
-            warnings.append(TranslationWarning(type="english_word", id=s.id,
-                                               words=[p.text for p in phrases],
-                                               actions=[p.action for p in phrases]))
+            warnings.append(TranslationWarning(type="english_word", id=s.id, words=phrases))
         runs = foreign_script(s.text, vi)
         if runs:
             warnings.append(TranslationWarning(type="foreign_script", id=s.id, words=runs))
@@ -513,47 +429,36 @@ def compute_warnings(
 
 
 def issue_key(kind: str, ident: int | str, detail: str = "") -> str:
-    """Khoá vấn đề (D27): `"{type}:{id}:{chi tiết}"` hoặc `"gloss:{term}:{reason}"`."""
+    """Khoá vấn đề (D27): `"{type}:{id}:{chi tiết}"`."""
     return f"{kind}:{ident}:{detail.lower()}" if detail else f"{kind}:{ident}"
 
 
 def sentence_issues(w: TranslationWarning) -> list[ReviewIssue]:
     """Tách một cảnh báo theo câu thành các vấn đề có khoá riêng."""
     if w.type == "english_word":
-        actions = w.actions or ["translate"] * len(w.words or [])
-        return [ReviewIssue(key=issue_key(w.type, w.id, p), type=w.type, words=[p], actions=[a])
-                for p, a in zip(w.words or [], actions, strict=False)]
+        return [ReviewIssue(key=issue_key(w.type, w.id, p), type=w.type, words=[p])
+                for p in w.words or []]
     if w.type == "foreign_script":
         return [ReviewIssue(key=issue_key(w.type, w.id, r), type=w.type, words=[r])
                 for r in w.words or []]
-    if w.type == "missing_term":
-        return [ReviewIssue(key=issue_key(w.type, w.id, t), type=w.type, terms=[t])
-                for t in w.terms or []]
     if w.type == "speaker_label":
         return [ReviewIssue(key=issue_key(w.type, w.id, w.label or ""), type=w.type, label=w.label)]
     return [ReviewIssue(key=issue_key(w.type, w.id), type=w.type, ratio=w.ratio)]
-
-
-def glossary_issues(g: GlossaryWarning) -> list[ReviewIssue]:
-    return [ReviewIssue(key=issue_key("gloss", g.term, r), type="gloss", reason=r, words=g.words)
-            for r in g.reasons]
 
 
 def compute_review(
     video_id: str,
     sentences: Sequence[Sentence],
     translations: Mapping[int, str],
-    glossary: Sequence[GlossaryEntry],
     *,
     warnings: Sequence[TranslationWarning],
-    glossary_warnings: Sequence[GlossaryWarning],
     ignored: Collection[str] = frozenset(),
 ) -> ReviewReport:
     """Báo cáo kiểm tra (D20, D31) từ cảnh báo đã tính; vấn đề có khoá trong `ignored` được đánh dấu.
 
-    Mọi số đếm tính theo MỤC (một câu hoặc một thuật ngữ, D27): `open` = số mục còn ít nhất một vấn
-    đề chưa bỏ qua; `counts[type]` = số mục có ít nhất một vấn đề loại đó chưa bỏ qua; `ignored` = số
-    mục có ít nhất một vấn đề đã bỏ qua.
+    Mọi số đếm tính theo CÂU (D27): `open` = số câu còn ít nhất một vấn đề chưa bỏ qua;
+    `counts[type]` = số câu có ít nhất một vấn đề loại đó chưa bỏ qua; `ignored` = số câu có ít nhất
+    một vấn đề đã bỏ qua.
     """
     counts: dict[str, int] = {}
     n_open = n_ignored = 0
@@ -579,11 +484,5 @@ def compute_review(
                        vi=translations.get(s.id, ""), issues=tally(by_id[s.id]))
         for s in sentences if s.id in by_id
     ]
-    by_term = {g.term.lower(): g for g in glossary_warnings}
-    gloss_rows = [
-        ReviewGlossaryItem(term=e.en, vi=e.vi, source=e.source,
-                           issues=tally(glossary_issues(by_term[e.en.lower()])))
-        for e in glossary if e.en.lower() in by_term
-    ]
     return ReviewReport(video_id=video_id, counts=counts, open=n_open, ignored=n_ignored,
-                        sentences=rows, glossary=gloss_rows)
+                        sentences=rows)

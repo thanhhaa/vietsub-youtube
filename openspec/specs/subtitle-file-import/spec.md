@@ -82,29 +82,6 @@ Phụ đề nạp tay SHALL được lưu theo ID video trên máy đang dùng v
 - **WHEN** người dùng nạp `.srt` cho video A rồi chuyển sang video B chưa nạp
 - **THEN** video B hiển thị theo trạng thái của server như trước, không dùng phụ đề của video A
 
-### Requirement: Hiển thị phụ đề nạp tay
-Phụ đề nạp tay SHALL hiển thị theo chế độ hiển thị (EN, VI, song ngữ), cỡ chữ, vị trí và độ mờ nền hiện hành, đồng bộ thời gian như phụ đề từ server. Với phụ đề nạp từ `cues.json`, khung thuật ngữ SHALL hiển thị như với phụ đề từ server, theo `terms` của từng cue và nghĩa trong `glossary` của file. Khung thuật ngữ MUST NOT hiển thị với phụ đề nạp từ `.srt`. Bảng Kiểm tra bản dịch và nút mép phải MUST NOT xuất hiện cho video đang dùng phụ đề nạp tay.
-
-#### Scenario: Không có khung thuật ngữ
-- **WHEN** video đang hiển thị phụ đề nạp từ `.srt` và tuỳ chọn khung thuật ngữ đang bật
-- **THEN** không có khung thuật ngữ nào được hiển thị
-
-#### Scenario: Khung thuật ngữ với cues.json
-- **WHEN** video đang hiển thị phụ đề nạp từ `cues.json`, tuỳ chọn khung thuật ngữ đang bật, và cue hiện tại có `terms` là `["gradient descent"]` với glossary của file có mục `gradient descent — phương pháp giảm dần độ dốc`
-- **THEN** khung thuật ngữ hiện "gradient descent — phương pháp giảm dần độ dốc" trong suốt thời gian của cue đó
-
-#### Scenario: Thuật ngữ không có trong glossary của file
-- **WHEN** một cue trong `cues.json` có thuật ngữ không có mục tương ứng trong `glossary` của file
-- **THEN** thuật ngữ đó không hiện trong khung, các thuật ngữ khác của cue vẫn hiện
-
-#### Scenario: Tắt khung thuật ngữ
-- **WHEN** video đang hiển thị phụ đề nạp từ `cues.json` và người dùng tắt tuỳ chọn khung thuật ngữ
-- **THEN** khung thuật ngữ ẩn ngay, phụ đề vẫn hiển thị
-
-#### Scenario: Không có bảng Kiểm tra
-- **WHEN** video đang dùng phụ đề nạp tay, từ `.srt` hoặc từ `cues.json`
-- **THEN** không có nút ở mép phải trang và popup không hiện nút "Kiểm tra"
-
 ### Requirement: Gỡ phụ đề nạp tay
 Khi video đang mở có phụ đề nạp tay, popup SHALL hiện nút "Gỡ file". Bấm nút thì xoá phụ đề nạp tay của video đó (dù nạp từ `.srt` hay `cues.json`), rồi extension tải lại phụ đề của video theo server mà không phải tải lại trang.
 
@@ -144,11 +121,15 @@ Mục chọn file trong popup SHALL có thêm dòng thứ ba "Đầy đủ", đ�
 - **THEN** popup không hiện dòng chọn `cues.json`
 
 ### Requirement: Đọc file cues.json
-Hệ thống SHALL đọc `cues.json` mã hoá UTF-8 dạng JSON gồm `video_id`, `cues` và `glossary`. Cue hợp lệ có `start`, `end` là số với `end > start`, `en`/`vi` là chuỗi trong đó ít nhất một chuỗi không rỗng, và `terms` là danh sách chuỗi (thiếu thì coi như rỗng). Cue hỏng hoặc chồng thời gian với cue trước bị bỏ qua. Mục glossary thiếu `en` hoặc `vi` bị bỏ qua. Mọi trường khác (kể cả `meta`) bị bỏ, không lưu.
+Hệ thống SHALL đọc `cues.json` mã hoá UTF-8 dạng JSON gồm `video_id` và `cues`. Cue hợp lệ có `start`, `end` là số với `end > start`, `en`/`vi` là chuỗi trong đó ít nhất một chuỗi không rỗng. Cue hỏng hoặc chồng thời gian với cue trước bị bỏ qua. Mọi trường khác (kể cả `glossary`, `terms` của cue và `meta`) bị bỏ, không lưu.
 
 #### Scenario: File do pipeline xuất ra
 - **WHEN** người dùng nạp `cues.json` lấy từ cache của một video đã dịch
-- **THEN** số cue và số thuật ngữ đọc được bằng số trong file, mỗi cue giữ đúng thời gian, nội dung EN, VI và danh sách thuật ngữ
+- **THEN** số cue đọc được bằng số trong file, mỗi cue giữ đúng thời gian, nội dung EN và VI
+
+#### Scenario: File cũ có glossary
+- **WHEN** người dùng nạp `cues.json` xuất từ phiên bản cũ, có `glossary` và `terms`
+- **THEN** file được nhận với đủ cue hợp lệ, và dữ liệu lưu của video không có `glossary` hay `terms`
 
 #### Scenario: Có cue hỏng
 - **WHEN** `cues.json` có 100 cue, trong đó 2 cue có `end` nhỏ hơn `start`
@@ -177,3 +158,26 @@ Phụ đề nạp tay của một video SHALL đến từ đúng một nguồn: 
 #### Scenario: Bản nháp có cues.json
 - **WHEN** người dùng đã chọn `en.srt` nhưng chưa áp dụng, rồi chọn `cues.json` ở dòng "Đầy đủ"
 - **THEN** `en.srt` bị bỏ khỏi bản nháp và hai dòng `.srt` không chọn được file cho tới khi người dùng bỏ `cues.json` khỏi bản nháp
+
+### Requirement: Hiển thị phụ đề nạp tay kèm khung từ đã tra
+Phụ đề nạp tay SHALL hiển thị theo chế độ hiển thị (EN, VI, song ngữ), cỡ chữ, vị trí và độ mờ nền hiện hành, đồng bộ thời gian như phụ đề từ server. Với mọi nguồn nạp tay (`.srt` hoặc `cues.json`), khung thuật ngữ SHALL hiển thị theo glossary của người dùng như với phụ đề từ server, và từ trên dòng EN SHALL tra được (capability `word-lookup`). Bảng Kiểm tra bản dịch và nút mép phải MUST NOT xuất hiện cho video đang dùng phụ đề nạp tay.
+
+#### Scenario: Khung thuật ngữ với .srt
+- **WHEN** video đang hiển thị phụ đề nạp từ `.srt`, tuỳ chọn khung thuật ngữ đang bật, glossary của người dùng có "gradient descent" và câu EN của cue hiện tại chứa "gradient descent"
+- **THEN** khung thuật ngữ hiện dòng "gradient descent" trong suốt thời gian của cue đó
+
+#### Scenario: Chỉ có file VI
+- **WHEN** video đang hiển thị phụ đề nạp chỉ từ `.srt` tiếng Việt (không có dòng EN)
+- **THEN** khung thuật ngữ không hiện và không có từ nào bấm được
+
+#### Scenario: Glossary trong file cues.json cũ bị bỏ qua
+- **WHEN** video đang hiển thị phụ đề nạp từ `cues.json` cũ có cue với `terms` là `["gradient descent"]` và mục glossary tương ứng, nhưng glossary của người dùng không có "gradient descent"
+- **THEN** khung thuật ngữ không có dòng "gradient descent"
+
+#### Scenario: Tắt khung thuật ngữ
+- **WHEN** video đang hiển thị phụ đề nạp tay và người dùng tắt tuỳ chọn khung thuật ngữ
+- **THEN** khung thuật ngữ ẩn ngay, phụ đề vẫn hiển thị
+
+#### Scenario: Không có bảng Kiểm tra
+- **WHEN** video đang dùng phụ đề nạp tay, từ `.srt` hoặc từ `cues.json`
+- **THEN** không có nút ở mép phải trang và popup không hiện nút "Kiểm tra"

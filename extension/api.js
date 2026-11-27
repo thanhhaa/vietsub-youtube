@@ -2,14 +2,17 @@
  * Nơi DUY NHẤT trong extension biết URL server và gọi `fetch` (design D15).
  *
  * - Content script và popup gửi message theo ý nghĩa (`health`, `getSubs`, `createJob`,
- *   `getJob`, `reglossary`) tới background; background chuyển cho `handleMessage`.
+ *   `getJob`, …) tới background; background chuyển cho `handleMessage`.
  * - `getSubs` đi qua danh sách nguồn đọc theo thứ tự ưu tiên: phụ đề nạp tay từ file `.srt`
  *   (`createFileSource`, improve-extension-ux D42) → server local → nguồn phụ (`extraReadSources`),
  *   thêm nguồn mới mà không đổi content script/popup.
- * - Thao tác ghi (`createJob`, `getJob`, `reglossary`) chỉ đi tới server local.
- * - Bảng Kiểm tra bản dịch (add-translation-review, D35): `getReview`, `retranslate`, `suggest`,
- *   `saveGlossary`, `setIgnored`, `allowWord` — CHỈ tới server local, kể cả `getReview`
- *   (nguồn khác không có báo cáo). Payload được kiểm tra trước khi gọi mạng.
+ * - Thao tác ghi (`createJob`, `getJob`) chỉ đi tới server local.
+ * - Bảng Kiểm tra bản dịch (add-translation-review, D35): `getReview`, `retranslate`, `setIgnored`,
+ *   `allowWord`, `unallowWord` — CHỈ tới server local, kể cả `getReview` (nguồn khác không có báo cáo).
+ * - Key dịch vụ AI và tra từ (remove-glossary-add-word-lookup D109, D110, D124): `getKeys`, `getPublicKey`,
+ *   `putKey` (payload đã mã hoá ở popup), `deleteKey`, `verifyKey`, `lookup` — CHỈ tới server local.
+ *   Extension không bao giờ gửi key kèm job hay tra từ, và không gọi thẳng dịch vụ AI nào.
+ * Payload được kiểm tra trước khi gọi mạng.
  *
  * Script thường (không module): background nạp bằng `importScripts`, popup nạp bằng
  * thẻ <script>, unit test nạp bằng `require`.
@@ -20,10 +23,15 @@
   const DEFAULT_SERVER_URL = "http://127.0.0.1:8765";
   const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost"]);
   const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
-  const FORCE_STAGES = new Set(["source", "glossary", "translation", "cues"]);
+  const FORCE_STAGES = new Set(["source", "translation", "cues"]);
   const DEFAULT_TIMEOUT_MS = 5000;
-  const SAVE_GLOSSARY_TIMEOUT_MS = 30000; // gồm ghi file ghi đè + reglossary (D35)
-  const MAX_PHRASES = 20;
+  const VERIFY_TIMEOUT_MS = 20000; // server chờ dịch vụ tối đa 15 giây
+  const LOOKUP_TIMEOUT_MS = 25000; // server chờ OpenAI tối đa 20 giây (D110)
+  const MAX_PAYLOAD_CHARS = 4096;
+  const MODEL_RE = /^[A-Za-z0-9._:-]{1,64}$/;
+
+  const Providers = root.VietsubProviders || (typeof require === "function" ? require("./providers.js") : null);
+  const Langs = root.VietsubLangs || (typeof require === "function" ? require("./langs.js") : null);
 
   class ApiError extends Error {
     /**
@@ -37,12 +45,14 @@
       this.kind = kind;
       if (extra.status !== undefined) this.status = extra.status;
       if (extra.serverUrl !== undefined) this.serverUrl = extra.serverUrl;
+      if (extra.code !== undefined) this.code = extra.code; // mã lỗi của server, vd. tra từ `no_key` (D110)
     }
 
     toJSON() {
       const out = { kind: this.kind, message: this.message };
       if (this.status !== undefined) out.status = this.status;
       if (this.serverUrl !== undefined) out.serverUrl = this.serverUrl;
+      if (this.code !== undefined) out.code = this.code;
       return out;
     }
   }
@@ -92,34 +102,42 @@
     }
   }
 
-  function checkPhrases(phrases) {
-    if (!Array.isArray(phrases) || phrases.length === 0 || phrases.length > MAX_PHRASES || !phrases.every(isText)) {
-      throw new ApiError("invalid", `Cần 1–${MAX_PHRASES} cụm từ không rỗng.`);
-    }
+  function checkWord(word) {
+    if (!isText(word) || word.length > 100) throw new ApiError("invalid", "Từ không hợp lệ.");
   }
 
-  function checkGlossaryEdit(terms, exclude) {
-    const t = terms || [];
-    const x = exclude || [];
-    if (!Array.isArray(t) || !Array.isArray(x)) throw new ApiError("invalid", "terms/exclude phải là danh sách.");
-    if (t.length + x.length === 0 || t.length + x.length > MAX_PHRASES) {
-      throw new ApiError("invalid", `Cần 1–${MAX_PHRASES} mục glossary.`);
-    }
-    for (const item of t) {
-      if (!item || !isText(item.en) || !isText(item.vi)) throw new ApiError("invalid", "Thuật ngữ và nghĩa không được rỗng.");
-      if (item.aliases !== undefined && (!Array.isArray(item.aliases) || !item.aliases.every(isText))) {
-        throw new ApiError("invalid", "aliases phải là danh sách chuỗi.");
-      }
-    }
-    if (!x.every(isText)) throw new ApiError("invalid", "Từ loại trừ không được rỗng.");
+  function checkProvider(provider) {
+    if (!Providers.isProvider(provider)) throw new ApiError("invalid", `Dịch vụ không hỗ trợ: ${String(provider)}`);
   }
 
-  /** `unallow` (D45): danh sách ≤ 20 từ không rỗng cần gỡ khỏi danh sách cho phép. */
-  function checkUnallow(unallow) {
-    if (unallow === undefined || unallow === null) return;
-    if (!Array.isArray(unallow) || unallow.length > MAX_PHRASES || !unallow.every(isText)) {
-      throw new ApiError("invalid", `unallow phải là danh sách tối đa ${MAX_PHRASES} từ không rỗng.`);
+  /** Payload key đã mã hoá ở popup (D124): ba chuỗi base64, không trường nào khác. */
+  function checkEncryptedKey(payload) {
+    const fields = ["wrapped_key", "iv", "ciphertext"];
+    const ok =
+      payload && typeof payload === "object" && Object.keys(payload).sort().join() === [...fields].sort().join() &&
+      fields.every((f) => typeof payload[f] === "string" && /^[A-Za-z0-9+/]+=*$/.test(payload[f]) && payload[f].length <= MAX_PAYLOAD_CHARS);
+    if (!ok) throw new ApiError("invalid", "Payload key không hợp lệ.");
+  }
+
+  /** Request tra từ (D110): `{text, sentence, src, tgt, model?}` — không có key. */
+  function lookupBody(req) {
+    const r = req || {};
+    const text = typeof r.text === "string" ? r.text.replace(/\s+/g, " ").trim() : "";
+    const sentence = typeof r.sentence === "string" ? r.sentence.replace(/\s+/g, " ").trim() : "";
+    if (!text || text.length > 100) throw new ApiError("invalid", "Từ cần tra phải có 1–100 ký tự.");
+    if (!sentence || sentence.length > 1000) throw new ApiError("invalid", "Câu ngữ cảnh phải có 1–1000 ký tự.");
+    try {
+      Langs.pairKey(r.src, r.tgt);
+    } catch (err) {
+      throw new ApiError("invalid", err.message);
     }
+    const body = { text, sentence, src: r.src, tgt: r.tgt };
+    const model = typeof r.model === "string" ? r.model.trim() : "";
+    if (model) {
+      if (!MODEL_RE.test(model)) throw new ApiError("invalid", `Tên model không hợp lệ: ${model}`);
+      body.model = model;
+    }
+    return body;
   }
 
   /**
@@ -142,19 +160,30 @@
         }
         if (!value || typeof value !== "object" || !Array.isArray(value.cues)) return null;
         const files = value.files && typeof value.files === "object" ? value.files : {};
-        // nạp từ cues.json (`kind: "cues"`, add-cues-json-import D48) có glossary; nạp từ .srt thì không
-        const glossary = Array.isArray(value.glossary) ? value.glossary : [];
-        return { cues: value.cues, glossary, files };
+        // bản lưu cũ từ cues.json có thể còn `glossary`/`terms`: bỏ qua (D116)
+        const cues = value.cues.map((c) => (c && "terms" in c ? (({ terms, ...rest }) => rest)(c) : c));
+        return { cues, files };
       },
     };
   }
 
   /**
    * Nguồn server local: đọc lẫn ghi.
-   * @param {{fetch: Function, getServerUrl: () => Promise<string>, timeoutMs?: number}} deps
+   * @param {{fetch: Function, getServerUrl: () => Promise<string>, timeoutMs?: number, extensionId?: string}} deps
    */
   function createLocalServer(deps) {
     const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+    /**
+     * Chrome không gửi `Origin` cho GET/PUT/DELETE từ service worker có host_permissions, nên extension tự xưng bằng
+     * `X-Vietsub-Extension: <id>` để qua kiểm tra D125 của `/keys*` và `/lookup`.
+     */
+    function requestHeaders(hasBody) {
+      const headers = {};
+      if (hasBody) headers["Content-Type"] = "application/json";
+      if (deps.extensionId) headers["X-Vietsub-Extension"] = deps.extensionId;
+      return Object.keys(headers).length ? headers : undefined;
+    }
 
     async function request(path, { method = "GET", body, timeout } = {}) {
       const serverUrl = normalizeServerUrl(await deps.getServerUrl());
@@ -164,7 +193,7 @@
       try {
         res = await deps.fetch(serverUrl + path, {
           method,
-          headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+          headers: requestHeaders(body !== undefined),
           body: body === undefined ? undefined : JSON.stringify(body),
           signal: controller.signal,
         });
@@ -180,8 +209,10 @@
         data = null;
       }
       if (!res.ok) {
-        const detail = data && typeof data.detail === "string" ? data.detail : `HTTP ${res.status}`;
-        throw new ApiError("http", detail, { status: res.status, serverUrl });
+        const message = data && typeof data.message === "string" ? data.message : null;
+        const detail = data && typeof data.detail === "string" ? data.detail : message || `HTTP ${res.status}`;
+        const code = data && typeof data.error === "string" ? data.error : undefined;
+        throw new ApiError("http", detail, { status: res.status, serverUrl, code });
       }
       return data;
     }
@@ -206,27 +237,19 @@
         return request("/jobs", { method: "POST", body });
       },
       getJob: (jobId) => request(`/jobs/${encodeURIComponent(jobId)}`),
-      reglossary: (videoId) => request(`/subs/${encodeURIComponent(videoId)}/reglossary`, { method: "POST" }),
       getReview: (videoId) => request(`/subs/${encodeURIComponent(videoId)}/review`),
       retranslate: (videoId, ids) =>
         request(`/subs/${encodeURIComponent(videoId)}/review/retranslate`, { method: "POST", body: { ids } }),
-      suggest: (videoId, phrases) =>
-        request(`/subs/${encodeURIComponent(videoId)}/review/suggest`, { method: "POST", body: { phrases } }),
-      saveGlossary: (videoId, terms, exclude, unallow) =>
-        request(`/subs/${encodeURIComponent(videoId)}/review/glossary`, {
-          method: "POST",
-          body: unallow && unallow.length ? { terms, exclude, unallow } : { terms, exclude },
-          timeout: SAVE_GLOSSARY_TIMEOUT_MS,
-        }),
       setIgnored: (videoId, key, ignored) =>
         request(`/subs/${encodeURIComponent(videoId)}/review/ignore`, { method: "POST", body: { key, ignored } }),
-      /** `resolve` (D45): đồng thời gỡ mục `từ: ~` khớp; `videoId`: áp lại glossary của video đó. */
-      allowWord(word, resolve, videoId) {
-        const body = { word };
-        if (resolve !== undefined) body.resolve = resolve;
-        if (videoId) body.video_id = videoId;
-        return request("/review/allowlist", { method: "POST", body, timeout: resolve ? SAVE_GLOSSARY_TIMEOUT_MS : undefined });
-      },
+      allowWord: (word) => request("/review/allowlist", { method: "POST", body: { word } }),
+      unallowWord: (word) => request("/review/allowlist", { method: "DELETE", body: { word } }),
+      getKeys: () => request("/keys"),
+      getPublicKey: () => request("/keys/public-key"),
+      putKey: (provider, payload) => request(`/keys/${provider}`, { method: "PUT", body: payload }),
+      deleteKey: (provider) => request(`/keys/${provider}`, { method: "DELETE" }),
+      verifyKey: (provider) => request(`/keys/${provider}/verify`, { method: "POST", timeout: VERIFY_TIMEOUT_MS }),
+      lookup: (body) => request("/lookup", { method: "POST", body, timeout: LOOKUP_TIMEOUT_MS }),
     };
   }
 
@@ -287,10 +310,6 @@
         }
         return local.getJob(jobId);
       },
-      reglossary(videoId) {
-        checkVideoId(videoId);
-        return local.reglossary(videoId);
-      },
       getReview(videoId) {
         checkVideoId(videoId);
         return local.getReview(videoId);
@@ -300,27 +319,36 @@
         checkIds(ids);
         return local.retranslate(videoId, ids);
       },
-      suggest(videoId, phrases) {
-        checkVideoId(videoId);
-        checkPhrases(phrases);
-        return local.suggest(videoId, phrases);
-      },
-      saveGlossary(videoId, terms, exclude, unallow) {
-        checkVideoId(videoId);
-        checkGlossaryEdit(terms, exclude);
-        checkUnallow(unallow);
-        return local.saveGlossary(videoId, terms || [], exclude || [], (unallow || []).map((w) => w.trim()));
-      },
       setIgnored(videoId, key, ignored) {
         checkVideoId(videoId);
         if (!isText(key) || typeof ignored !== "boolean") throw new ApiError("invalid", "Khoá vấn đề hoặc trạng thái bỏ qua không hợp lệ.");
         return local.setIgnored(videoId, key, ignored);
       },
-      allowWord(word, resolve, videoId) {
-        if (!isText(word) || word.length > 100) throw new ApiError("invalid", "Từ không hợp lệ.");
-        if (resolve !== undefined && typeof resolve !== "boolean") throw new ApiError("invalid", "resolve phải là true/false.");
-        if (videoId !== undefined && videoId !== null) checkVideoId(videoId);
-        return local.allowWord(word.trim(), resolve, videoId || undefined);
+      allowWord(word) {
+        checkWord(word);
+        return local.allowWord(word.trim());
+      },
+      unallowWord(word) {
+        checkWord(word);
+        return local.unallowWord(word.trim());
+      },
+      getKeys: () => local.getKeys(),
+      getPublicKey: () => local.getPublicKey(),
+      putKey(provider, payload) {
+        checkProvider(provider);
+        checkEncryptedKey(payload);
+        return local.putKey(provider, payload);
+      },
+      deleteKey(provider) {
+        checkProvider(provider);
+        return local.deleteKey(provider);
+      },
+      verifyKey(provider) {
+        checkProvider(provider);
+        return local.verifyKey(provider);
+      },
+      lookup(req) {
+        return local.lookup(lookupBody(req));
       },
     };
   }
@@ -343,26 +371,38 @@
         case "getJob":
           result = await client.getJob(msg.jobId);
           break;
-        case "reglossary":
-          result = await client.reglossary(msg.videoId);
-          break;
         case "getReview":
           result = await client.getReview(msg.videoId);
           break;
         case "retranslate":
           result = await client.retranslate(msg.videoId, msg.ids);
           break;
-        case "suggest":
-          result = await client.suggest(msg.videoId, msg.phrases);
-          break;
-        case "saveGlossary":
-          result = await client.saveGlossary(msg.videoId, msg.terms, msg.exclude, msg.unallow);
-          break;
         case "setIgnored":
           result = await client.setIgnored(msg.videoId, msg.key, msg.ignored);
           break;
         case "allowWord":
-          result = await client.allowWord(msg.word, msg.resolve, msg.videoId);
+          result = await client.allowWord(msg.word);
+          break;
+        case "unallowWord":
+          result = await client.unallowWord(msg.word);
+          break;
+        case "getKeys":
+          result = await client.getKeys();
+          break;
+        case "getPublicKey":
+          result = await client.getPublicKey();
+          break;
+        case "putKey":
+          result = await client.putKey(msg.provider, msg.payload);
+          break;
+        case "deleteKey":
+          result = await client.deleteKey(msg.provider);
+          break;
+        case "verifyKey":
+          result = await client.verifyKey(msg.provider);
+          break;
+        case "lookup":
+          result = await client.lookup(msg.request);
           break;
         default:
           throw new ApiError("invalid", `Message không hỗ trợ: ${msg.type}`);
@@ -376,7 +416,7 @@
 
   const api = {
     DEFAULT_SERVER_URL,
-    SAVE_GLOSSARY_TIMEOUT_MS,
+    LOOKUP_TIMEOUT_MS,
     ApiError,
     normalizeServerUrl,
     createLocalServer,

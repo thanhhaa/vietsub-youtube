@@ -2,8 +2,9 @@
  * Hàm thuần cho bảng "Kiểm tra bản dịch" (add-translation-review, design D35) — không đụng DOM,
  * không gọi mạng; unit test bằng `node --test`.
  *
- * Báo cáo (`GET /subs/{id}/review`, D31): { counts, open, ignored, sentences[], glossary[], estimate }.
- * Mỗi vấn đề có `key` riêng (D27); `ignored: true` là mục đã bỏ qua.
+ * Báo cáo (`GET /subs/{id}/review`, D31): { counts, open, ignored, sentences[], estimate, allowlist, builtin_allow }.
+ * Mỗi vấn đề có `key` riêng (D27); `ignored: true` là mục đã bỏ qua. Glossary do server tạo đã bỏ
+ * (remove-glossary-add-word-lookup): không còn nhóm glossary, vấn đề `missing_term`/`gloss` hay thao tác ghi glossary.
  */
 (function (root) {
   "use strict";
@@ -12,19 +13,11 @@
     english_word: "Từ tiếng Anh",
     foreign_script: "Chữ ngôn ngữ khác",
     speaker_label: "Mất nhãn người nói",
-    missing_term: "Thiếu thuật ngữ",
     length_ratio: "Độ dài bất thường",
-    gloss: "Nghĩa glossary",
   });
 
   /** Thứ tự chip lọc của tab Câu. */
-  const SENTENCE_TYPES = Object.freeze(["english_word", "foreign_script", "speaker_label", "missing_term", "length_ratio"]);
-
-  const GLOSS_REASONS = Object.freeze({
-    starts_english: "nghĩa mở đầu bằng tiếng Anh",
-    english_word: "nghĩa chứa từ tiếng Anh",
-    self_term: "nghĩa chứa chính thuật ngữ",
-  });
+  const SENTENCE_TYPES = Object.freeze(["english_word", "foreign_script", "speaker_label", "length_ratio"]);
 
   const quote = (items) => (items || []).map((w) => `“${w}”`).join(", ");
 
@@ -32,19 +25,13 @@
   function describeIssue(issue) {
     switch (issue.type) {
       case "english_word":
-        return `Giữ tiếng Anh ngoài glossary: ${quote(issue.words)}`;
+        return `Còn từ tiếng Anh: ${quote(issue.words)}`;
       case "foreign_script":
         return `Có chữ không phải tiếng Việt: ${quote(issue.words)}`;
       case "speaker_label":
         return `Mất nhãn người nói ${issue.label || ""}`.trim();
-      case "missing_term":
-        return `Thiếu thuật ngữ ${quote(issue.terms)}`;
       case "length_ratio":
         return `Bản dịch ngắn bất thường (VI/EN ${Number(issue.ratio || 0).toFixed(2)}) — có thể thiếu ý`;
-      case "gloss": {
-        const why = GLOSS_REASONS[issue.reason] || "nghĩa vi phạm quy ước";
-        return issue.words && issue.words.length ? `${why}: ${quote(issue.words)}` : why;
-      }
       default:
         return String(issue.type);
     }
@@ -76,7 +63,7 @@
     return out;
   }
 
-  /** Các từ cần tô sáng của một câu: cụm tiếng Anh, chữ lạ, thuật ngữ bị thiếu (không có trong VI thì thôi). */
+  /** Các từ cần tô sáng của một câu: cụm tiếng Anh, chữ lạ. */
   function sentenceMarks(row) {
     const words = [];
     for (const issue of row.issues || []) {
@@ -89,14 +76,6 @@
   function retranslatePayload(selected) {
     const ids = [...new Set([...(selected || [])].map(Number).filter(Number.isInteger))];
     return { ids: ids.sort((a, b) => a - b) };
-  }
-
-  /** Payload ghi glossary: `entries` = [{en, vi}] (thêm/sửa nghĩa), `exclude` = [từ]. */
-  function glossaryPayload(entries, exclude) {
-    const terms = (entries || [])
-      .map((e) => ({ en: String(e.en || "").trim(), vi: String(e.vi || "").replace(/\s+/g, " ").trim() }))
-      .filter((e) => e.en);
-    return { terms, exclude: [...new Set((exclude || []).map((w) => String(w).trim()).filter(Boolean))] };
   }
 
   /** "~$0.012" (3 chữ số thập phân), "<$0.001" khi rất nhỏ, "$0" khi không tốn phí. */
@@ -117,10 +96,6 @@
     return estimate ? estimate.retranslate_per_sentence_usd * n : 0;
   }
 
-  function estimateSuggest(estimate, n) {
-    return estimate ? estimate.suggest_base_usd + estimate.suggest_per_phrase_usd * n : 0;
-  }
-
   /** 754.2 → "12:34"; 3723 → "1:02:03". */
   function formatTime(seconds) {
     const total = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -135,61 +110,48 @@
   const ignoredIssues = (row) => (row.issues || []).filter((i) => i.ignored);
 
   /**
-   * Số đếm cho tiêu đề, badge, tab và chip — tất cả theo MỤC (câu hoặc thuật ngữ, design D27):
-   * `sentences`/`glossary` = số mục còn vấn đề chưa bỏ qua, `open` = tổng hai số đó; `ignored` = số
-   * mục có vấn đề đã bỏ qua; `byType[type]` = số mục có ít nhất một vấn đề loại đó chưa bỏ qua.
+   * Số đếm cho tiêu đề, badge, tab và chip — tất cả theo CÂU (design D27): `sentences` = `open` = số câu còn
+   * vấn đề chưa bỏ qua; `ignored` = số câu có vấn đề đã bỏ qua; `byType[type]` = số câu có ít nhất một vấn đề
+   * loại đó chưa bỏ qua.
    */
   function countGroups(report) {
     const sentences = (report && report.sentences) || [];
-    const glossary = (report && report.glossary) || [];
     const byType = {};
     let ignored = 0;
-    for (const row of [...sentences, ...glossary]) {
+    for (const row of sentences) {
       for (const type of new Set(openIssues(row).map((i) => i.type))) byType[type] = (byType[type] || 0) + 1;
       if (ignoredIssues(row).length) ignored += 1;
     }
-    const nSentences = sentences.filter((r) => openIssues(r).length).length;
-    const nGlossary = glossary.filter((r) => openIssues(r).length).length;
-    return { open: nSentences + nGlossary, ignored, byType, sentences: nSentences, glossary: nGlossary };
+    const open = sentences.filter((r) => openIssues(r).length).length;
+    return { open, ignored, byType, sentences: open };
   }
 
   /**
-   * Mục hiển thị theo tab: "sentences" | "glossary" → mục có vấn đề chưa bỏ qua (lọc theo `chip`
-   * = loại vấn đề, chỉ tab câu); "ignored" → mọi mục có vấn đề đã bỏ qua, kèm `kind`.
-   * Mỗi mục trả `{kind, row, issues}` với `issues` đã lọc.
+   * Câu hiển thị theo tab: "sentences" → câu có vấn đề chưa bỏ qua (lọc theo `chip` = loại vấn đề);
+   * "ignored" → câu có vấn đề đã bỏ qua. Mỗi mục trả `{kind: "sentence", row, issues}` với `issues` đã lọc.
    */
   function visibleItems(report, tab, chip) {
     const sentences = (report && report.sentences) || [];
-    const glossary = (report && report.glossary) || [];
     if (tab === "ignored") {
-      return [
-        ...sentences.map((row) => ({ kind: "sentence", row, issues: ignoredIssues(row) })),
-        ...glossary.map((row) => ({ kind: "glossary", row, issues: ignoredIssues(row) })),
-      ].filter((x) => x.issues.length);
-    }
-    if (tab === "glossary") {
-      return glossary.map((row) => ({ kind: "glossary", row, issues: openIssues(row) })).filter((x) => x.issues.length);
+      return sentences.map((row) => ({ kind: "sentence", row, issues: ignoredIssues(row) })).filter((x) => x.issues.length);
     }
     return sentences
       .map((row) => ({ kind: "sentence", row, issues: openIssues(row).filter((i) => !chip || i.type === chip) }))
       .filter((x) => x.issues.length);
   }
 
-  /** Nhãn trên badge của trigger: "" khi không có vấn đề, "99+" khi quá nhiều. */
   /**
-   * Số câu có vấn đề `missing_term` CHƯA bỏ qua với thuật ngữ `term` (không phân biệt hoa thường) —
-   * phạm vi của thao tác "Loại trừ thuật ngữ" (D37).
+   * Nút "Chọn tất cả" (D129): id các câu đang hiện ở tab "sentences" theo `chip`, và `remaining` = số câu đang hiện
+   * chưa chọn. Tab khác → không có gì để chọn (chỉ tab "sentences" có ô chọn).
    */
-  function termIssueCount(report, term) {
-    const want = String(term || "").trim().toLowerCase();
-    if (!want) return 0;
-    const sentences = (report && report.sentences) || [];
-    return sentences.filter((row) =>
-      openIssues(row).some((i) => i.type === "missing_term" && (i.terms || []).some((t) => String(t).trim().toLowerCase() === want)),
-    ).length;
+  function selectAllInfo(report, tab, chip, selected) {
+    if (tab !== "sentences") return { ids: [], remaining: 0 };
+    const ids = visibleItems(report, tab, chip).map((x) => x.row.id);
+    const sel = selected instanceof Set ? selected : new Set(selected || []);
+    return { ids, remaining: ids.filter((id) => !sel.has(id)).length };
   }
 
-  // ---------------------------------------------------------------- xung đột cho phép/luôn dịch (D44)
+  // ---------------------------------------------------------------- so khớp dạng từ (D44)
 
   /**
    * Bản JS của `validate._forms` (server): dạng gốc có thể của một từ/cụm — chữ thường, khoảng
@@ -219,48 +181,7 @@
     return [...new Set((list || []).filter((x) => typeof x === "string" && x.trim() && sameWord(word, x)))];
   }
 
-  /**
-   * "Luôn cho phép" `word` (D44): mục `từ: ~` trùng trong `report.excluded` → dòng nêu xung đột và
-   * `resolve: true` (Accept gỡ luôn mục đó khỏi file ghi đè). Không trùng → `{lines: [], resolve: false}`.
-   */
-  function allowConflict(word, report) {
-    const hits = conflictFor(word, report && report.excluded);
-    if (!hits.length) return { lines: [], resolve: false };
-    const lines = hits.map((x) =>
-      R_sameText(x, word)
-        ? `“${word}” đang được đánh dấu luôn dịch (\`${x}: ~\`). Accept sẽ gỡ mục đó khỏi file ghi đè (áp dụng cho mọi video).`
-        : `“${word}” xung đột với “${x}” đang được đánh dấu luôn dịch (\`${x}: ~\`). Accept sẽ gỡ mục đó khỏi file ghi đè (áp dụng cho mọi video).`,
-    );
-    return { lines, resolve: true };
-  }
-
-  /**
-   * "Luôn dịch" / "Loại trừ" / "Loại trừ thuật ngữ" các từ `words` (D44): từ trùng trong
-   * `report.allowlist` (file người dùng) → dòng nêu xung đột và vào `unallow`; trùng
-   * `report.builtin_allow` (có sẵn, không gỡ được) → dòng nêu từ vẫn không bị báo.
-   */
-  function excludeConflicts(words, report) {
-    const lines = [];
-    const unallow = [];
-    for (const word of words || []) {
-      for (const x of conflictFor(word, report && report.allowlist)) {
-        if (!unallow.includes(x)) unallow.push(x);
-        lines.push(
-          R_sameText(x, word)
-            ? `“${word}” đang được cho phép (english_allowlist.yaml). Accept sẽ gỡ nó khỏi danh sách cho phép.`
-            : `“${word}” xung đột với “${x}” đang được cho phép (english_allowlist.yaml). Accept sẽ gỡ “${x}” khỏi danh sách cho phép.`,
-        );
-      }
-      const builtin = conflictFor(word, report && report.builtin_allow);
-      if (builtin.length) {
-        lines.push(`“${builtin[0]}” thuộc danh sách có sẵn — vẫn không bị báo trong câu VI dù đã luôn dịch.`);
-      }
-    }
-    return { lines, unallow };
-  }
-
-  const R_sameText = (a, b) => String(a).replace(/\s+/g, " ").trim().toLowerCase() === String(b).replace(/\s+/g, " ").trim().toLowerCase();
-
+  /** Nhãn trên badge của trigger: "" khi không có vấn đề, "99+" khi quá nhiều. */
   function badgeText(open) {
     const n = Number(open) || 0;
     if (n <= 0) return "";
@@ -274,21 +195,17 @@
     highlight,
     sentenceMarks,
     retranslatePayload,
-    glossaryPayload,
     formatCost,
     formatActualCost,
     estimateRetranslate,
-    estimateSuggest,
     formatTime,
     countGroups,
     visibleItems,
-    termIssueCount,
+    selectAllInfo,
     badgeText,
     wordForms,
     sameWord,
     conflictFor,
-    allowConflict,
-    excludeConflicts,
   };
 
   if (typeof module === "object" && module.exports) module.exports = api;

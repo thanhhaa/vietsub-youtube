@@ -8,22 +8,21 @@
  *
  * - `send(msg)` → Promise<{ok, result|error}> (message tới background/api.js).
  * - `getVideo()` → phần tử <video> để tua khi bấm mốc thời gian.
- * - `onChanged()` → Promise; gọi sau thao tác làm đổi bản dịch/glossary (content tải lại phụ đề).
+ * - `onChanged()` → Promise; gọi sau thao tác làm đổi bản dịch (content tải lại phụ đề).
  *
  * Mọi thao tác tốn phí hoặc sửa dữ liệu đi qua thanh xác nhận trong panel và CHỈ gửi request khi
  * bấm Accept (không dùng confirm()/alert()). Dữ liệu từ server chỉ được gán qua textContent.
  *
- * Xung đột cho phép/luôn dịch (improve-extension-ux, D44): thanh xác nhận của "Luôn cho phép",
- * "Luôn dịch", "Loại trừ", "Loại trừ thuật ngữ" nêu xung đột theo `report.excluded`/`allowlist`/
- * `builtin_allow` (so ở client, không gọi mạng); xung đột có sẵn trong file hiện thành dải cảnh báo
- * dưới header (không tính vào số đếm), mỗi dòng có "Giữ luôn dịch" / "Giữ cho phép".
+ * Glossary do server tạo đã bỏ (remove-glossary-add-word-lookup): bảng chỉ còn câu và "Đã bỏ qua"; mỗi vấn đề
+ * có "Luôn cho phép" (từ tiếng Anh), "Bỏ qua"/"Khôi phục" và "Dịch lại câu này". Muốn biết nghĩa một từ thì bấm
+ * từ đó trên dòng EN của overlay (tra từ, D111).
  */
 (function (root) {
   "use strict";
 
   const R = root.VietsubReview;
   const POLL_MS = 2000;
-  const SERVER_HINT = "Khởi động server: mở Terminal, chạy\ncd vietsub-youtube/server && uv run vietsub serve";
+  const SERVER_HINT = "Khởi động server: mở Terminal, vào thư mục server/ của bản vietsub đang dùng (repo hoặc worktree) rồi chạy\nuv run vietsub serve";
 
   const CSS = `
 :host { all: initial; }
@@ -64,8 +63,6 @@ button { font: inherit; color: inherit; }
 .time { border: 0; background: #2f2f35; border-radius: 4px; padding: 1px 6px; cursor: pointer; color: #8ab4f8;
   font-variant-numeric: tabular-nums; }
 .kind { font-size: 11px; padding: 0 6px; border-radius: 8px; background: #444; color: #ddd; }
-.term { font-weight: 600; }
-.src { font-size: 11px; color: #999; }
 .en { color: #aaa; margin-top: 3px; }
 .vi { margin-top: 2px; }
 mark { background: rgba(245,197,24,.35); color: #fff; border-radius: 2px; padding: 0 1px; }
@@ -76,9 +73,6 @@ mark { background: rgba(245,197,24,.35); color: #fff; border-radius: 2px; paddin
 .btn:hover { background: #34343a; }
 .btn.paid { border-color: #a37d00; }
 .btn:disabled { opacity: .45; cursor: default; }
-textarea { width: 100%; min-height: 48px; margin-top: 4px; resize: vertical; font: inherit; color: #eee;
-  background: #1b1b1f; border: 1px solid #555; border-radius: 5px; padding: 4px 6px; }
-.warn { color: #f7b267; font-size: 12px; margin-top: 2px; }
 .bar { border-top: 1px solid #333; padding: 8px 12px; display: flex; align-items: center; gap: 8px; }
 .bar .grow { flex: 1; }
 .confirm { border-top: 1px solid #a37d00; background: rgba(245,197,24,.08); padding: 8px 12px; }
@@ -87,13 +81,6 @@ textarea { width: 100%; min-height: 48px; margin-top: 4px; resize: vertical; fon
 .confirm .cost { color: #f5c518; font-size: 12px; margin-top: 2px; }
 .accept { background: #f5c518; color: #111; border: 0; border-radius: 5px; padding: 4px 12px; font-weight: 600; cursor: pointer; }
 .status { padding: 6px 12px; font-size: 12px; color: #ccc; border-top: 1px solid #333; white-space: pre-line; }
-.conflicts { padding: 6px 12px; border-bottom: 1px solid #5c4600; background: rgba(247,178,103,.08); }
-.conflict { padding: 4px 0; }
-.conflict + .conflict { border-top: 1px dashed #4a3a10; }
-.conflict .why { color: #f7b267; font-size: 12px; }
-.btn-main { border: 0; border-radius: 5px; padding: 3px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
-  background: #f5c518; color: #111; }
-.btn-main:disabled { opacity: .45; cursor: default; }
 .status.err { color: #f28b82; }
 .status.ok { color: #81c995; }
 input[type=checkbox] { margin: 0; }
@@ -117,9 +104,6 @@ input[type=checkbox] { margin: 0; }
       tab: "sentences",
       chip: null,
       selected: new Set(), // id câu chọn để dịch lại
-      drafts: new Map(), // "term:<en>" | "add:<phrase>" → nội dung ô nghĩa
-      adding: new Set(), // cụm đang mở ô "Thêm vào glossary"
-      hints: new Map(), // cụm/term → {reasons, words} của gợi ý mô hình
       pending: null, // thanh xác nhận {what, scope, cost, run}
       busy: false,
       status: null, // {text, cls}
@@ -165,13 +149,11 @@ input[type=checkbox] { margin: 0; }
     const tabs = h("div", "tabs");
     const chips = h("div", "chips");
     header.append(titleRow, tabs, chips);
-    const conflictBar = h("div", "conflicts");
-    conflictBar.setAttribute("role", "alert");
     const list = h("div", "list");
     const actionBar = h("div", "bar");
     const confirmBar = h("div", "confirm");
     const statusLine = h("div", "status");
-    panel.append(header, conflictBar, list, actionBar, confirmBar, statusLine);
+    panel.append(header, list, actionBar, confirmBar, statusLine);
     shadow.append(trigger, panel);
 
     function attach() {
@@ -216,9 +198,6 @@ input[type=checkbox] { margin: 0; }
       st.report = null;
       st.error = null;
       st.selected.clear();
-      st.drafts.clear();
-      st.adding.clear();
-      st.hints.clear();
       st.pending = null;
       st.busy = false;
       st.status = null;
@@ -340,58 +319,6 @@ input[type=checkbox] { margin: 0; }
       });
     }
 
-    function doSuggest(phrases) {
-      const est = R.estimateSuggest(st.report && st.report.estimate, phrases.length);
-      ask(`Gợi ý nghĩa cho ${phrases.map((p) => `“${p}”`).join(", ")}`, "Mô hình đề xuất nghĩa; bạn sửa được trước khi lưu. Chưa ghi gì vào glossary.", est, async () => {
-        const created = await write({ type: "suggest", videoId: st.videoId, phrases }, "Đang gửi yêu cầu gợi ý nghĩa…");
-        if (!created) return;
-        const job = await waitJob(created.job_id, "Gợi ý nghĩa");
-        if (!job) return;
-        for (const item of (job.result && job.result.items) || []) {
-          const key = st.adding.has(item.en) ? `add:${item.en}` : `term:${item.en}`;
-          st.drafts.set(key, item.vi);
-          st.hints.set(item.en, { reasons: item.reasons || [], words: item.words || [] });
-        }
-        setStatus(`Đã có gợi ý — sửa nếu cần rồi bấm Lưu. Chi phí thực ${R.formatActualCost(job.cost_usd)}`, "ok");
-      });
-    }
-
-    function doSaveGlossary(entries, exclude, what, note) {
-      const payload = R.glossaryPayload(entries, exclude);
-      if (!payload.terms.length && !payload.exclude.length) return setStatus("Nghĩa đang trống.", "err");
-      const lines = [
-        ...payload.terms.map((t) => `${t.en} — ${t.vi}`),
-        ...payload.exclude.map((w) => `${w}: ~ (luôn dịch sang tiếng Việt)`),
-      ];
-      if (note) lines.push(note);
-      // D44: từ luôn dịch đang được cho phép → Accept gỡ khỏi danh sách cho phép (`unallow`)
-      const clash = R.excludeConflicts(payload.exclude, st.report);
-      lines.push(...clash.lines);
-      const msg = { type: "saveGlossary", videoId: st.videoId, ...payload };
-      if (clash.unallow.length) msg.unallow = clash.unallow;
-      const files = clash.unallow.length ? "glossary_overrides.yaml và english_allowlist.yaml (có bản .bak)" : "glossary_overrides.yaml (có bản .bak)";
-      ask(what, `${lines.join("\n")}\nGhi vào ${files} rồi áp lại glossary — không tốn phí.`, null, async () => {
-        const report = await write(msg, "Đang ghi glossary…");
-        if (!report) return;
-        for (const t of payload.terms) {
-          st.adding.delete(t.en);
-          st.drafts.delete(`add:${t.en}`);
-          st.drafts.delete(`term:${t.en}`);
-          st.hints.delete(t.en);
-        }
-        st.report = report;
-        setStatus("Đã ghi glossary.", "ok");
-        await changed();
-      });
-    }
-
-    /** "Loại trừ thuật ngữ" từ vấn đề `missing_term` (D37): ghi `term: ~`, hết báo thiếu ở mọi câu. */
-    function doExcludeTerm(term) {
-      const n = R.termIssueCount(st.report, term);
-      doSaveGlossary([], [term], `Loại “${term}” khỏi glossary — ${n} câu đang báo thiếu thuật ngữ này`,
-        "Nếu file ghi đè đã có nghĩa của thuật ngữ này, nghĩa đó bị thay bằng ~.");
-    }
-
     function doIgnore(issue, ignored) {
       ask(ignored ? "Bỏ qua vấn đề này" : "Khôi phục vấn đề này", `${R.describeIssue(issue)}\nChỉ áp dụng cho video này — không tốn phí.`, null, async () => {
         const report = await write({ type: "setIgnored", videoId: st.videoId, key: issue.key, ignored }, ignored ? "Đang bỏ qua…" : "Đang khôi phục…");
@@ -401,41 +328,13 @@ input[type=checkbox] { margin: 0; }
       });
     }
 
-    function doAllow(word, what) {
-      // D44: từ đang `từ: ~` → nêu xung đột, Accept gỡ luôn mục đó (resolve) rồi áp lại glossary
-      const clash = R.allowConflict(word, st.report);
-      const scope = ["Không báo từ này cho MỌI video (ghi vào english_allowlist.yaml) — không tốn phí.", ...clash.lines];
-      const msg = clash.resolve ? { type: "allowWord", word, resolve: true, videoId: st.videoId } : { type: "allowWord", word };
-      ask(what || `Luôn cho phép “${word}”`, scope.join("\n"), null, async () => {
-        const res = await write(msg, "Đang ghi danh sách cho phép…");
+    function doAllow(word) {
+      ask(`Luôn cho phép “${word}”`, "Không báo từ này cho MỌI video (ghi vào english_allowlist.yaml) — không tốn phí.", null, async () => {
+        const res = await write({ type: "allowWord", word }, "Đang ghi danh sách cho phép…");
         if (!res) return;
-        const removed = res.unexcluded || [];
-        const done = res.added ? `Đã cho phép “${word}”.` : `“${word}” đã có trong danh sách.`;
-        setStatus(removed.length ? `${done} Đã gỡ ${removed.map((x) => `“${x}: ~”`).join(", ")} khỏi file ghi đè.` : done, "ok");
-        if (removed.length) await changed(); // glossary đã được áp lại → tải lại phụ đề
-        else await load();
+        setStatus(res.added ? `Đã cho phép “${word}”.` : `“${word}” đã có trong danh sách.`, "ok");
+        await load();
       });
-    }
-
-    /** Dải cảnh báo xung đột có sẵn trong file (D44): không đổi số đếm, hiện ở mọi tab. */
-    function renderConflicts() {
-      conflictBar.replaceChildren();
-      const conflicts = (st.report && st.report.conflicts) || [];
-      conflictBar.hidden = conflicts.length === 0;
-      for (const c of conflicts) {
-        const row = h("div", "conflict");
-        const same = c.allow === c.excluded;
-        row.appendChild(h("div", "why", same
-          ? `“${c.allow}” vừa được cho phép vừa được đánh dấu luôn dịch (\`${c.excluded}: ~\`) — hiện danh sách cho phép đang thắng.`
-          : `“${c.allow}” (được cho phép) trùng “${c.excluded}: ~” (luôn dịch) — hiện danh sách cho phép đang thắng.`));
-        row.appendChild(btnRow(
-          button("btn-main", "Giữ luôn dịch", () => doSaveGlossary([], [c.excluded], `Giữ luôn dịch “${c.excluded}”`),
-            "Gỡ khỏi danh sách cho phép, giữ mục `từ: ~`"),
-          button("btn", "Giữ cho phép", () => doAllow(c.allow, `Giữ cho phép “${c.allow}”`),
-            "Gỡ mục `từ: ~` khỏi file ghi đè, giữ trong danh sách cho phép"),
-        ));
-        conflictBar.appendChild(row);
-      }
     }
 
     function seek(start) {
@@ -451,7 +350,6 @@ input[type=checkbox] { margin: 0; }
       tabs.replaceChildren(
         ...[
           ["sentences", `Câu (${counts.sentences})`],
-          ["glossary", `Glossary (${counts.glossary})`],
           ["ignored", `Đã bỏ qua (${counts.ignored})`],
         ].map(([id, label]) => {
           const b = button(`tab${st.tab === id ? " on" : ""}`, label, () => {
@@ -479,29 +377,6 @@ input[type=checkbox] { margin: 0; }
       return node;
     }
 
-    function addEditor(phrase) {
-      const key = `add:${phrase}`;
-      const box = h("div");
-      const area = h("textarea");
-      area.placeholder = `Nghĩa tiếng Việt của “${phrase}” (diễn giải, không ghép chữ)`;
-      area.value = st.drafts.get(key) || "";
-      area.addEventListener("input", () => st.drafts.set(key, area.value));
-      box.appendChild(area);
-      const hint = st.hints.get(phrase);
-      if (hint && hint.reasons.length) {
-        box.appendChild(h("div", "warn", `Gợi ý có vấn đề: ${hint.reasons.map((r) => R.describeIssue({ type: "gloss", reason: r, words: hint.words })).join("; ")}`));
-      }
-      const est = R.estimateSuggest(st.report && st.report.estimate, 1);
-      box.appendChild(
-        btnRow(
-          button("btn paid", `Gợi ý nghĩa (tốn phí ${R.formatCost(est)})`, () => doSuggest([phrase])),
-          button("btn", "Lưu vào glossary", () => doSaveGlossary([{ en: phrase, vi: st.drafts.get(key) || "" }], [], `Thêm “${phrase}” vào glossary`)),
-          button("btn", "Huỷ", () => (st.adding.delete(phrase), render())),
-        ),
-      );
-      return box;
-    }
-
     function btnRow(...buttons) {
       const row = h("div", "btns");
       for (const b of buttons) {
@@ -511,7 +386,7 @@ input[type=checkbox] { margin: 0; }
       return row;
     }
 
-    function issueBlock(issue, kind, row) {
+    function issueBlock(issue) {
       const box = h("div", "issue");
       box.appendChild(h("div", "why", R.describeIssue(issue)));
       const buttons = [];
@@ -520,23 +395,11 @@ input[type=checkbox] { margin: 0; }
       } else {
         if (issue.type === "english_word") {
           const phrase = (issue.words || [])[0];
-          if (phrase) {
-            buttons.push(button("btn", "Thêm vào glossary", () => (st.adding.add(phrase), render()), "Giữ tiếng Anh, thêm nghĩa vào khung thuật ngữ"));
-            buttons.push(button("btn", "Luôn dịch", () => doSaveGlossary([], [phrase], `Luôn dịch “${phrase}” sang tiếng Việt`), "Ghi `từ: ~` vào file ghi đè — sau đó dịch lại câu"));
-            buttons.push(button("btn", "Luôn cho phép", () => doAllow(phrase)));
-          }
-        }
-        if (issue.type === "missing_term") {
-          const term = (issue.terms || [])[0];
-          if (term) buttons.push(button("btn", "Loại trừ thuật ngữ", () => doExcludeTerm(term), "Không còn là thuật ngữ của glossary — hết báo thiếu ở mọi câu"));
+          if (phrase) buttons.push(button("btn", "Luôn cho phép", () => doAllow(phrase), "Không báo từ này nữa ở mọi video"));
         }
         buttons.push(button("btn", "Bỏ qua", () => doIgnore(issue, true)));
       }
       box.appendChild(btnRow(...buttons));
-      if (kind === "sentence" && issue.type === "english_word" && !issue.ignored) {
-        const phrase = (issue.words || [])[0];
-        if (phrase && st.adding.has(phrase)) box.appendChild(addEditor(phrase));
-      }
       return box;
     }
 
@@ -560,38 +423,11 @@ input[type=checkbox] { margin: 0; }
       item.appendChild(r1);
       item.appendChild(h("div", "en", row.en));
       item.appendChild(textWithMarks(row.vi, R.sentenceMarks({ issues })));
-      for (const issue of issues) item.appendChild(issueBlock(issue, "sentence", row));
+      for (const issue of issues) item.appendChild(issueBlock(issue));
       if (st.tab === "sentences") {
         const est = R.estimateRetranslate(st.report && st.report.estimate, 1);
         item.appendChild(btnRow(button("btn paid", `Dịch lại câu này (${R.formatCost(est)})`, () => doRetranslate([row.id]))));
       }
-      return item;
-    }
-
-    function glossaryItem({ row, issues }) {
-      const item = h("div", "item");
-      const r1 = h("div", "row1");
-      r1.append(h("span", "term", row.term), h("span", "src", row.source === "override" ? "ghi đè" : "mô hình tạo"));
-      item.appendChild(r1);
-      for (const issue of issues) item.appendChild(issueBlock(issue, "glossary", row));
-      if (st.tab === "ignored") return item;
-      const key = `term:${row.term}`;
-      const area = h("textarea");
-      area.value = st.drafts.has(key) ? st.drafts.get(key) : row.vi;
-      area.addEventListener("input", () => st.drafts.set(key, area.value));
-      item.appendChild(area);
-      const hint = st.hints.get(row.term);
-      if (hint && hint.reasons.length) {
-        item.appendChild(h("div", "warn", `Gợi ý vẫn có vấn đề: ${hint.reasons.map((r) => R.describeIssue({ type: "gloss", reason: r, words: hint.words })).join("; ")}`));
-      }
-      const est = R.estimateSuggest(st.report && st.report.estimate, 1);
-      item.appendChild(
-        btnRow(
-          button("btn paid", `Gợi ý nghĩa (tốn phí ${R.formatCost(est)})`, () => doSuggest([row.term])),
-          button("btn", "Lưu nghĩa", () => doSaveGlossary([{ en: row.term, vi: area.value }], [], `Lưu nghĩa mới của “${row.term}”`)),
-          button("btn", "Loại trừ", () => doSaveGlossary([], [row.term], `Loại “${row.term}” khỏi glossary`), "Không còn là thuật ngữ — luôn dịch sang tiếng Việt"),
-        ),
-      );
       return item;
     }
 
@@ -614,25 +450,38 @@ input[type=checkbox] { margin: 0; }
       if (!items.length) {
         const empty = {
           sentences: "Không có vấn đề nào trong câu phụ đề. 🎉",
-          glossary: "Glossary không có vấn đề nào.",
           ignored: "Chưa bỏ qua mục nào.",
         };
         list.appendChild(h("div", "msg", R.countGroups(st.report).open === 0 && st.tab !== "ignored" ? "Không có vấn đề nào chưa bỏ qua. 🎉" : empty[st.tab]));
         return;
       }
-      for (const it of items) list.appendChild(it.kind === "sentence" ? sentenceItem(it) : glossaryItem(it));
+      for (const it of items) list.appendChild(sentenceItem(it));
       list.scrollTop = scroll;
     }
 
     function renderBars() {
       actionBar.replaceChildren();
       const n = st.selected.size;
-      actionBar.hidden = !(st.tab === "sentences" && n > 0 && st.report);
+      // "Chọn tất cả (k)" (D129): chọn một lần mọi câu đang hiện theo bộ lọc, rồi dịch lại chung một job
+      const all = st.report ? R.selectAllInfo(st.report, st.tab, st.chip, st.selected) : { ids: [], remaining: 0 };
+      const canSelectAll = all.ids.length > 1 && all.remaining > 0;
+      actionBar.hidden = !(st.tab === "sentences" && st.report && (n > 0 || canSelectAll));
       if (!actionBar.hidden) {
-        const est = R.estimateRetranslate(st.report.estimate, n);
-        const go = button("btn paid", `Dịch lại ${n} câu (${R.formatCost(est)})`, () => doRetranslate([...st.selected]));
-        go.disabled = st.busy;
-        actionBar.append(h("span", "grow", `Đã chọn ${n} câu`), button("btn", "Bỏ chọn", () => (st.selected.clear(), render())), go);
+        const selectAll = canSelectAll
+          ? button("btn", `Chọn tất cả (${all.ids.length})`, () => {
+            for (const id of all.ids) st.selected.add(id);
+            render();
+          }, "Chọn mọi câu đang hiện theo bộ lọc")
+          : null;
+        if (n === 0) {
+          actionBar.append(h("span", "grow", `${all.ids.length} câu đang hiện`), selectAll);
+        } else {
+          const est = R.estimateRetranslate(st.report.estimate, n);
+          const go = button("btn paid", `Dịch lại ${n} câu (${R.formatCost(est)})`, () => doRetranslate([...st.selected]));
+          go.disabled = st.busy;
+          actionBar.append(h("span", "grow", `Đã chọn ${n} câu`), ...(selectAll ? [selectAll] : []),
+            button("btn", "Bỏ chọn", () => (st.selected.clear(), render())), go);
+        }
       }
       confirmBar.replaceChildren();
       confirmBar.hidden = !st.pending;
@@ -659,18 +508,17 @@ input[type=checkbox] { margin: 0; }
     }
 
     function render() {
-      const counts = st.report ? R.countGroups(st.report) : { open: 0, ignored: 0, byType: {}, sentences: 0, glossary: 0 };
+      const counts = st.report ? R.countGroups(st.report) : { open: 0, ignored: 0, byType: {}, sentences: 0 };
       trigger.hidden = !st.videoId || st.open;
       badge.textContent = R.badgeText(counts.open);
       badge.hidden = !badge.textContent;
       edge.classList.toggle("clean", !!st.report && counts.open === 0);
-      fab.title = st.report ? (counts.open ? `Kiểm tra bản dịch: ${counts.open} mục cần xem` : "Kiểm tra bản dịch: không có vấn đề") : "Kiểm tra bản dịch";
+      fab.title = st.report ? (counts.open ? `Kiểm tra bản dịch: ${counts.open} câu cần xem` : "Kiểm tra bản dịch: không có vấn đề") : "Kiểm tra bản dịch";
       panel.hidden = !st.open;
       if (!st.open) return;
-      total.textContent = st.report ? `${counts.open} mục` : "";
-      total.title = "Số câu và thuật ngữ còn vấn đề chưa bỏ qua";
+      total.textContent = st.report ? `${counts.open} câu` : "";
+      total.title = "Số câu còn vấn đề chưa bỏ qua";
       renderTabs(counts);
-      renderConflicts();
       renderList();
       renderBars();
     }
@@ -689,7 +537,7 @@ input[type=checkbox] { margin: 0; }
       },
       true,
     );
-    // Gõ trong ô nghĩa không được kích hoạt phím tắt của YouTube (k, j, f…).
+    // Phím gõ trong bảng không được kích hoạt phím tắt của YouTube (k, j, f…).
     for (const type of ["keydown", "keypress", "keyup"]) {
       panel.addEventListener(type, (e) => {
         if (e.key !== "Escape") e.stopPropagation();

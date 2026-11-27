@@ -53,3 +53,112 @@ test("header popup hiện icon PNG thay cho ô chữ \"Vi\"", () => {
   assertPngIcon(src, 64);
   assert.doesNotMatch(header, /class="app-icon"[^>]*>\s*Vi\s*</, "header vẫn còn ô chữ \"Vi\"");
 });
+
+// --- remove-glossary-add-word-lookup 6.2: extension không gọi thẳng dịch vụ AI (D109) ------------
+
+test("manifest không có host của dịch vụ AI hay <all_urls>", () => {
+  const text = JSON.stringify(manifest);
+  for (const host of ["api.openai.com", "api.deepgram.com", "api.rev.ai", "api.assemblyai.com"]) {
+    assert.ok(!text.includes(host), `manifest có host ${host}`);
+  }
+  assert.ok(!text.includes("<all_urls>"));
+  for (const pattern of manifest.host_permissions || []) {
+    assert.match(pattern, /^(http:\/\/(127\.0\.0\.1|localhost)\/\*|https:\/\/www\.youtube\.com\/\*)$/);
+  }
+});
+
+test("Gợi ý chạy server không ghi cứng thư mục repo (chạy được cả từ worktree)", () => {
+  const dir = path.join(__dirname, "..");
+  const hits = fs.readdirSync(dir).filter((f) => /\.(js|html)$/.test(f))
+    .filter((f) => /cd\s+vietsub-youtube\b|vietsub-youtube\/server/.test(fs.readFileSync(path.join(dir, f), "utf8")));
+  assert.deepEqual(hits, []);
+});
+
+// --- remove-glossary-add-word-lookup 7.4: quét mã nguồn (spec youtube-overlay "Kiểm tra lưu trữ của extension",
+// "Extension không gọi thẳng dịch vụ AI", D109) ------------------------------------------------------------------
+
+const SOURCES = fs.readdirSync(ROOT).filter((f) => /\.(js|html|json)$/.test(f))
+  .map((f) => ({ file: f, text: fs.readFileSync(path.join(ROOT, f), "utf8") }));
+
+test("Không file nào chứa host của dịch vụ AI hay header Authorization", () => {
+  const bad = /api\.openai\.com|openai\.com\/v1|api\.deepgram\.com|api\.rev\.ai|api\.assemblyai\.com|\bAuthorization\b|\bBearer\s/;
+  assert.deepEqual(SOURCES.filter((s) => bad.test(s.text)).map((s) => s.file), []);
+});
+
+test("Chỉ api.js gọi mạng (qua fetch được background truyền vào)", () => {
+  const net = /\bfetch\(|XMLHttpRequest|new WebSocket|sendBeacon|EventSource/;
+  const users = SOURCES.filter((s) => s.file.endsWith(".js") && net.test(s.text)).map((s) => s.file).sort();
+  assert.deepEqual(users, ["api.js", "background.js"]);
+});
+
+test("Không dùng localStorage, sessionStorage, IndexedDB hay storage.session", () => {
+  const bad = /\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|storage\.session/;
+  assert.deepEqual(SOURCES.filter((s) => bad.test(s.text)).map((s) => s.file), []);
+});
+
+test("Mọi lệnh ghi chrome.storage không chứa tên trường kiểu khoá bí mật", () => {
+  const secretish = /api_?key|access_?token|secret|password|\bkey\s*:/i;
+  const hits = [];
+  for (const { file, text } of SOURCES) {
+    for (const m of text.matchAll(/storage(?:\.(?:local|sync))?\.set\(([^;]*)/g)) {
+      if (secretish.test(m[1])) hits.push(`${file}: ${m[0].slice(0, 80)}`);
+    }
+  }
+  assert.deepEqual(hits, []);
+});
+
+// --- remove-glossary-add-word-lookup 7.2: lỗi đo trên Chrome thật (2026-11-26) --------------------------------------
+
+test("Overlay nằm trên thanh điều khiển YouTube (z-index > 59), nếu không bấm từ sẽ trúng .ytp-chrome-bottom", () => {
+  const css = fs.readFileSync(path.join(ROOT, "overlay.css"), "utf8");
+  const block = (css.match(/\.vietsub-root\s*\{[^}]*\}/) || [""])[0];
+  const z = Number((block.match(/z-index:\s*(\d+)/) || [])[1]);
+  assert.ok(z > 59, `.vietsub-root z-index = ${z}`);
+  assert.match(block, /pointer-events:\s*none/);
+});
+
+test("Chọn từ dùng pointer events: preventDefault trên pointerdown làm mất mousedown/mouseup", () => {
+  const js = fs.readFileSync(path.join(ROOT, "content.js"), "utf8");
+  for (const t of ["pointerdown", "pointerover"]) assert.match(js, new RegExp(`ui\\.en\\.addEventListener\\("${t}"`));
+  assert.match(js, /document\.addEventListener\("pointerup", \(\) => finishSelection\(\)/);
+  assert.doesNotMatch(js, /ui\.en\.addEventListener\("mouse(down|over|up)"/);
+  assert.doesNotMatch(js, /document\.addEventListener\("mouseup"/);
+});
+
+test("Nút Tải lại trang nằm ở header, trước tab Phụ đề (thấy được ở mọi tab)", () => {
+  const html = fs.readFileSync(path.join(ROOT, "popup.html"), "utf8");
+  const header = (html.match(/<header>[\s\S]*?<\/header>/) || [""])[0];
+  const reload = header.indexOf('id="header-reload"');
+  assert.ok(reload > 0, "header thiếu #header-reload");
+  assert.ok(reload < header.indexOf('id="tab-subs"'), "nút phải đứng trước tab Phụ đề");
+  assert.match(fs.readFileSync(path.join(ROOT, "popup.js"), "utf8"), /const btnReload = \$\("header-reload"\)/);
+});
+
+test("Task 8.3: mô tả, header popup và README không còn nói khung thuật ngữ do server tạo", () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  const manifest = JSON.parse(read("manifest.json"));
+  assert.match(manifest.description, /tra nghĩa/);
+  assert.doesNotMatch(manifest.description, /khung thuật ngữ/);
+  const popup = read("popup.html");
+  assert.doesNotMatch(popup, /Nghĩa tiếng Việt của thuật ngữ|EN, VI và khung thuật ngữ/);
+  const readme = read("README.md");
+  for (const old of ["Gợi ý nghĩa", "Loại trừ thuật ngữ", "glossary_overrides", "Thiếu thuật ngữ", "Tab **Câu (n)**, **Glossary (n)**"]) {
+    assert.ok(!readme.includes(old), `README còn "${old}"`);
+  }
+  for (const tab of ["**Phụ đề**", "**Glossary**", "**Dịch vụ AI**"]) assert.ok(readme.includes(tab), `README thiếu tab ${tab}`);
+  assert.match(readme, /## Tra từ trên phụ đề/);
+});
+
+test("Khung thuật ngữ rộng tới 90% như vùng phụ đề, nghĩa thường gặp không xuống dòng (nghiệm thu 10.2)", () => {
+  const css = fs.readFileSync(path.join(ROOT, "overlay.css"), "utf8");
+  const block = (css.match(/\.vietsub-terms\s*\{[^}]*\}/) || [""])[0];
+  const w = Number((block.match(/max-width:\s*(\d+)%/) || [])[1]);
+  assert.ok(w >= 90, `.vietsub-terms max-width = ${w}%`);
+});
+
+test("Bảng Kiểm tra có nút Chọn tất cả dùng selectAllInfo, rồi dịch lại chung một job (D129)", () => {
+  const js = fs.readFileSync(path.join(ROOT, "panel.js"), "utf8");
+  assert.match(js, /R\.selectAllInfo\(st\.report, st\.tab, st\.chip, st\.selected\)/);
+  assert.match(js, /`Chọn tất cả \(\$\{all\.ids\.length\}\)`/);
+  assert.match(js, /doRetranslate\(\[\.\.\.st\.selected\]\)/);
+});

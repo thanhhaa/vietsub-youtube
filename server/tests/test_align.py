@@ -131,7 +131,7 @@ def test_no_audio_keeps_estimate() -> None:
 
 def test_snap_settings_in_sentences_key(settings_factory: SettingsFactory) -> None:
     inputs = {"source": "h"}
-    prompts = {"glossary_prompt": "G", "translate_prompt": "T"}
+    prompts = {"summary_prompt": "S", "translate_prompt": "T"}
     a = step_key("sentences", settings_factory(), inputs, **prompts)
     assert a != step_key("sentences", settings_factory(snap_window_seconds=0.5), inputs, **prompts)
     assert a != step_key("sentences", settings_factory(snap_min_silence_seconds=0.4), inputs, **prompts)

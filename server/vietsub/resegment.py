@@ -1,11 +1,12 @@
 """Chia câu thành cue hiển thị (task 7.3, design D11).
 
 - Phần VI chia thành các cue vừa `max_lines` dòng × `max_chars` ký tự; điểm ngắt ưu tiên:
-  dấu kết câu > dấu phẩy/gạch > trước liên từ > khoảng trắng gần giữa. Không ngắt giữa thuật ngữ.
+  dấu kết câu > dấu phẩy/gạch > trước liên từ > khoảng trắng gần giữa. Không ngắt giữa thuật ngữ
+  của danh sách giữ nguyên (D115).
 - Thời gian câu chia theo tỉ lệ ký tự VI, mỗi cue tối thiểu `min_seconds` nếu tổng cho phép.
 - Phần EN chia thành cùng số cue theo tỉ lệ ký tự tương ứng, cắt tại ranh giới từ gần nhất,
-  không cắt giữa thuật ngữ glossary → song ngữ dùng chung mốc thời gian.
-- Thuật ngữ của cue gắn bằng `assign_terms` (task 7.1).
+  không cắt giữa thuật ngữ → song ngữ dùng chung mốc thời gian.
+- Cue không mang danh sách thuật ngữ (D116); khung thuật ngữ do extension tính.
 - align-cue-timing: câu có thời gian từ thật thì ranh giới cue = thời điểm bắt đầu của từ EN đầu
   tiên thuộc cue sau (D72); cue cuối của câu được giữ thêm `linger_seconds` (D73).
 """
@@ -16,8 +17,8 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from vietsub.glossary import assign_terms, locate_terms
-from vietsub.models import Cue, GlossaryTerm, Sentence, Word
+from vietsub.models import Cue, Sentence, Word
+from vietsub.terms import TermLike, locate_terms
 
 # Điểm ngắt ưu tiên: ngắt TRƯỚC liên từ / hư từ mở đầu cụm — gần như không bao giờ cắt giữa từ ghép
 # (D11; danh sách hiệu chỉnh sau khi xem cue thật của video 6FkRvTtUc-o — Open Questions).
@@ -49,23 +50,23 @@ class CueLayout:
 _GLUE = "\u00a0"  # khoảng trắng không ngắt — giữ thuật ngữ nhiều từ trên cùng một dòng
 
 
-def _glue_terms(text: str, glossary: Sequence[GlossaryTerm]) -> str:
+def _glue_terms(text: str, keep_terms: Sequence[TermLike]) -> str:
     chars = list(text)
-    for start, end in _protected(text, glossary):
+    for start, end in _protected(text, keep_terms):
         for i in range(start, end):
             if chars[i] == " ":
                 chars[i] = _GLUE
     return "".join(chars)
 
 
-def wrap(text: str, max_chars: int, glossary: Sequence[GlossaryTerm] = ()) -> list[str]:
-    """Xuống dòng tham lam theo từ, không tách thuật ngữ glossary nhiều từ sang hai dòng.
+def wrap(text: str, max_chars: int, keep_terms: Sequence[TermLike] = ()) -> list[str]:
+    """Xuống dòng tham lam theo từ, không tách thuật ngữ nhiều từ sang hai dòng.
 
     Từ (hoặc thuật ngữ) dài hơn `max_chars` đứng riêng một dòng.
     """
     lines: list[str] = []
     cur = ""
-    for word in _glue_terms(" ".join(text.split()), glossary).split(" "):
+    for word in _glue_terms(" ".join(text.split()), keep_terms).split(" "):
         cand = f"{cur} {word}" if cur else word
         if len(cand) <= max_chars or not cur:
             cur = cand
@@ -77,12 +78,12 @@ def wrap(text: str, max_chars: int, glossary: Sequence[GlossaryTerm] = ()) -> li
     return [line.replace(_GLUE, " ") for line in lines]
 
 
-def fits(text: str, layout: CueLayout, glossary: Sequence[GlossaryTerm] = ()) -> bool:
-    return len(wrap(text, layout.max_chars, glossary)) <= layout.max_lines
+def fits(text: str, layout: CueLayout, keep_terms: Sequence[TermLike] = ()) -> bool:
+    return len(wrap(text, layout.max_chars, keep_terms)) <= layout.max_lines
 
 
-def _protected(text: str, glossary: Sequence[GlossaryTerm]) -> list[tuple[int, int]]:
-    return [(m.start, m.end) for m in locate_terms(text, glossary)]
+def _protected(text: str, keep_terms: Sequence[TermLike]) -> list[tuple[int, int]]:
+    return [(m.start, m.end) for m in locate_terms(text, keep_terms)]
 
 
 def _inside(pos: int, spans: Sequence[tuple[int, int]]) -> bool:
@@ -120,16 +121,16 @@ def _best_break(text: str, spans: Sequence[tuple[int, int]]) -> int | None:
     return max(pool, key=lambda p: (_priority(text, p), -abs(p - mid)))
 
 
-def split_vi(text: str, layout: CueLayout, glossary: Sequence[GlossaryTerm]) -> list[str]:
+def split_vi(text: str, layout: CueLayout, keep_terms: Sequence[TermLike]) -> list[str]:
     """Chia đôi đệ quy cho tới khi mọi phần vừa một cue."""
     text = " ".join(text.split())
-    if not text or fits(text, layout, glossary):
+    if not text or fits(text, layout, keep_terms):
         return [text] if text else []
-    cut = _best_break(text, _protected(text, glossary))
+    cut = _best_break(text, _protected(text, keep_terms))
     if cut is None:
         return [text]
     left, right = text[:cut].strip(), text[cut:].strip()
-    return split_vi(left, layout, glossary) + split_vi(right, layout, glossary)
+    return split_vi(left, layout, keep_terms) + split_vi(right, layout, keep_terms)
 
 
 def allocate_durations(weights: Sequence[int], total: float, min_seconds: float) -> list[float]:
@@ -152,16 +153,16 @@ def allocate_durations(weights: Sequence[int], total: float, min_seconds: float)
 
 
 def split_en(
-    text: str, fractions: Sequence[float], glossary: Sequence[GlossaryTerm]
+    text: str, fractions: Sequence[float], keep_terms: Sequence[TermLike]
 ) -> tuple[list[str], list[int]]:
     """Chia EN thành len(fractions)+1 phần tại ranh giới từ gần vị trí tỉ lệ nhất.
 
-    Không cắt giữa từ hay thuật ngữ glossary nhiều từ; nếu điểm gần nhất nằm trong thuật ngữ
+    Không cắt giữa từ hay thuật ngữ nhiều từ; nếu điểm gần nhất nằm trong thuật ngữ
     thì dời ra trước/sau thuật ngữ (phía gần hơn) — vì chỉ xét khoảng trắng ngoài thuật ngữ.
     Trả thêm chỉ số token (tách theo khoảng trắng) bắt đầu của mỗi phần (D72).
     """
     text = " ".join(text.split())
-    cands = _space_positions(text, _protected(text, glossary))
+    cands = _space_positions(text, _protected(text, keep_terms))
     cuts: list[int] = []
     last = 0
     for frac in fractions:
@@ -224,10 +225,10 @@ def sentence_to_cues(
     sentence: Sentence,
     vi: str,
     layout: CueLayout,
-    glossary: Sequence[GlossaryTerm],
+    keep_terms: Sequence[TermLike],
     first_id: int,
 ) -> list[Cue]:
-    vi_parts = split_vi(vi, layout, glossary) or [vi.strip()]
+    vi_parts = split_vi(vi, layout, keep_terms) or [vi.strip()]
     lengths = [len(p) for p in vi_parts]
     total_len = sum(lengths) or 1
     fractions: list[float] = []
@@ -235,8 +236,7 @@ def sentence_to_cues(
     for length in lengths[:-1]:
         acc += length
         fractions.append(acc / total_len)
-    en_parts, token_starts = split_en(sentence.text, fractions, glossary)
-    terms = assign_terms(sentence.text, vi_parts, glossary)
+    en_parts, token_starts = split_en(sentence.text, fractions, keep_terms)
 
     words = sentence.words
     if words and any(w.timed for w in words):
@@ -251,8 +251,7 @@ def sentence_to_cues(
     bounds = [sentence.start, *inner, sentence.end]
 
     return [
-        Cue(id=first_id + k, start=round(bounds[k], 3), end=round(bounds[k + 1], 3), en=en, vi=part,
-            terms=terms[k])
+        Cue(id=first_id + k, start=round(bounds[k], 3), end=round(bounds[k + 1], 3), en=en, vi=part)
         for k, (en, part) in enumerate(zip(en_parts, vi_parts))
     ]
 
@@ -260,7 +259,7 @@ def sentence_to_cues(
 def build_cues(
     sentences: Sequence[Sentence],
     translations: Mapping[int, str],
-    glossary: Sequence[GlossaryTerm],
+    keep_terms: Sequence[TermLike],
     layout: CueLayout,
 ) -> list[Cue]:
     cues: list[Cue] = []
@@ -272,7 +271,7 @@ def build_cues(
             continue
         start = max(s.start, prev_end)  # bảo đảm không chồng thời gian giữa các câu
         adjusted = s.model_copy(update={"start": start, "end": max(start, s.end)})
-        new = sentence_to_cues(adjusted, vi, layout, glossary, first_id=len(cues) + 1)
+        new = sentence_to_cues(adjusted, vi, layout, keep_terms, first_id=len(cues) + 1)
         cues.extend(new)
         last_of_sentence.append(len(cues) - 1)
         prev_end = new[-1].end
@@ -283,34 +282,3 @@ def build_cues(
             end = min(cues[i].end + layout.linger_seconds, max(limit, cues[i].end))
             cues[i] = cues[i].model_copy(update={"end": round(end, 3)})
     return cues
-
-
-def reassign_terms(
-    cues: Sequence[Cue],
-    sentences: Sequence[Sentence],
-    translations: Mapping[int, str],
-    glossary: Sequence[GlossaryTerm],
-) -> list[Cue]:
-    """Gắn lại thuật ngữ cho cue đã có mà không đổi chữ hay thời gian (dùng cho `reglossary`).
-
-    Cue được nhóm theo câu: phần VI của các cue liên tiếp nối lại đúng bằng bản dịch của câu
-    (bất biến của `build_cues`). Không khớp được → lỗi, vì cache không nhất quán.
-    """
-    result: list[Cue] = []
-    i = 0
-    for s in sentences:
-        vi = translations.get(s.id)
-        if vi is None:
-            continue
-        target = " ".join(vi.split())
-        group: list[Cue] = []
-        while i < len(cues) and " ".join(c.vi for c in group) != target:
-            group.append(cues[i])
-            i += 1
-        if " ".join(c.vi for c in group) != target:
-            raise ValueError(f"cues.json không khớp bản dịch của câu {s.id} — chạy lại với --force=cues")
-        terms = assign_terms(s.text, [c.vi for c in group], glossary)
-        result.extend(c.model_copy(update={"terms": t}) for c, t in zip(group, terms))
-    if i != len(cues):
-        raise ValueError("cues.json có cue thừa so với bản dịch — chạy lại với --force=cues")
-    return result

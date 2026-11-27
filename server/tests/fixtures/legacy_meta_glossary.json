@@ -1,0 +1,25 @@
+{
+ "model": "gpt-5.4-mini",
+ "source": "manual_subs",
+ "source_lang": "en",
+ "title": "Lecture 1",
+ "duration": 600.0,
+ "tokens_in": 1000,
+ "tokens_cached": 200,
+ "tokens_out": 500,
+ "audio_minutes": 0.0,
+ "cost_usd": 0.0029,
+ "warnings": [
+  {"type": "missing_term", "id": 3, "terms": ["loss"], "ratio": null, "words": null, "actions": null, "label": null},
+  {"type": "length_ratio", "id": 4, "terms": null, "ratio": 0.4, "words": null, "actions": null, "label": null},
+  {"type": "english_word", "id": 5, "terms": null, "ratio": null, "words": ["parameters", "linear layer"], "actions": ["translate", "glossary"], "label": null}
+ ],
+ "glossary_warnings": [
+  {"term": "sigmoid", "reasons": ["self_term"], "words": ["sigmoid"]}
+ ],
+ "review_open": 4,
+ "pipeline_version": 2,
+ "step_keys": {"source": "a", "sentences": "b", "glossary_llm": "c", "translation": "d", "cues": "e"},
+ "step_usage": {"glossary_llm": {"tokens_in": 400, "tokens_cached": 0, "tokens_out": 200},
+                "translation": {"tokens_in": 600, "tokens_cached": 200, "tokens_out": 300}}
+}

@@ -84,6 +84,7 @@ def test_no_key_at_all_sends_nothing(tmp_path: Path) -> None:
         run(tmp_path, {name: None for name in ORDER})
     msg = str(info.value)
     assert "Chưa cấu hình key" in msg
+    assert "Dịch vụ AI" in msg and "server/.env" in msg  # scenario "Không có key ở đâu cả"
     for var in ("DEEPGRAM_API_KEY", "REVAI_ACCESS_TOKEN", "ASSEMBLYAI_API_KEY", "OPENAI_API_KEY"):
         assert var in msg
     assert not (tmp_path / "audio").exists()  # không tải audio

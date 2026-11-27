@@ -857,3 +857,126 @@ Không video nào có "gonna" hay "gotta" trong kết quả của cả bốn d�
 Deepgram và Rev.ai giữ dạng nói tắt tốt nhất (94%). Rev.ai sai ít từ hơn nhưng phải đợi job bất đồng bộ. Deepgram trả
 kết quả ngay trong một request nhưng thỉnh thoảng bị treo. Thứ tự được chọn: Deepgram → Rev.ai → AssemblyAI →
 Whisper (D96–D106). Whisper xếp cuối vì gần như không giữ dạng nói tắt và `whisper-1` ngừng hoạt động 2027-02-26.
+
+## remove-glossary-add-word-lookup — so chất lượng dịch trước/sau (task 10.3, 2026-11-26)
+
+Video benchmark: [dtAJ2dOd3ko](https://www.youtube.com/watch?v=dtAJ2dOd3ko) "/handoff is my new favourite skill"
+(12:24, transcription, 134 câu, nhiều thuật ngữ lập trình). Chạy trên **bản sao cache** (cache thật không đổi), tắt
+đồng bộ R2, không xuất file: `vietsub run dtAJ2dOd3ko --force translation` với `gpt-5.4-mini`. "Trước" là
+`translation.json` hiện có (glossary 30 mục có nghĩa); "sau" là bước `summary` mới (27 thuật ngữ giữ nguyên, không
+nghĩa, có phiên âm IPA giọng Anh) + prompt dịch mới.
+
+| | Trước (glossary) | Sau (summary + danh sách giữ nguyên) |
+|---|---:|---:|
+| Thời gian / chi phí lần chạy | — | 47 s / $0.043 |
+| Câu có "từ tiếng Anh" — `review.md` của từng phiên bản | 39 | 22 |
+| Câu có "từ tiếng Anh" — cùng bộ đếm mới (danh sách tự động mới + allowlist 38 từ) | 30 | 22 |
+| Câu tỉ lệ độ dài thấp / chữ lạ / mất nhãn người nói | 0 / 0 / 0 | 0 / 0 / 0 |
+
+Hàng thứ hai chưa so được trực tiếp, vì cách đếm cũ dùng glossary làm ngoại lệ. Hàng thứ ba đếm cả hai bản dịch
+bằng cùng một bộ đếm.
+
+**Đọc thử 20 câu** (`random.Random(103)`, bảng: `docs/eval/dtAJ2dOd3ko-sample-remove-glossary.md`):
+- Không câu nào sai nghĩa, rút gọn hay mất ý.
+- 15 câu tương đương bản cũ.
+- Câu 20 tốt hơn: "tool calls", "file edits" được dịch thành "gọi tool", "chỉnh sửa file".
+- 3 câu (28, 31, 33) dịch "dumb zone" thành "vùng ngu ngốc". Glossary cũ giữ nguyên "dumb zone"/"smart zone" (khái
+  niệm do diễn giả đặt ra), còn danh sách tự động mới không chọn hai cụm này. Cả hai cách đều hiểu được, nhưng
+  bản cũ khớp lời nói hơn. Người dùng có thể thêm hai cụm vào danh sách cho phép để giữ nguyên.
+- Câu 87: "phiên prototype" trở thành "session prototype", thống nhất với thuật ngữ `session` được giữ nguyên.
+
+**Từ tiếng Anh còn sót ở bản mới (ngoài mẫu):**
+- Câu 46 để nguyên "essentially" ở cuối câu: đây là lỗi thật, `review.md` có báo.
+- Câu 73 "current Q2 collapses" là chỗ transcript nhận sai, không phải lỗi dịch.
+- Lỗi lặp nhiều nhất vẫn là "harness" (3 câu), giống bản cũ.
+
+**Lỗi tìm ra khi chạy thật (đã sửa):** sau khi làm mới, `meta.json` vẫn giữ `step_keys`/`step_usage` của bước
+`glossary_llm`, nên tổng chi phí trong cache bị cộng cả token của glossary cũ. Lần tạo lại tóm tắt giờ bỏ các mục
+này (`LEGACY_STEPS`). Test: `test_pipeline.py::test_refresh_drops_legacy_glossary_step_usage_and_key`.
+
+Kết luận: bỏ glossary không làm giảm chất lượng. Số câu có từ tiếng Anh giảm từ 30 xuống 22 khi đếm cùng một cách.
+Riêng khái niệm do diễn giả tự đặt ra có thể bị dịch thay vì giữ nguyên. Cần đọc bảng mẫu để kiểm lại.
+
+## remove-glossary-add-word-lookup — Keychain và Python riêng (task 4.7 phần 1, 4.8, 2026-11-26)
+
+Người dùng chạy trên máy thật (macOS, x86_64). Python riêng là `~/.vietsub/python/cpython-3.14.6-macos-x86_64-none/bin/python3.14`,
+ký lại ad-hoc với identifier `vietsub.python`. `~/.local/bin` không có lệnh `python*` (script dùng `--no-bin`).
+`server/.venv` trỏ tới binary này, `is_dedicated_python()` = `True`, và 668 test xanh khi chạy bằng Python mới.
+
+| Bước | Lệnh | Kết quả |
+|---|---|---|
+| 1 | `server/scripts/setup-python.sh` | Đạt: cài Python 3.14.6, ký lại, tạo lại `.venv` |
+| 2 | Python riêng lưu key giả `openai` | Đạt: không có hộp hỏi; Keychain Access có mục `vietsub` và `vietsub-meta`; Access Control chỉ tin `python3.14` trong `~/.vietsub/python` |
+| 3 | Python riêng đọc lại | Đạt: đọc được, không có hộp hỏi |
+| 4 | Python Homebrew 3.14.4 (`keyring` qua `PYTHONPATH`) đọc mục `vietsub` | Đạt: macOS hiện hộp hỏi; người dùng bấm Deny; lệnh báo lỗi, không lộ key |
+| 5 | Python riêng xoá key giả | Đạt: hai mục biến mất khỏi Keychain Access |
+
+Kết luận: Keychain phân biệt Python riêng với Python Homebrew. Script lạ chạy bằng Python khác không đọc được key
+mà không qua hộp hỏi. Phần còn lại của task 4.7 (lưu và xoá key từ tab "Dịch vụ AI" của popup) làm sau nhóm 6.
+
+## Tra từ thật (task 7.5, D126) — 2026-11-26
+
+Gọi `POST /lookup` của server local (key OpenAI thật, model mặc định `gpt-5.4-mini`, reasoning `none`).
+Mỗi lần tra khoảng 2 giây. Câu thử khác câu few-shot trong `prompts/lookup.md`.
+
+| Chọn | Câu | Kết quả | Mẫu D126 / spec | Đánh giá |
+|---|---|---|---|---|
+| loss | We minimize the loss with gradient descent. | Loss /lɒs/ (n): Hàm mất mát | Hàm mất mát | Khớp |
+| habits | Small habits compound over time. | Habit /ˈhæb.ɪt/ (n): Thói quen | Habit /ˈhæb.ɪt/ (n): Thói quen | Khớp |
+| let go | (một câu trong vlog 29RNfxge9ws) | Let go /let ɡəʊ/ (phr v): Buông bỏ | Buông bỏ, từ bỏ | Khớp (thiếu "từ bỏ") |
+| question | The interviewer gave the candidate a coding question. | 3 lần: Câu hỏi · Bài toán · Câu hỏi lập trình | có "Đề bài" | **Lệch** |
+| problem sets | Problem sets are worth 65% of your grade. | 4 lần: Bài tập ×3 · Bài tập về nhà ×1 | Bài tập về nhà, không có 65% | Gần (không lộ 65%) |
+| ballerina | She trained for years to become a ballerina. | Ballerina /ˌbæl.əˈriː.nə/ (n): Nữ diễn viên múa ba lê | /ˌbæl.əˈriː.nə/ | Khớp |
+| turn around | If you turn around now, you will see the truth. | Turn around /tɜːn əˈraʊnd/ (phr v): Quay lại | /tɜːn əˈraʊnd/ (phr v) | Khớp |
+| bottleneck | Memory bandwidth is the real bottleneck in training. | Bottleneck /ˈbɒt.əl.nek/ (n): Điểm nghẽn | Điểm nghẽn / Nút thắt gây chậm trễ | Khớp (một cách dịch) |
+| perfectionism | Perfectionism kept me from shipping anything. | Perfectionism /pəˌfek.ʃəˈnɪ.zəm/ (n): Chủ nghĩa hoàn hảo (sợ mắc lỗi) | như mẫu | Khớp |
+| capacity | Increasing the model's capacity lets it fit more complex functions. | Capacity /kəˈpæs.ɪ.ti/ (n): Sức chứa / Khả năng biểu diễn | Sức chứa / Số lượng tham số | Gần |
+| ImageNet | AlexNet won the ImageNet competition in 2012. | ImageNet /ˈɪm.ɪdʒ.net/ (n): Tập dữ liệu ImageNet | Tập dữ liệu ImageNet | Khớp |
+| tensors | PyTorch stores data in tensors on the GPU. | Tensor /ˈten.sə/ (n): Tensor (Mảng số nhiều chiều) | Tensor (n) | Khớp |
+
+Nhận xét: IPA giọng Anh, dấu chấm tách âm tiết, dạng gốc số ít và từ loại đều đúng ở cả 12 từ. Nghĩa với từ đa
+nghĩa ("question", "problem sets") dao động giữa các lần gọi dù prompt có ví dụ gần như trùng — cần soát thêm
+(chấp nhận, hay thử reasoning `low` / thêm quy tắc "từ đa nghĩa: nghĩa thường gặp / nghĩa theo ngữ cảnh").
+
+## Prompt cho video đời thường (D127, task 2.9) — 2026-11-27
+
+Chỉ đọc cache, không ghi đè; model `gpt-5.4-mini`; tổng chi phí khoảng 0,4 USD. Mỗi lần chạy cho kết quả hơi khác nhau, nên đo nhiều lần.
+
+**Số câu VI còn từ tiếng Anh, vlog 29RNfxge9ws (113 câu):**
+
+| Bản | `keep_terms` | Câu còn tiếng Anh |
+|---|---|---|
+| Bản đang lưu (prompt cũ) | 9 mục | 32–39 |
+| Prompt mới, "of" vẫn trong danh sách cho phép | 0–4 | 3 và 16 ("of" bị ép giữ ở khoảng 35 câu) |
+| Prompt mới, bỏ "of" (như `FUNCTION_WORDS`) | 0 | 6 |
+
+6 câu còn sót: "self-improvement" (4 câu, từ trong tiêu đề), "ballerina", "dancer". Bảng Kiểm tra vẫn báo các câu này
+để bấm "Dịch lại".
+
+**Số thuật ngữ tự động:**
+
+| Video | Prompt cũ | Prompt mới |
+|---|---|---|
+| 6FkRvTtUc-o (bài giảng 60 phút) | 63, 68, 57, 66 | 74, 50 |
+| dtAJ2dOd3ko (nói chuyện về công cụ AI) | 26 | 19 |
+| eOyrkSMsEas (mẹo học) | 22 | 16 |
+| 29RNfxge9ws (vlog) | 9 (bản lưu) | 0, 0, 0 |
+
+Bản nháp áp quy tắc "chỉ thuật ngữ thật" cho mọi video làm bài giảng mất "loss", "weight", "gradient", "overfitting"
+(31–46 mục), nên bị bỏ.
+
+## Nghiệm thu (remove-glossary-add-word-lookup) — 2026-11-28
+
+- 4.7 Keychain thật (lưu, xoá từ popup; Python riêng D108): đạt.
+- 6.1 Ba tab popup, 6.4 tab Glossary: đạt.
+- 7.5 Kết quả tra từ ("question", "problem sets" và các từ mẫu D126): đạt.
+- 9.2 README gốc: đã đọc duyệt.
+- 10.2 Nghiệm thu trên Chrome thật: đạt. Phát hiện khung thuật ngữ trên overlay xuống dòng với nghĩa thường gặp
+  ("Share my thoughts /ʃeə maɪ θɔːts/ (phrase): Chia sẻ suy nghĩ của mình") vì `max-width: 45%`; đã nới lên 90%.
+- 10.3 Sau khi làm mới 29RNfxge9ws bằng prompt D127, số câu còn từ tiếng Anh giảm rất nhiều; còn 8 câu đều là
+  "self-improvement" (từ trong tiêu đề, `keep_terms` rỗng nên do bước dịch tự giữ). Kết quả: đạt.
+- 10.4 `vietsub cleanup-glossary`: đã soát danh sách dry-run, đã xoá 15 file (`glossary_llm.json` của 14 video
+  và `~/.vietsub/glossary_overrides.yaml`; `glossary_overrides.yaml.bak` không thuộc danh sách nên còn). Sau đó
+  `find ~/.vietsub/cache -name glossary_llm.json` không ra kết quả, `cues.json` của các video vẫn còn.
+- 10.5 `vietsub refresh-stale --dry-run`: 13 video phụ đề cũ, ước tính ≈ $1.23. Quyết định không chạy, giữ
+  nguyên làm tài liệu đối chứng.

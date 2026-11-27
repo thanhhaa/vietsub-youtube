@@ -4,7 +4,7 @@ Mọi test lấy settings qua fixture `settings` (autouse) hoặc `settings_fact
 - không đọc file `.env` nào (`_env_file=None`, và `Settings.model_config["env_file"]` bị vô hiệu);
 - `OPENAI_API_KEY` thật bị xoá khỏi môi trường, thay bằng key giả; key Deepgram/Rev.ai/AssemblyAI
   thật bị xoá (test tự đặt key giả khi cần);
-- cache, file ghi đè, danh sách cho phép và thư mục xuất trỏ vào `tmp_path`.
+- cache, danh sách cho phép và thư mục xuất trỏ vào `tmp_path`.
 """
 
 from __future__ import annotations
@@ -36,7 +36,6 @@ def settings_factory(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Setting
             monkeypatch.delenv(name, raising=False)
         monkeypatch.setitem(Settings.model_config, "env_file", None)
         overrides.setdefault("cache_dir", tmp_path / "cache")
-        overrides.setdefault("overrides_path", tmp_path / "glossary_overrides.yaml")
         overrides.setdefault("allowlist_path", tmp_path / "english_allowlist.yaml")
         overrides.setdefault("export_dir", tmp_path / "export")  # không bao giờ ghi ra ~/Documents
         return Settings(_env_file=None, **overrides)
@@ -63,3 +62,41 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket.socket, "connect", deny)
     monkeypatch.setattr(socket.socket, "connect_ex", deny)
     monkeypatch.setattr(socket, "getaddrinfo", deny)
+
+
+class FakeKeyring:
+    """Backend `keyring` trong bộ nhớ: không test nào đụng Keychain thật (D108, task 4.1)."""
+
+    priority = 1
+
+    def __init__(self) -> None:
+        self.data: dict[tuple[str, str], str] = {}
+
+    def get_password(self, service: str, username: str) -> str | None:
+        return self.data.get((service, username))
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        self.data[(service, username)] = password
+
+    def delete_password(self, service: str, username: str) -> None:
+        import keyring.errors
+
+        if (service, username) not in self.data:
+            raise keyring.errors.PasswordDeleteError("not found")
+        del self.data[(service, username)]
+
+    def get_credential(self, service: str, username: str | None) -> None:  # pragma: no cover
+        return None
+
+
+@pytest.fixture(autouse=True)
+def fake_keyring(monkeypatch: pytest.MonkeyPatch) -> FakeKeyring:
+    """Thay hàm của `keyring` bằng backend giả; `keyring.get_keyring()` thật không bao giờ được gọi."""
+    import keyring
+
+    fake = FakeKeyring()
+    monkeypatch.setattr(keyring, "get_password", fake.get_password)
+    monkeypatch.setattr(keyring, "set_password", fake.set_password)
+    monkeypatch.setattr(keyring, "delete_password", fake.delete_password)
+    monkeypatch.setattr(keyring, "get_keyring", lambda: fake)
+    return fake

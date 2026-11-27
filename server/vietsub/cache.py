@@ -1,13 +1,13 @@
 """Cache theo video và theo bước (design D12, task 5.1).
 
     <cache_dir>/<video_id>/
-      meta.json, source.json, sentences.json, glossary_llm.json, translation.json,
+      meta.json, source.json, sentences.json, summary.json, translation.json,
       cues.json, en.srt, vi.srt, review.md, audio/
       review_state.json   — mục đã bỏ qua (D28), không thuộc khoá bước nào
 
 `step_key` của mỗi bước = sha256(pipeline_version + cấu hình của bước + hash nội dung file đầu vào),
 cộng `step_version` với bước có trong `STEP_VERSIONS` (align-cue-timing D68).
-File glossary ghi đè KHÔNG nằm trong khoá nào.
+File danh sách cho phép KHÔNG nằm trong khoá nào (D115).
 """
 
 from __future__ import annotations
@@ -28,12 +28,14 @@ from vietsub.models import PIPELINE_VERSION, Meta
 
 log = logging.getLogger(__name__)
 
-STEPS: tuple[str, ...] = ("source", "sentences", "glossary_llm", "translation", "cues")
+STEPS: tuple[str, ...] = ("source", "sentences", "summary", "translation", "cues")
+# Bước của phiên bản trước (bị thay bằng `summary`, D114): bỏ khoá và token khi tạo lại tóm tắt.
+LEGACY_STEPS: tuple[str, ...] = ("glossary_llm",)
 
 STEP_OUTPUTS: dict[str, str] = {
     "source": "source.json",
     "sentences": "sentences.json",
-    "glossary_llm": "glossary_llm.json",
+    "summary": "summary.json",
     "translation": "translation.json",
     "cues": "cues.json",
 }
@@ -47,8 +49,9 @@ STEP_OUTPUTS: dict[str, str] = {
 STEP_VERSIONS: dict[str, int] = {"sentences": 2, "cues": 2}
 
 
-# Tên bước bên ngoài (API `stale_from`, `force`, nhãn tiến độ job) — D75.
-EXTERNAL_STEP_NAMES: dict[str, str] = {"glossary_llm": "glossary"}
+# Tên bước bên ngoài (API `stale_from`, `force`, nhãn tiến độ job) — D75. Bước nội bộ `summary`
+# thuộc về `translation` ở bên ngoài (D114).
+EXTERNAL_STEP_NAMES: dict[str, str] = {"summary": "translation"}
 
 
 def external_step_name(step: str) -> str:
@@ -60,7 +63,7 @@ def sha256_text(text: str) -> str:
 
 
 def step_configs(
-    settings: Settings, *, glossary_prompt: str, translate_prompt: str
+    settings: Settings, *, summary_prompt: str, translate_prompt: str
 ) -> dict[str, dict[str, Any]]:
     """Cấu hình ảnh hưởng tới từng bước (bảng trong D12)."""
     return {
@@ -78,10 +81,10 @@ def step_configs(
             "snap_window_seconds": settings.snap_window_seconds,
             "snap_min_silence_seconds": settings.snap_min_silence_seconds,
         },
-        "glossary_llm": {
+        "summary": {
             "translate_model": settings.translate_model,
             "reasoning_effort": settings.reasoning_effort,
-            "glossary_prompt_sha256": sha256_text(glossary_prompt),
+            "summary_prompt_sha256": sha256_text(summary_prompt),
         },
         "translation": {
             "translate_model": settings.translate_model,
@@ -89,7 +92,6 @@ def step_configs(
             "chunk_size": settings.chunk_size,
             "context_before": settings.context_before,
             "context_after": settings.context_after,
-            "term_retries": settings.term_retries,
             "translate_prompt_sha256": sha256_text(translate_prompt),
         },
         "cues": {
@@ -105,9 +107,9 @@ def step_configs(
 STEP_INPUTS: dict[str, tuple[str, ...]] = {
     "source": (),
     "sentences": ("source",),
-    "glossary_llm": ("sentences",),
-    "translation": ("sentences", "glossary_llm"),
-    "cues": ("sentences", "glossary_llm", "translation"),
+    "summary": ("sentences",),
+    "translation": ("sentences", "summary"),
+    "cues": ("sentences", "translation"),
 }
 
 
@@ -116,16 +118,14 @@ def step_key(
     settings: Settings,
     input_hashes: Mapping[str, str],
     *,
-    glossary_prompt: str,
+    summary_prompt: str,
     translate_prompt: str,
     pipeline_version: int = PIPELINE_VERSION,
     step_versions: Mapping[str, int] | None = None,
 ) -> str:
     """sha256(pipeline_version + cấu hình của bước + sha256 nội dung các file đầu vào
     [+ step_version nếu bước có trong `STEP_VERSIONS`])."""
-    configs = step_configs(
-        settings, glossary_prompt=glossary_prompt, translate_prompt=translate_prompt
-    )
+    configs = step_configs(settings, summary_prompt=summary_prompt, translate_prompt=translate_prompt)
     missing = [dep for dep in STEP_INPUTS[step] if dep not in input_hashes]
     if missing:
         raise KeyError(f"thiếu hash đầu vào {missing} cho bước {step}")
@@ -157,21 +157,21 @@ class StepKeys(Mapping[str, str]):
         settings: Settings,
         cache: VideoCache,
         *,
-        glossary_prompt: str | None = None,
+        summary_prompt: str | None = None,
         translate_prompt: str | None = None,
         pipeline_version: int = PIPELINE_VERSION,
     ) -> None:
-        if glossary_prompt is None or translate_prompt is None:
-            from vietsub.glossary import glossary_prompt_text
+        if summary_prompt is None or translate_prompt is None:
+            from vietsub.summary import summary_prompt_text
             from vietsub.translate import translate_prompt_text
 
-            glossary_prompt = glossary_prompt if glossary_prompt is not None else glossary_prompt_text()
+            summary_prompt = summary_prompt if summary_prompt is not None else summary_prompt_text()
             translate_prompt = (
                 translate_prompt if translate_prompt is not None else translate_prompt_text()
             )
         self._settings = settings
         self._cache = cache
-        self._prompts = {"glossary_prompt": glossary_prompt, "translate_prompt": translate_prompt}
+        self._prompts = {"summary_prompt": summary_prompt, "translate_prompt": translate_prompt}
         self._version = pipeline_version
         self._memo: dict[str, str] = {}
 
@@ -273,7 +273,7 @@ class VideoCache:
         self,
         settings: Settings,
         *,
-        glossary_prompt: str | None = None,
+        summary_prompt: str | None = None,
         translate_prompt: str | None = None,
     ) -> str | None:
         """Bước sớm nhất (tên bên ngoài) có kết quả không còn khớp code và cấu hình hiện tại (D75).
@@ -282,13 +282,15 @@ class VideoCache:
         thiếu file đầu ra cũng tính là cũ. Chỉ đọc. Lỗi (file hỏng…) → `None` kèm log, để không đẩy
         người dùng vào một lần chép lại tốn phí chỉ vì lỗi đọc file.
 
-        `glossary_prompt`/`translate_prompt`: prompt đã đọc sẵn, để khi tính cho nhiều video không
+        Cache của phiên bản trước D114 không có `summary.json` → `translation` (D121).
+
+        `summary_prompt`/`translate_prompt`: prompt đã đọc sẵn, để khi tính cho nhiều video không
         phải đọc lại file prompt mỗi lần (D81). `None` → `StepKeys` tự đọc file prompt.
         """
         try:
             meta = self.load_meta()
             keys = StepKeys(
-                settings, self, glossary_prompt=glossary_prompt, translate_prompt=translate_prompt
+                settings, self, summary_prompt=summary_prompt, translate_prompt=translate_prompt
             )
             for step in STEPS:
                 if not self.is_fresh(step, keys, meta):

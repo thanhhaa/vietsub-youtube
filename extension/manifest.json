@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Vietsub",
   "version": "0.1.0",
-  "description": "Phụ đề tiếng Việt kèm khung thuật ngữ cho video YouTube, lấy từ server vietsub chạy local.",
+  "description": "Phụ đề tiếng Việt cho video YouTube từ server vietsub chạy local; bấm từ tiếng Anh để tra nghĩa, nghe phát âm và lưu vào glossary riêng.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -21,7 +21,7 @@
   "content_scripts": [
     {
       "matches": ["https://www.youtube.com/*"],
-      "js": ["selectors.js", "cues.js", "review.js", "panel.js", "floating.js", "content.js"],
+      "js": ["selectors.js", "langs.js", "glossary-store.js", "cues.js", "speak.js", "word-lookup.js", "review.js", "panel.js", "floating.js", "content.js"],
       "css": ["overlay.css"],
       "run_at": "document_idle"
     }

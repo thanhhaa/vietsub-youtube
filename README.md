@@ -1,10 +1,11 @@
 # Vietsub
 
-Tạo phụ đề tiếng Việt chất lượng cao cho video YouTube tiếng Anh (công nghệ, giáo dục, nghiên cứu) và hiển thị
-đè lên player YouTube, kèm **khung thuật ngữ** giải thích nghĩa của thuật ngữ chuyên ngành.
+Tạo phụ đề tiếng Việt chất lượng cao cho video YouTube tiếng Anh (bài giảng công nghệ, giáo dục, nghiên cứu, cả vlog
+và nói chuyện đời thường) rồi hiển thị đè lên player YouTube. Bấm một từ tiếng Anh trên phụ đề để **tra nghĩa**, nghe
+phát âm và lưu vào **glossary của bạn**; khung thuật ngữ trên video nhắc lại các từ đó mỗi khi chúng xuất hiện.
 
-> Dự án cá nhân, chạy trên máy của chính người dùng. Không có server công cộng; bạn tự dùng OpenAI API key của mình
-> và tự trả chi phí gọi API.
+> Dự án cá nhân, chạy trên máy của chính người dùng. Không có server công cộng; bạn tự dùng API key của mình (OpenAI,
+> và tuỳ chọn Deepgram, Rev.ai, AssemblyAI) và tự trả chi phí gọi API.
 
 ## Giới thiệu
 
@@ -13,28 +14,31 @@ ngắt câu sai. Vietsub làm khác:
 
 - **Dịch theo câu có ngữ cảnh**: ghép lại câu tiếng Anh hoàn chỉnh từ transcript rồi mới dịch, dịch sát nội dung
   gốc (không tóm tắt, không thêm hay bỏ ý).
-- **Giữ thuật ngữ học thuật bằng tiếng Anh** trong câu tiếng Việt. Nghĩa dễ hiểu của thuật ngữ hiện ở một khung riêng
-  phía trên phụ đề, ở mọi lần thuật ngữ xuất hiện (vd. `gradient descent — phương pháp giảm dần độ dốc`).
-- **Glossary cá nhân** dùng chung cho mọi video, sửa được bằng tay hoặc ngay trên trang video.
-- **Kiểm tra bản dịch** bằng code ($0, không gọi model): phát hiện từ tiếng Anh sót lại, chữ ngôn ngữ khác, thiếu
-  thuật ngữ, câu ngắn bất thường… rồi sửa từng câu ngay trên trang video. Thao tác tốn phí luôn cần bấm **Accept**.
-- **Video không có phụ đề**: tải audio và chép lời bằng OpenAI API (máy không cần GPU), có thời gian từng từ để
-  ngắt câu chính xác.
+- **Giữ thuật ngữ chuyên ngành bằng tiếng Anh** trong câu tiếng Việt. Mô hình tự chọn danh sách thuật ngữ của từng
+  video (bài giảng máy học thường vài chục từ, vlog thường không có từ nào); mọi từ khác được dịch sang tiếng Việt.
+- **Tra từ ngay trên video**: bấm một từ hoặc kéo chọn một cụm trên dòng tiếng Anh → nghĩa theo ngữ cảnh câu, IPA
+  giọng Anh, từ loại (vd. `Habit /ˈhæb.ɪt/ (n): Thói quen`), nút phát âm bằng giọng có sẵn trên máy.
+- **Glossary của bạn** lưu trong trình duyệt, dùng chung cho mọi video. Khung thuật ngữ phía trên phụ đề hiện các từ
+  đã lưu ở mọi lần chúng xuất hiện.
+- **Kiểm tra bản dịch** bằng code ($0, không gọi model): phát hiện từ tiếng Anh sót lại, chữ ngôn ngữ khác, mất nhãn
+  người nói, độ dài bất thường… rồi dịch lại từng câu ngay trên trang video. Thao tác tốn phí luôn cần bấm **Accept**.
+- **Video không có phụ đề**: tải audio và chép lời qua API (Deepgram, Rev.ai, AssemblyAI hoặc OpenAI Whisper, tự
+  chuyển dịch vụ khi thiếu key hay hết credit; máy không cần GPU), có thời gian từng từ để ngắt câu chính xác.
 
 ### Thành phần
 
 | Thư mục | Vai trò | Công nghệ |
 |---|---|---|
-| [`server/`](server/README.md) | Pipeline lấy transcript → ghép câu → glossary → dịch → chia cue; CLI `vietsub`; API local tại `127.0.0.1:8765`; dashboard | Python 3.11+, uv, FastAPI, yt-dlp, OpenAI SDK |
-| [`extension/`](extension/README.md) | Chrome extension: phụ đề song ngữ trên player, khung thuật ngữ, bảng Kiểm tra bản dịch, hộp phụ đề nổi, nạp file `.srt`/`cues.json` khi không có server | Manifest V3, JavaScript thuần (không framework, không bundler) |
+| [`server/`](server/README.md) | Pipeline lấy transcript → ghép câu → tóm tắt và danh sách thuật ngữ → dịch → chia cue; tra từ; kho key (macOS Keychain); CLI `vietsub`; API local tại `127.0.0.1:8765`; dashboard | Python 3.11+, uv, FastAPI, yt-dlp, OpenAI SDK, keyring, cryptography |
+| [`extension/`](extension/README.md) | Chrome extension: phụ đề song ngữ trên player, tra từ và glossary của bạn, khung thuật ngữ, bảng Kiểm tra bản dịch, hộp phụ đề nổi, nhập key, nạp file `.srt`/`cues.json` khi không có server | Manifest V3, JavaScript thuần (không framework, không bundler) |
 | [`cloud/`](cloud/README.md) | (Tuỳ chọn) Worker chỉ đọc trên Cloudflare, xem dashboard và tải phụ đề từ mọi nơi | Cloudflare Workers, R2, Access |
 | `openspec/` | Spec và lịch sử thay đổi (proposal, design, tasks) theo quy trình [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Markdown |
 | `docs/` | Hướng dẫn API key, thiết lập cloud, ghi chú đánh giá chất lượng dịch | Markdown |
 
 ```
-YouTube ──yt-dlp──▶ server (Mac) ──OpenAI API──▶ ~/.vietsub/cache/<video_id>/  (en.srt, vi.srt, cues.json, review.md)
-                        │  127.0.0.1:8765
-                        ├──▶ Chrome extension (overlay trên player YouTube)
+YouTube ──yt-dlp──▶ server (Mac) ──OpenAI / ASR API──▶ ~/.vietsub/cache/<video_id>/  (en.srt, vi.srt, cues.json, review.md)
+                        │  127.0.0.1:8765          key: macOS Keychain (hoặc server/.env)
+                        ├──▶ Chrome extension (overlay trên player YouTube, tra từ, glossary trong chrome.storage)
                         ├──▶ Dashboard local (/dashboard)
                         └──▶ (tuỳ chọn) Cloudflare R2 ──▶ Worker dashboard
 ```
@@ -47,7 +51,8 @@ YouTube ──yt-dlp──▶ server (Mac) ──OpenAI API──▶ ~/.vietsub/
 - [uv](https://docs.astral.sh/uv/): `brew install uv`. Python ≥ 3.11 do uv tự tải nếu thiếu.
 - `ffmpeg` (chỉ cần cho video không có phụ đề tác giả): `brew install ffmpeg`.
 - Google Chrome 116+ (hộp phụ đề nổi cần Document Picture-in-Picture).
-- OpenAI API key có bật billing.
+- OpenAI API key có bật billing (dịch, tra từ). Tuỳ chọn: key Deepgram, Rev.ai hoặc AssemblyAI để chép lời video không
+  có phụ đề.
 - Node.js ≥ 22.12, chỉ khi chạy test extension hoặc dùng phần `cloud/`.
 
 ### 1. Server
@@ -59,12 +64,24 @@ uv sync                      # tạo .venv và cài phụ thuộc
 uv run pytest -q             # mọi test chạy offline, không cần key thật
 ```
 
-Tạo `server/.env` với quyền `600` rồi thêm key (chi tiết và các lưu ý an toàn: [`docs/api-key.md`](docs/api-key.md)):
+Nên cài Python riêng cho vietsub để key trong Keychain không bị script khác đọc lén (xem
+[Rủi ro khi lưu key](#rủi-ro-khi-lưu-key)):
+
+```bash
+scripts/setup-python.sh      # trong thư mục server/: Python riêng ở ~/.vietsub/python, ký lại, uv sync
+```
+
+Tạo `server/.env` với quyền `600` và đặt ID của extension (lấy ở `chrome://extensions` sau bước 2; tab
+**Dịch vụ AI** của popup hiện đúng dòng cần thêm):
 
 ```bash
 (umask 077; touch .env)      # trong thư mục server/
-# mở .env bằng editor, thêm dòng: OPENAI_API_KEY=sk-...
+# mở .env bằng editor, thêm dòng: VIETSUB_EXTENSION_ID=<id của extension>
 ```
+
+Key nhập ở tab **Dịch vụ AI** của popup (khuyên dùng; server cất vào macOS Keychain). Cách cũ vẫn dùng được: thêm
+`OPENAI_API_KEY=sk-...` vào `server/.env` (chi tiết và các lưu ý an toàn: [`docs/api-key.md`](docs/api-key.md)). Nếu
+có cả hai, server dùng key trong Keychain.
 
 Các biến tuỳ chọn (model, ngưỡng cảnh báo chi phí, thư mục xuất, đồng bộ Cloudflare…) liệt kê trong
 [`server/.env.example`](server/.env.example) và [`server/README.md`](server/README.md).
@@ -90,7 +107,9 @@ Dashboard local: <http://127.0.0.1:8765/dashboard>.
 
 1. Mở `chrome://extensions`, bật **Developer mode**.
 2. **Load unpacked** → chọn thư mục `extension/`.
-3. Mở một video YouTube, bấm nút **Vietsub** ở thanh điều khiển player để dịch hoặc bật/tắt phụ đề.
+3. Bấm biểu tượng extension → tab **Dịch vụ AI** → dán key OpenAI → **Lưu** → **Kiểm tra**.
+4. Mở một video YouTube, bấm nút **Vietsub** ở thanh điều khiển player để dịch hoặc bật/tắt phụ đề. Bấm một từ trên
+   dòng tiếng Anh để tra nghĩa.
 
 Máy không chạy server: nạp file `cues.json` hoặc `en.srt`/`vi.srt` từ popup của extension, xem
 [`extension/README.md`](extension/README.md#nạp-file-phụ-đề-thủ-công).
@@ -106,20 +125,36 @@ cd extension && node --test
 Đồng bộ phụ đề lên Cloudflare R2 và xem dashboard qua Worker được bảo vệ bằng Cloudflare Access. Hướng dẫn từ đầu:
 [`docs/cloud-dashboard.md`](docs/cloud-dashboard.md); lệnh build, test, deploy: [`cloud/README.md`](cloud/README.md).
 
+## Rủi ro khi lưu key
+
+- **Keychain tin theo chương trình, không theo dự án.** Server chạy bằng Python dùng chung (Homebrew, uv mặc định) thì
+  mọi script khác chạy bằng cùng Python đó đọc được key mà macOS không hỏi. `scripts/setup-python.sh` cài Python riêng
+  cho vietsub; script lạ chạy bằng Python khác sẽ bị macOS hỏi quyền. Server chạy mà chưa có Python riêng thì log và
+  tab Dịch vụ AI nhắc. Giới hạn: code độc nhắm đúng vietsub mà gọi thẳng Python riêng đó vẫn đọc được.
+- **Khi macOS hỏi quyền Keychain** cho mục `vietsub`, chỉ chọn **Always Allow** nếu chương trình hỏi đúng là Python
+  trong `~/.vietsub/python`.
+- **`server/.env` là file chữ thường** trên đĩa: dễ lọt vào backup hay bị commit nhầm. Nếu dùng thì giữ quyền `600`.
+- **Extension không lưu key** và không bao giờ nhận lại key: popup mã hoá key bằng public key của server trước khi
+  gửi, server chỉ trả dạng che (6 ký tự đầu + `****`). Endpoint key và tra từ chỉ nhận request từ đúng extension có
+  ID trong `VIETSUB_EXTENSION_ID`.
+- **Biện pháp chính vẫn là giới hạn thiệt hại:** dùng key riêng cho dự án, đặt giới hạn chi tiêu ở trang của từng dịch
+  vụ, thu hồi key ngay khi nghi lộ.
+
 ## Giấy phép
 
 Mã nguồn phát hành theo [giấy phép MIT](LICENSE): bạn được dùng, sao chép, sửa, gộp, phát hành lại, cấp phép lại và
 dùng cho mục đích thương mại, chỉ cần giữ lại thông báo bản quyền và nội dung giấy phép trong các bản sao.
 
 Thư viện bên thứ ba giữ giấy phép riêng của chúng (yt-dlp: Unlicense; FastAPI, pydantic, PyYAML, jose: MIT; OpenAI
-SDK, boto3: Apache-2.0; uvicorn: BSD-3-Clause). `ffmpeg` được gọi như chương trình ngoài, không đóng gói trong repo.
+SDK, boto3: Apache-2.0; uvicorn: BSD-3-Clause; keyring: MIT; cryptography: Apache-2.0 / BSD-3-Clause). `ffmpeg` được gọi như chương trình ngoài, không đóng gói trong repo.
 
 ## Lưu ý khi sử dụng
 
 - Tự chịu trách nhiệm tuân thủ [Điều khoản dịch vụ của YouTube](https://www.youtube.com/t/terms) và bản quyền của
   video. Vietsub được viết cho mục đích học tập cá nhân; đừng phát hành lại phụ đề hay audio của video người khác khi
   chưa được phép.
-- Gọi OpenAI API tốn phí theo tài khoản của bạn. Nên tạo key riêng cho dự án và đặt giới hạn chi tiêu.
+- Gọi API tốn phí theo tài khoản của bạn: dịch và chép lời tính theo video, mỗi lần tra từ là một request ngắn (rất
+  nhỏ nhưng không phải $0). Nên tạo key riêng cho dự án và đặt giới hạn chi tiêu.
 - Bố cục bảng Kiểm tra bản dịch và popup được tham khảo cách trình bày của extension
   [Subtitle Overlay](https://kuiperbelt.site/subtitle-overlay/) (Seonghwan Oh). Vietsub không sao chép mã nguồn, hình ảnh
   hay tài nguyên của extension đó và không liên kết với tác giả của nó.

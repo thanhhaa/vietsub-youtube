@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -62,21 +63,22 @@ def test_review_without_cache(capsys: pytest.CaptureFixture[str]) -> None:
     assert "vietsub run" in capsys.readouterr().err
 
 
-# --- 8.2 --force, reglossary, serve ---------------------------------------------
+# --- 8.2 --force, serve ---------------------------------------------------------
 
 
-def test_help_lists_four_commands(capsys: pytest.CaptureFixture[str]) -> None:
+def test_help_lists_commands_without_reglossary(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         cli.main(["--help"])
     out = capsys.readouterr().out
-    for name in ("run", "review", "reglossary", "serve"):
+    for name in ("run", "review", "serve", "cleanup-glossary", "refresh-stale"):
         assert name in out
+    assert "reglossary" not in out
 
 
 @pytest.mark.parametrize(("argv", "expected"), [
     (["run", VID], None),
-    (["run", VID, "--force"], "glossary"),
-    (["run", "--force", "--", VID], "glossary"),
+    (["run", VID, "--force"], "translation"),
+    (["run", "--force", "--", VID], "translation"),
     (["run", VID, "--force=translation"], "translation"),
     (["run", VID, "--force", "cues"], "cues"),
 ])
@@ -87,32 +89,22 @@ def test_run_force_parsing(monkeypatch: pytest.MonkeyPatch, argv: list[str], exp
     assert seen["force"] == expected
 
 
-def test_run_force_invalid(capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("step", ["abc", "glossary"])
+def test_run_force_invalid(capsys: pytest.CaptureFixture[str], step: str) -> None:
     with pytest.raises(SystemExit) as info:
-        cli.main(["run", VID, "--force=abc"])
+        cli.main(["run", VID, f"--force={step}"])
     assert info.value.code == 2
     assert "không hợp lệ" in capsys.readouterr().err
 
 
-def test_reglossary_updates_terms_without_paid_calls(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
-    from vietsub.models import VideoResult
-
+def test_reglossary_command_removed(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
+    """Scenario "Lệnh áp lại glossary đã bỏ": CLI báo lệnh không tồn tại, không sửa cache."""
     cli.cmd_run(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(10))
-    path = settings.cache_dir / VID / "cues.json"
-    before = VideoResult.model_validate_json(path.read_text(encoding="utf-8"))
-    settings.overrides_path.write_text("loss: hàm đo mức sai lệch\ngradient descent: ~\n", encoding="utf-8")
-    assert cli.main(["reglossary", VID]) == 0
-    after = VideoResult.model_validate_json(path.read_text(encoding="utf-8"))
-    assert {g.en: (g.vi, g.source) for g in after.glossary} == {"loss": ("hàm đo mức sai lệch", "override")}
-    assert [(c.start, c.end, c.en, c.vi) for c in after.cues] == [(c.start, c.end, c.en, c.vi) for c in before.cues]
-    assert all(c.terms in ([], ["loss"]) for c in after.cues) and any(c.terms == ["loss"] for c in after.cues)
-    assert (after.meta.tokens_in, after.meta.cost_usd) == (before.meta.tokens_in, before.meta.cost_usd)
-    assert "Đã áp lại glossary (1 mục)" in capsys.readouterr().out
-
-
-def test_reglossary_without_cache(capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["reglossary", VID]) == 1
-    assert "chưa có cues.json" in capsys.readouterr().err
+    before = {p.name: p.read_bytes() for p in (settings.cache_dir / VID).iterdir() if p.is_file()}
+    with pytest.raises(SystemExit) as info:
+        cli.main(["reglossary", VID])
+    assert info.value.code == 2 and "invalid choice" in capsys.readouterr().err
+    assert {p.name: p.read_bytes() for p in (settings.cache_dir / VID).iterdir() if p.is_file()} == before
 
 
 # --- add-export-dir 3.1: `vietsub export` (D54) ------------------------------------------------
@@ -202,6 +194,44 @@ def test_serve_no_warning_without_r2_config(
     with caplog.at_level("WARNING"):
         assert cli.cmd_serve(settings) == 0
     assert "R2" not in caplog.text
+
+
+def test_serve_warns_without_extension_id(
+    settings_factory: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """remove-glossary-add-word-lookup D125: thiếu ID thì tab Dịch vụ AI và tra từ luôn 403 — báo ngay khi serve."""
+    import uvicorn
+
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
+    with caplog.at_level("WARNING"):
+        assert cli.cmd_serve(settings_factory(extension_id="")) == 0
+    assert "VIETSUB_EXTENSION_ID" in caplog.text
+    caplog.clear()
+    with caplog.at_level("WARNING"):
+        assert cli.cmd_serve(settings_factory(extension_id="abcdefghijklmnopabcdefghijklmnop")) == 0
+    assert "VIETSUB_EXTENSION_ID" not in caplog.text
+
+
+def test_serve_warns_when_env_file_missing(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, tmp_path: Path
+) -> None:
+    """Worktree mới không có `server/.env` (gitignore) → server chạy thiếu key/ID mà không ai biết."""
+    import uvicorn
+
+    from vietsub import config
+
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
+    missing = tmp_path / "server" / "env-file"
+    monkeypatch.setattr(config, "ENV_FILE", missing)
+    with caplog.at_level("WARNING"):
+        assert cli.cmd_serve(settings) == 0
+    assert str(missing) in caplog.text and "worktree" in caplog.text
+    caplog.clear()
+    missing.parent.mkdir()
+    missing.write_text("")
+    with caplog.at_level("WARNING"):
+        assert cli.cmd_serve(settings) == 0
+    assert str(missing) not in caplog.text
 
 
 # --- add-cloud-dashboard 5.1: vietsub push (D90) ---------------------------------------
@@ -304,3 +334,186 @@ def test_push_requires_ids_or_all() -> None:
         cli.main(["push"])
     with pytest.raises(SystemExit):
         cli.main(["push", "--all", A_ID])
+
+
+# --- remove-glossary-add-word-lookup 2.7: `vietsub cleanup-glossary` (D121) ---------------------
+
+CLEAN_IDS = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"]
+
+
+def _legacy_cache(settings: Settings, tmp_path: Any) -> tuple[Any, dict[str, bytes]]:
+    """3 video có glossary_llm.json + file khác, 1 video không có, file ghi đè cũ."""
+    for vid in [*CLEAN_IDS, "ddddddddddd"]:
+        d = settings.cache_dir / vid
+        d.mkdir(parents=True)
+        for name in ("meta.json", "translation.json", "cues.json", "sentences.json"):
+            (d / name).write_text(f'{{"{name}": "{vid}"}}', encoding="utf-8")
+        if vid != "ddddddddddd":
+            (d / "glossary_llm.json").write_text('{"summary": "s", "terms": []}', encoding="utf-8")
+    overrides = tmp_path / "glossary_overrides.yaml"
+    overrides.write_text("loss: hàm mất mát\n", encoding="utf-8")
+    (settings.allowlist_path).write_text("- internet\n", encoding="utf-8")
+    others = {str(p): p.read_bytes() for p in settings.cache_dir.rglob("*")
+              if p.is_file() and p.name != "glossary_llm.json"}
+    others[str(settings.allowlist_path)] = settings.allowlist_path.read_bytes()
+    return overrides, others
+
+
+def test_cleanup_dry_run_deletes_nothing(settings: Settings, tmp_path: Any,
+                                         capsys: pytest.CaptureFixture[str]) -> None:
+    """Scenario "Xem trước"."""
+    overrides, _ = _legacy_cache(settings, tmp_path)
+    assert cli.cmd_cleanup_glossary(settings, dry_run=True, overrides_path=overrides) == 0
+    out = capsys.readouterr().out
+    for vid in CLEAN_IDS:
+        assert str(settings.cache_dir / vid / "glossary_llm.json") in out
+    assert str(overrides) in out and "Sẽ xoá 4 file" in out
+    assert overrides.exists() and len(list(settings.cache_dir.rglob("glossary_llm.json"))) == 3
+
+
+def test_cleanup_deletes_only_glossary_files_and_is_idempotent(
+    settings: Settings, tmp_path: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Scenario "Xoá thật" + "Chạy lại"."""
+    overrides, others = _legacy_cache(settings, tmp_path)
+    assert cli.cmd_cleanup_glossary(settings, overrides_path=overrides) == 0
+    assert "Đã xoá 4 file." in capsys.readouterr().out
+    assert list(settings.cache_dir.rglob("glossary_llm.json")) == [] and not overrides.exists()
+    assert {k: open(k, "rb").read() for k in others} == others  # mọi file khác còn nguyên
+
+    assert cli.cmd_cleanup_glossary(settings, overrides_path=overrides) == 0
+    assert "Đã xoá 0 file." in capsys.readouterr().out
+
+
+def test_cleanup_keeps_old_subs_readable(settings: Settings, tmp_path: Any) -> None:
+    """Sau khi dọn, phụ đề cũ vẫn lấy được với `stale_from` = translation."""
+    from vietsub.cache import VideoCache
+
+    cli.cmd_run(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
+    cache = VideoCache(settings.cache_dir, VID)
+    cache.step_path("summary").unlink()  # giả lập cache cũ: có glossary_llm.json, chưa có summary.json
+    cache.path("glossary_llm.json").write_text('{"summary": "s", "terms": []}', encoding="utf-8")
+    cues = cache.step_path("cues").read_bytes()
+    assert cli.cmd_cleanup_glossary(settings, overrides_path=tmp_path / "none.yaml") == 0
+    assert cache.step_path("cues").read_bytes() == cues
+    assert cache.stale_from(settings) == "translation"
+
+
+# --- remove-glossary-add-word-lookup 2.8: `vietsub refresh-stale` (D123) ------------------------
+
+STALE_IDS = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"]
+
+
+def _stale_videos(settings: Settings) -> None:
+    """3 video đã dịch rồi bị coi là cũ từ `translation` (thiếu summary.json), 1 video còn mới."""
+    from vietsub.cache import VideoCache
+
+    for vid in [*STALE_IDS, "ddddddddddd"]:
+        cli.run_pipeline(settings, vid, llm=FakeLLM(Responder()), source=CountingSource(5))
+    for vid in STALE_IDS:
+        VideoCache(settings.cache_dir, vid).step_path("summary").unlink()
+
+
+class FakeRun:
+    def __init__(self, fail: set[str] | None = None) -> None:
+        self.calls: list[str] = []
+        self.fail = fail or set()
+
+    def __call__(self, settings: Settings, video_id: str) -> Any:
+        self.calls.append(video_id)
+        if video_id in self.fail:
+            raise RuntimeError("hết quota")
+        return cli.run_pipeline(settings, video_id, llm=FakeLLM(Responder()),
+                                source=ExplodingClient("yt"))  # type: ignore[arg-type]
+
+
+def test_refresh_dry_run_lists_costs_and_runs_nothing(settings: Settings,
+                                                     capsys: pytest.CaptureFixture[str]) -> None:
+    """Scenario "Xem trước chi phí": chi phí ước tính = chi phí mô hình trong meta.json."""
+    from vietsub.cache import VideoCache
+    from vietsub.cost import load_pricing, token_cost
+
+    _stale_videos(settings)
+    run = FakeRun()
+    asked: list[str] = []
+    assert cli.cmd_refresh_stale(settings, dry_run=True, run=run, ask=asked.append) == 0
+    out = capsys.readouterr().out
+    assert run.calls == [] and asked == []
+    meta = VideoCache(settings.cache_dir, STALE_IDS[0]).load_meta()
+    each = token_cost(cli.model_usage(meta), meta.model or "", load_pricing())
+    assert each > 0
+    for vid in STALE_IDS:
+        assert vid in out and f"${each:>8.4f}" in out
+    assert "ddddddddddd" not in out
+    assert f"Tổng: 3 video, ước tính ≈ ${3 * each:.4f}" in out
+    assert out.count("translation") == 3
+
+
+def test_refresh_not_confirmed_runs_nothing(settings: Settings) -> None:
+    """Scenario "Không xác nhận"."""
+    _stale_videos(settings)
+    for answer in ("n", "", "yes", "Y es"):
+        run = FakeRun()
+        assert cli.cmd_refresh_stale(settings, run=run, ask=lambda _q, a=answer: a) == 0
+        assert run.calls == []
+
+
+def test_refresh_one_failure_continues(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
+    """Scenario "Một video lỗi": video 1 và 3 làm mới, in 2 thành công 1 lỗi kèm lý do."""
+    from vietsub.cache import VideoCache
+
+    _stale_videos(settings)
+    run = FakeRun(fail={STALE_IDS[1]})
+    assert cli.cmd_refresh_stale(settings, run=run, ask=lambda _q: "y") == 1
+    assert run.calls == STALE_IDS
+    out = capsys.readouterr().out
+    assert "2 thành công, 1 lỗi" in out and f"{STALE_IDS[1]}: hết quota" in out
+    assert VideoCache(settings.cache_dir, STALE_IDS[0]).stale_from(settings) is None
+    assert VideoCache(settings.cache_dir, STALE_IDS[1]).stale_from(settings) == "translation"
+    assert VideoCache(settings.cache_dir, STALE_IDS[2]).stale_from(settings) is None
+
+
+def test_refresh_yes_skips_question(settings: Settings) -> None:
+    _stale_videos(settings)
+    run = FakeRun()
+
+    def never(_q: str) -> str:
+        raise AssertionError("không được hỏi khi có --yes")
+
+    assert cli.cmd_refresh_stale(settings, yes=True, run=run, ask=never) == 0
+    assert run.calls == STALE_IDS
+
+
+def test_refresh_estimate_adds_audio_for_source_and_zero_for_cues(settings: Settings) -> None:
+    from vietsub.cost import load_pricing
+    from vietsub.models import Meta, Usage
+
+    pricing = load_pricing()
+    meta = Meta(model="gpt-5.4-mini", audio_minutes=10.0, transcriber="deepgram/nova-3",
+                step_usage={"summary": Usage(tokens_in=1_000_000), "review": Usage(tokens_in=9_000_000)})
+    model_only = cli.estimate_refresh(meta, "translation", settings, pricing)
+    assert model_only == pytest.approx(pricing.models["gpt-5.4-mini"].input)  # không gồm "review"
+    assert cli.estimate_refresh(meta, "source", settings, pricing) == pytest.approx(
+        model_only + 10 * pricing.transcription["deepgram/nova-3"])
+    assert cli.estimate_refresh(meta, "cues", settings, pricing) == 0.0
+
+
+def test_refresh_nothing_stale(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
+    run = FakeRun()
+    assert cli.cmd_refresh_stale(settings, run=run, ask=lambda _q: "y") == 0
+    assert "Không có video nào có phụ đề cũ." in capsys.readouterr().out and run.calls == []
+
+
+def test_cli_uses_keychain_before_env(settings_factory: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lệnh dòng lệnh dùng cùng thứ tự Keychain → `.env` (D117)."""
+    from pydantic import SecretStr
+
+    from vietsub import cli, key_store
+    from vietsub.key_store import MemoryKeyStore
+
+    store = MemoryKeyStore()
+    store.set("deepgram", SecretStr("dg-chain"), "t")
+    monkeypatch.setattr(key_store, "make_key_store", lambda s: store)
+    s = cli.with_keys(settings_factory(deepgram_api_key=SecretStr("dg-env")))
+    assert s.provider_key("deepgram") == "dg-chain"
+    assert s.provider_key("whisper") is not None  # OPENAI_API_KEY giả của conftest vẫn dùng được

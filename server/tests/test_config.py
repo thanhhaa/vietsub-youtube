@@ -73,7 +73,6 @@ def test_env_example_values_are_defaults(
     settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     defaults = settings_factory(cache_dir=Path("~/.vietsub/cache"),
-                                overrides_path=Path("~/.vietsub/glossary_overrides.yaml"),
                                 allowlist_path=Path("~/.vietsub/english_allowlist.yaml"),
                                 export_dir=Path("~/Documents/Vietsub"))
     for name, value in _example_vars().items():
@@ -83,15 +82,12 @@ def test_env_example_values_are_defaults(
         monkeypatch.setenv(name, value)
     # đường dẫn: lấy từ file mẫu qua biến môi trường (không ghi đè bằng tham số), so với mặc định đã expand
     from_example = Settings(_env_file=None)
-    # cache_dir/overrides_path: so sánh trực tiếp với giá trị đã expand từ file mẫu
+    # cache_dir/allowlist_path: so sánh trực tiếp với giá trị đã expand từ file mẫu
     assert from_example.model_dump(exclude={"openai_api_key"}) == defaults.model_dump(
         exclude={"openai_api_key"}
     )
     assert Settings.model_fields["cache_dir"].default == Path(
         _example_vars()["VIETSUB_CACHE_DIR"]
-    )
-    assert Settings.model_fields["overrides_path"].default == Path(
-        _example_vars()["VIETSUB_OVERRIDES_PATH"]
     )
     assert Settings.model_fields["allowlist_path"].default == Path(
         _example_vars()["VIETSUB_ALLOWLIST_PATH"]
