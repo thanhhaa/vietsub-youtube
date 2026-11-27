@@ -173,6 +173,8 @@ test("normalizeSettings: bgOpacity kẹp 0–100, làm tròn bội 5", () => {
 test("STAGE_LABELS dùng chung từ cues.js", () => {
   assert.equal(STAGE_LABELS.translation, "dịch");
   assert.equal(STAGE_LABELS.cues, "chia cue");
+  assert.equal(STAGE_LABELS.summary, "tóm tắt chủ đề"); // D128: bước riêng trước "dịch"
+  assert.match(staleNotice("summary"), /"Tóm tắt chủ đề"/);
 });
 
 // ---------------------------------------------------------------- 2.2 parseSrt (D41)

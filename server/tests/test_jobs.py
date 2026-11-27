@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from tests.test_api import VID, ControlledRunner, make_client  # noqa: F401 — fixture
-from vietsub.jobs import JobConflict, JobManager, JobSpec, RunCallbacks
+from vietsub.jobs import STAGE_SPANS, JobConflict, JobManager, JobSpec, RunCallbacks
 
 
 class ControlledReviewRunner:
@@ -207,3 +207,13 @@ def test_job_error_message_redacts_key(key_jobs: Any, monkeypatch: pytest.Monkey
     done = wait_job(client.app.state.jobs, job["job_id"], "error")
     assert "SECRET123" not in (done.message or "")
     assert "SECRET123" not in client.get(f"/jobs/{job['job_id']}").text
+
+
+def test_stage_spans_cover_pipeline_in_order() -> None:
+    """D128: bước `summary` có khoảng riêng giữa `sentences` và `translation`, tiến độ liền mạch 0 → 1."""
+    order = ["source", "sentences", "summary", "translation", "cues"]
+    spans = [STAGE_SPANS[s] for s in order]
+    assert spans[0][0] == 0.0 and spans[-1][1] == 1.0
+    for (_, hi), (lo, _) in zip(spans, spans[1:]):
+        assert hi == lo
+    assert all(lo < hi for lo, hi in spans)

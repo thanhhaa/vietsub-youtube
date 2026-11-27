@@ -409,10 +409,15 @@ class Pipeline:
             self._progress(stage, 0.0)
             sentences = self._step_sentences(keys, segments)
 
-            stage = "translation"
+            # Tách bước `summary` khỏi `translation` trên thanh tiến độ: model đọc cả transcript, phải xong mới
+            # dịch được câu đầu tiên (D128).
+            stage = "summary"
             self._progress(stage, 0.0)
             summary = self._step_summary(keys, sentences)
             keep_terms = keep_list(summary.keep_terms, user_allow)
+
+            stage = "translation"
+            self._progress(stage, 0.0)
             translations = self._step_translation(keys, sentences, keep_terms, summary.summary)
 
             update_review_meta(self.meta, self.cache, self.settings, sentences, translations,

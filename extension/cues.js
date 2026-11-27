@@ -23,6 +23,7 @@
     allowlist: "đọc danh sách cho phép",
     source: "lấy transcript",
     sentences: "ghép câu",
+    summary: "tóm tắt chủ đề",
     translation: "dịch",
     cues: "chia cue",
     done: "xong",

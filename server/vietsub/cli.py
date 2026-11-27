@@ -31,6 +31,7 @@ log = logging.getLogger(__name__)
 STAGE_LABELS = {
     "source": "Lấy phụ đề",
     "sentences": "Ghép câu",
+    "summary": "Tóm tắt chủ đề",
     "translation": "Dịch",
     "cues": "Chia cue",
     "done": "Xong",

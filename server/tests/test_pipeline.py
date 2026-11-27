@@ -86,6 +86,25 @@ def test_full_run_then_cached_run_makes_no_calls(settings: Settings) -> None:
     assert again.meta.tokens_in == meta.tokens_in
 
 
+def test_summary_is_its_own_progress_stage(settings: Settings) -> None:
+    """D128: tóm tắt hiện thành bước riêng, trước bước dịch; lỗi ở tóm tắt báo đúng bước."""
+    stages: list[str] = []
+    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(),
+                 on_progress=lambda s, p: stages.append(s))
+    order = list(dict.fromkeys(stages))
+    assert order == ["source", "sentences", "summary", "translation", "cues", "done"]
+
+    class FailSummary(Responder):
+        def __call__(self, call: LLMCall) -> dict:
+            if call.schema is SummaryOut:
+                raise ConnectionError("mạng chập chờn")
+            return super().__call__(call)
+
+    with pytest.raises(PipelineError) as info:
+        run_pipeline(settings, "bbbbbbbbbbb", llm=FakeLLM(FailSummary()), source=CountingSource())
+    assert info.value.stage == "summary"
+
+
 def test_resume_after_error_in_translation(settings: Settings) -> None:
     src = CountingSource()
     first = Responder(fail_ids={50})

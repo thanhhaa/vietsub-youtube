@@ -248,6 +248,13 @@ Bổ sung sau khi xem thử video vlog 29RNfxge9ws (2026-11-27): 32/113 câu VI 
 - *Phương án khác:* tự dịch lại một lần câu có cờ `english_word`. Để cho change "Làm lại…" sau.
 - *Phương án khác:* không đưa danh sách cho phép vào `terms` nữa. Bị loại vì đổi phương án B + C đã chọn; chỉ chặn hư từ là đủ.
 
+### D128. Bước tóm tắt hiện riêng trên thanh tiến độ
+Bổ sung sau khi xem lại chi phí (2026-11-27): bước glossary cũ đã bỏ, nhưng bước `summary` (D114, D115) vẫn gọi mô hình một lần trên toàn transcript và phải xong thì mới dịch được câu đầu tiên. Pipeline báo tiến độ của bước này dưới tên `translation`, nên popup đứng ở "dịch 0%" trong lúc chờ tóm tắt.
+- Sửa: pipeline báo `stage = "summary"` trước `_step_summary`, rồi mới chuyển sang `translation`. `STAGE_SPANS` dành 0,17–0,20 cho `summary`; `translation` còn 0,20–0,97. Nhãn bước: "tóm tắt chủ đề" ở extension, "Tóm tắt chủ đề" ở CLI. Lỗi ở bước tóm tắt giờ báo đúng bước `summary`.
+- Nhãn mới còn sửa luôn dòng "phụ đề cũ" khi `stale_from = "summary"`, trước đây hiện chữ thô "Summary".
+- Không làm nhanh hơn, chỉ cho thấy đúng máy đang làm gì.
+- *Phương án khác:* dịch các câu đầu song song với bước tóm tắt. Để cho change sau vì đổi thiết kế D115: các câu dịch trước khi có danh sách giữ nguyên có thể mất thuật ngữ.
+
 ## Risks / Trade-offs
 
 - [Ai có quyền vào tài khoản macOS của bạn vẫn lấy được key] Keychain mở khoá theo mật khẩu đăng nhập, và key nằm trong bộ nhớ tiến trình Python khi đang dùng. → Không tránh được với bất kỳ cách nào có gọi API; mức này tương đương mọi ứng dụng desktop giữ key.

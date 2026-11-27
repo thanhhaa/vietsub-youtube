@@ -134,6 +134,30 @@ Hệ thống SHALL cung cấp lệnh dòng lệnh nhận URL hoặc ID video, ch
 - **WHEN** người dùng chạy lệnh áp dụng lại glossary của phiên bản cũ
 - **THEN** CLI báo lệnh không tồn tại, không gọi dịch vụ trả phí và không sửa cache
 
+### Requirement: Theo dõi tiến độ job
+Hệ thống SHALL cho phép truy vấn trạng thái job gồm: trạng thái (`queued`, `running`, `done`, `error`), loại job (`translate` — tạo phụ đề, `retranslate` — dịch lại câu đã chọn), tên bước hiện tại, tiến độ từ 0 đến 1, thông điệp lỗi nếu có và chi phí tích luỹ. Bước tóm tắt chủ đề và chọn thuật ngữ giữ nguyên (`summary`) SHALL hiện thành bước riêng, trước bước dịch (`translation`), không gộp vào bước dịch.
+
+#### Scenario: Job đang dịch
+- **WHEN** client truy vấn một job đang ở bước dịch
+- **THEN** phản hồi có trạng thái `running`, tên bước dịch và tiến độ tăng dần qua các lần truy vấn
+
+#### Scenario: Job đang tóm tắt
+- **WHEN** client truy vấn một job đã ghép câu xong và đang chờ mô hình đọc toàn bộ transcript để tóm tắt
+- **THEN** phản hồi có tên bước `summary`, không phải `translation`
+- **AND** popup và nút Vietsub hiện nhãn bước "tóm tắt chủ đề"
+
+#### Scenario: Job lỗi
+- **WHEN** một job thất bại
+- **THEN** phản hồi có trạng thái `error` và thông điệp nêu bước thất bại cùng nguyên nhân
+
+#### Scenario: Job lỗi ở bước tóm tắt
+- **WHEN** lời gọi mô hình ở bước tóm tắt thất bại
+- **THEN** thông điệp lỗi nêu bước `summary`, không phải bước dịch
+
+#### Scenario: Job gợi ý nghĩa hoàn tất
+- **WHEN** client gọi endpoint gợi ý nghĩa của phiên bản cũ (`POST /subs/{id}/review/suggest`)
+- **THEN** server trả 404, không tạo job loại `suggest` và không gọi dịch vụ trả phí
+
 ## REMOVED Requirements
 
 ### Requirement: Xuất bảng đối chiếu để đánh giá bản dịch
