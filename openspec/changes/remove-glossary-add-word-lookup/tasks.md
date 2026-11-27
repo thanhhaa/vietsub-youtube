@@ -76,6 +76,7 @@ Commit: mỗi nhóm task xong và test xanh thì commit một lần trên nhánh
 - [x] 8.1 `content.js` và `floating.js` vẽ khung thuật ngữ bằng `glossaryLines` từ sổ từ, theo dạng `<Từ> /<IPA>/ (<từ loại>): <Nghĩa>` (viết hoa chữ cái đầu trừ khi từ bắt đầu bằng chữ hoa sẵn), và vẽ lại khi có `storage.onChanged`. Bỏ `state.glossaryMap` và `data.glossary`. Xác minh bằng `tests/floating.test.js` (sổ từ có "gradient descent" → khung có dòng `Gradient descent /…/ (n): …`; câu không có từ nào → khung ẩn) và bằng tay với phụ đề nạp từ `.srt`.
 - [x] 8.2 Trong `panel.js`/`review.js`: bỏ nhóm glossary, các nút "Thêm vào glossary", "Luôn dịch", "Loại trừ", "Loại trừ thuật ngữ", dải cảnh báo xung đột, và đếm theo câu. Trong `api.js`: bỏ `reglossary`, `saveGlossary`, `suggest`, tham số `resolve`. Xác minh bằng `tests/review.test.js`, `tests/api.test.js`, và `rg -n "glossary|reglossary|suggest" extension --glob '!tests/**'` chỉ còn tham chiếu tới sổ từ mới.
 - [x] 8.3 Cập nhật `extension/README.md` và mô tả trong `manifest.json`/popup header (không còn ghi "khung thuật ngữ do server tạo"). Xác minh: `tests/manifest.test.js` xanh; README mô tả đúng 3 tab và cách nhập key.
+- [x] 8.4 (Bổ sung, D129) Bảng Kiểm tra: nút "Chọn tất cả (k)" chọn mọi câu đang hiện theo chip lọc (`review.selectAllInfo`), rồi dịch lại chung một job; khung thuật ngữ trên overlay nới `max-width` 45% → 90% (nghiệm thu 10.2). Xác minh bằng `extension/tests/review.test.js` ("selectAllInfo…") và `extension/tests/manifest.test.js` (scenario "Chọn tất cả câu đang hiện", "Nghĩa vừa một dòng").
 
 ## 9. Tài liệu và quy ước dự án (D120)
 
@@ -87,8 +88,8 @@ Commit: mỗi nhóm task xong và test xanh thì commit một lần trên nhánh
 - [x] 10.1 Chạy toàn bộ test: `cd server && uv run pytest` và `cd extension && node --test tests/`. Xác minh: cả hai xanh.
 - [x] 10.2 Nghiệm thu bằng tay trên Chrome thật: nhập 4 key và kiểm tra; mở video đã dịch cũ (thấy báo "phụ đề cũ" từ `translation`, cue vẫn hiện); tra 2 từ và 1 cụm; xem khung thuật ngữ ở overlay và hộp nổi; xoá một từ; tắt server rồi bấm vào từ trên video nạp `.srt` ("Dịch nghĩa" báo cần chạy server, "Phát âm" và từ đã lưu vẫn dùng được). **Làm mới một video ngắn để kiểm tra prompt dịch mới là thao tác tốn phí: cần xác nhận trước.** Xác minh: kiểm từng bước.
 - [x] 10.3 So chất lượng dịch trên 1 video benchmark ngắn bằng `review.md` trước và sau change (số vấn đề "từ tiếng Anh", đọc thử 20 câu). **Tốn phí: cần xác nhận trước.** Xác minh: ghi kết quả vào `docs/eval-notes.md`.
-- [ ] 10.4 (Xoá dữ liệu, cần xác nhận trước) Chạy `uv run vietsub cleanup-glossary --dry-run`, soát danh sách rồi mới chạy thật. Xác minh: `find ~/.vietsub/cache -name glossary_llm.json` không còn kết quả, file glossary ghi đè không còn, phụ đề cũ vẫn hiện trên video.
-- [ ] 10.5 (Tốn phí, cần xác nhận trước) Sau 10.4, chạy `uv run vietsub refresh-stale --dry-run`, xem bảng chi phí rồi tự quyết có chạy thật hay không.
+- [x] 10.4 (Xoá dữ liệu, cần xác nhận trước) Chạy `uv run vietsub cleanup-glossary --dry-run`, soát danh sách rồi mới chạy thật. Xác minh: `find ~/.vietsub/cache -name glossary_llm.json` không còn kết quả, file glossary ghi đè không còn, phụ đề cũ vẫn hiện trên video.
+- [x] 10.5 (Tốn phí, cần xác nhận trước) Sau 10.4, chạy `uv run vietsub refresh-stale --dry-run`, xem bảng chi phí rồi tự quyết có chạy thật hay không. **Kết quả (2026-11-28):** Quyết định không chạy thật; 13 video phụ đề cũ (≈ $1.23) giữ nguyên làm tài liệu đối chứng.
 
 ## Workflow follow-up
 

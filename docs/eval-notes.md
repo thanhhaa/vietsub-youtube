@@ -975,3 +975,8 @@ Bản nháp áp quy tắc "chỉ thuật ngữ thật" cho mọi video làm bài
   ("Share my thoughts /ʃeə maɪ θɔːts/ (phrase): Chia sẻ suy nghĩ của mình") vì `max-width: 45%`; đã nới lên 90%.
 - 10.3 Sau khi làm mới 29RNfxge9ws bằng prompt D127, số câu còn từ tiếng Anh giảm rất nhiều; còn 8 câu đều là
   "self-improvement" (từ trong tiêu đề, `keep_terms` rỗng nên do bước dịch tự giữ). Kết quả: đạt.
+- 10.4 `vietsub cleanup-glossary`: đã soát danh sách dry-run, đã xoá 15 file (`glossary_llm.json` của 14 video
+  và `~/.vietsub/glossary_overrides.yaml`; `glossary_overrides.yaml.bak` không thuộc danh sách nên còn). Sau đó
+  `find ~/.vietsub/cache -name glossary_llm.json` không ra kết quả, `cues.json` của các video vẫn còn.
+- 10.5 `vietsub refresh-stale --dry-run`: 13 video phụ đề cũ, ước tính ≈ $1.23. Quyết định không chạy, giữ
+  nguyên làm tài liệu đối chứng.

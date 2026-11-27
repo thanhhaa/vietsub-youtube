@@ -155,3 +155,10 @@ test("Khung thuật ngữ rộng tới 90% như vùng phụ đề, nghĩa thư�
   const w = Number((block.match(/max-width:\s*(\d+)%/) || [])[1]);
   assert.ok(w >= 90, `.vietsub-terms max-width = ${w}%`);
 });
+
+test("Bảng Kiểm tra có nút Chọn tất cả dùng selectAllInfo, rồi dịch lại chung một job (D129)", () => {
+  const js = fs.readFileSync(path.join(ROOT, "panel.js"), "utf8");
+  assert.match(js, /R\.selectAllInfo\(st\.report, st\.tab, st\.chip, st\.selected\)/);
+  assert.match(js, /`Chọn tất cả \(\$\{all\.ids\.length\}\)`/);
+  assert.match(js, /doRetranslate\(\[\.\.\.st\.selected\]\)/);
+});

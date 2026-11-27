@@ -89,6 +89,15 @@ test("visibleItems theo tab và chip", () => {
   ]);
 });
 
+test("selectAllInfo: chọn tất cả câu đang hiện theo bộ lọc (D129)", () => {
+  assert.deepEqual(R.selectAllInfo(REPORT, "sentences", null, new Set()), { ids: [152, 212], remaining: 2 });
+  assert.deepEqual(R.selectAllInfo(REPORT, "sentences", "foreign_script", new Set()), { ids: [212], remaining: 1 });
+  assert.deepEqual(R.selectAllInfo(REPORT, "sentences", null, new Set([152])), { ids: [152, 212], remaining: 1 });
+  assert.deepEqual(R.selectAllInfo(REPORT, "sentences", null, [152, 212, 999]), { ids: [152, 212], remaining: 0 });
+  assert.deepEqual(R.selectAllInfo(REPORT, "ignored", null, new Set()), { ids: [], remaining: 0 });
+  assert.deepEqual(R.selectAllInfo(null, "sentences", null, new Set()), { ids: [], remaining: 0 });
+});
+
 test("describeIssue bằng tiếng Việt và badge", () => {
   assert.equal(R.describeIssue(REPORT.sentences[0].issues[0]), "Còn từ tiếng Anh: “parameters”");
   assert.equal(R.describeIssue(REPORT.sentences[0].issues[1]), "Mất nhãn người nói SARA BEERY:");

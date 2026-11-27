@@ -140,6 +140,17 @@
       .filter((x) => x.issues.length);
   }
 
+  /**
+   * Nút "Chọn tất cả" (D129): id các câu đang hiện ở tab "sentences" theo `chip`, và `remaining` = số câu đang hiện
+   * chưa chọn. Tab khác → không có gì để chọn (chỉ tab "sentences" có ô chọn).
+   */
+  function selectAllInfo(report, tab, chip, selected) {
+    if (tab !== "sentences") return { ids: [], remaining: 0 };
+    const ids = visibleItems(report, tab, chip).map((x) => x.row.id);
+    const sel = selected instanceof Set ? selected : new Set(selected || []);
+    return { ids, remaining: ids.filter((id) => !sel.has(id)).length };
+  }
+
   // ---------------------------------------------------------------- so khớp dạng từ (D44)
 
   /**
@@ -190,6 +201,7 @@
     formatTime,
     countGroups,
     visibleItems,
+    selectAllInfo,
     badgeText,
     wordForms,
     sameWord,

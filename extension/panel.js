@@ -462,12 +462,26 @@ input[type=checkbox] { margin: 0; }
     function renderBars() {
       actionBar.replaceChildren();
       const n = st.selected.size;
-      actionBar.hidden = !(st.tab === "sentences" && n > 0 && st.report);
+      // "Chọn tất cả (k)" (D129): chọn một lần mọi câu đang hiện theo bộ lọc, rồi dịch lại chung một job
+      const all = st.report ? R.selectAllInfo(st.report, st.tab, st.chip, st.selected) : { ids: [], remaining: 0 };
+      const canSelectAll = all.ids.length > 1 && all.remaining > 0;
+      actionBar.hidden = !(st.tab === "sentences" && st.report && (n > 0 || canSelectAll));
       if (!actionBar.hidden) {
-        const est = R.estimateRetranslate(st.report.estimate, n);
-        const go = button("btn paid", `Dịch lại ${n} câu (${R.formatCost(est)})`, () => doRetranslate([...st.selected]));
-        go.disabled = st.busy;
-        actionBar.append(h("span", "grow", `Đã chọn ${n} câu`), button("btn", "Bỏ chọn", () => (st.selected.clear(), render())), go);
+        const selectAll = canSelectAll
+          ? button("btn", `Chọn tất cả (${all.ids.length})`, () => {
+            for (const id of all.ids) st.selected.add(id);
+            render();
+          }, "Chọn mọi câu đang hiện theo bộ lọc")
+          : null;
+        if (n === 0) {
+          actionBar.append(h("span", "grow", `${all.ids.length} câu đang hiện`), selectAll);
+        } else {
+          const est = R.estimateRetranslate(st.report.estimate, n);
+          const go = button("btn paid", `Dịch lại ${n} câu (${R.formatCost(est)})`, () => doRetranslate([...st.selected]));
+          go.disabled = st.busy;
+          actionBar.append(h("span", "grow", `Đã chọn ${n} câu`), ...(selectAll ? [selectAll] : []),
+            button("btn", "Bỏ chọn", () => (st.selected.clear(), render())), go);
+        }
       }
       confirmBar.replaceChildren();
       confirmBar.hidden = !st.pending;

@@ -258,7 +258,7 @@ nhận** ở đáy bảng (nêu thao tác, phạm vi, chi phí ước tính); **
 
 | Nút | Thao tác | Chi phí |
 |---|---|---|
-| **Dịch lại câu này** / chọn nhiều câu → **Dịch lại k câu** (**Bỏ chọn** để xoá lựa chọn) | dịch lại các câu đã chọn (job, hiện tiến độ; xong thì hiện chi phí thực) | **tốn phí** (ước tính ~2× chi phí dịch trung bình mỗi câu) |
+| **Dịch lại câu này** / chọn nhiều câu (hoặc **Chọn tất cả (k)**: mọi câu đang hiện theo bộ lọc, vd. bấm chip "Từ tiếng Anh" rồi chọn tất cả) → **Dịch lại k câu** (**Bỏ chọn** để xoá lựa chọn) | dịch lại các câu đã chọn (job, hiện tiến độ; xong thì hiện chi phí thực) | **tốn phí** (ước tính ~2× chi phí dịch trung bình mỗi câu) |
 | **Bỏ qua** / **Khôi phục** | ẩn/hiện lại một vấn đề cho riêng video này | $0 |
 | **Luôn cho phép** (vấn đề "Từ tiếng Anh") | không báo từ tiếng Anh này cho mọi video (`~/.vietsub/english_allowlist.yaml`); lần dịch sau từ đó được giữ nguyên tiếng Anh, trừ hư từ một chữ như "of", "the" | $0 |
 

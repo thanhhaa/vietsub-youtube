@@ -25,6 +25,11 @@ Trong bảng Kiểm tra, extension MUST NOT gửi yêu cầu dịch lại, bỏ 
 - **THEN** bảng hiện xác nhận "dịch lại 5 câu" kèm chi phí ước tính và nút Accept, chưa có request nào tới server
 - **AND** chỉ khi bấm Accept, yêu cầu dịch lại 5 câu đó mới được gửi và bảng hiện tiến độ job
 
+#### Scenario: Chọn tất cả câu đang hiện
+- **WHEN** bảng lọc theo "Từ tiếng Anh" đang hiện 8 câu cùng còn từ "self-improvement" và người dùng bấm "Chọn tất cả (8)"
+- **THEN** cả 8 câu được chọn, nút đổi thành "Dịch lại 8 câu" kèm chi phí ước tính
+- **AND** bấm nút đó rồi Accept chỉ gửi một yêu cầu dịch lại cho cả 8 câu, chưa có request nào trước khi Accept
+
 #### Scenario: Huỷ trước khi Accept
 - **WHEN** người dùng bấm "Dịch lại" rồi bấm Huỷ ở bước xác nhận
 - **THEN** không có request nào tới server và danh sách giữ nguyên
@@ -41,6 +46,10 @@ Khi câu EN của cue đang hiển thị chứa từ có trong glossary của ng
 #### Scenario: Cue có hai thuật ngữ
 - **WHEN** glossary của người dùng có "loss" và "gradient descent", và cue đang hiển thị có câu EN "We minimize the loss with gradient descent."
 - **THEN** khung hiện hai dòng cho "loss" và "gradient descent", mỗi dòng có cách đọc, từ loại và nghĩa đã lưu theo đúng dạng trên (ví dụ `Gradient descent /ˌɡreɪ.di.ənt dɪˈsent/ (n): Thuật toán giảm đạo hàm`)
+
+#### Scenario: Nghĩa vừa một dòng
+- **WHEN** cue có mục `Share my thoughts /ʃeə maɪ θɔːts/ (phrase): Chia sẻ suy nghĩ của mình` trên video rộng như khung xem thường của YouTube
+- **THEN** mục nằm trên một dòng; khung được rộng tới bằng vùng phụ đề, chỉ mục dài hơn thế mới xuống dòng
 
 #### Scenario: Thuật ngữ lặp lại ở cue sau
 - **WHEN** "gradient descent" xuất hiện lại ở một cue sau đó

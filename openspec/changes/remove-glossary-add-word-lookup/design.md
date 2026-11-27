@@ -255,6 +255,12 @@ Bổ sung sau khi xem lại chi phí (2026-11-27): bước glossary cũ đã b�
 - Không làm nhanh hơn, chỉ cho thấy đúng máy đang làm gì.
 - *Phương án khác:* dịch các câu đầu song song với bước tóm tắt. Để cho change sau vì đổi thiết kế D115: các câu dịch trước khi có danh sách giữ nguyên có thể mất thuật ngữ.
 
+### D129. "Chọn tất cả" trong bảng Kiểm tra
+Bổ sung sau nghiệm thu 10.2 (2026-11-28): sau khi làm mới 29RNfxge9ws, bảng Kiểm tra còn 8 câu đều giữ "self-improvement" (`keep_terms` rỗng, bước dịch tự giữ từ trong tiêu đề). Muốn sửa phải tích 8 ô rồi mới bấm "Dịch lại 8 câu"; dễ hiểu nhầm là phải dịch lại 8 lần.
+- Sửa: thanh hành động ở đáy tab "Câu" có nút **"Chọn tất cả (k)"**, chọn mọi câu đang hiện theo chip lọc (`review.selectAllInfo`). Nút hiện khi có ít nhất 2 câu đang hiện và còn câu chưa chọn. Sau đó vẫn là một lần "Dịch lại k câu", một lần Accept, một job. Lời nhắc dịch lại (D33) đã nêu từ tiếng Anh cần dịch cho từng câu.
+- *Phương án khác:* thêm ví dụ từ ghép ("self-improvement") vào `translate.md`. Bị loại vì đổi prompt làm mọi video thành phụ đề cũ và phải trả phí làm mới lại.
+- *Phương án khác:* tự dịch lại một lần câu có cờ ngay sau khi dịch. Để cho change "Làm lại…" sau.
+
 ## Risks / Trade-offs
 
 - [Ai có quyền vào tài khoản macOS của bạn vẫn lấy được key] Keychain mở khoá theo mật khẩu đăng nhập, và key nằm trong bộ nhớ tiến trình Python khi đang dùng. → Không tránh được với bất kỳ cách nào có gọi API; mức này tương đương mọi ứng dụng desktop giữ key.
