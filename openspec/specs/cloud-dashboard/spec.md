@@ -21,21 +21,6 @@ Việc đồng bộ SHALL bật khi `server/.env` có đủ bốn giá trị: ac
 - **WHEN** đồng bộ bật với secret `s3cr3t-value` và một lần đồng bộ thất bại vì R2 từ chối
 - **THEN** log, `GET /health` và output của `vietsub push` không chứa chuỗi `s3cr3t-value`
 
-### Requirement: Tự đồng bộ khi kết quả thay đổi
-Khi đồng bộ bật, mỗi lần kết quả của một video được ghi vào cache (job dịch xong, dịch lại câu từ bảng Kiểm tra xong, áp lại glossary), server SHALL đẩy `en.srt`, `vi.srt`, `cues.json` của video đó lên R2, rồi ghi lại danh sách video trên R2. Việc đồng bộ chạy sau khi `meta.json` đã ghi xong, nên danh sách phản ánh chi phí, số mục kiểm tra và `stale_from` mới nhất.
-
-#### Scenario: Job dịch xong
-- **WHEN** đồng bộ bật và job dịch video `abc123def45` hoàn tất
-- **THEN** R2 có ba file mới của `abc123def45` với nội dung giống bản trong cache, và mục `abc123def45` trong danh sách trên R2 có `cost_usd`, `review_open` bằng giá trị trong `meta.json` sau job
-
-#### Scenario: Áp lại glossary
-- **WHEN** đồng bộ bật và người dùng áp lại glossary cho video `abc123def45`
-- **THEN** `vi.srt` và `cues.json` của `abc123def45` trên R2 được thay bằng bản mới trong cache
-
-#### Scenario: Dịch lại câu từ bảng Kiểm tra
-- **WHEN** đồng bộ bật và job dịch lại câu của `abc123def45` xong
-- **THEN** ba file của `abc123def45` trên R2 giống bản trong cache sau job
-
 ### Requirement: Lỗi đồng bộ không làm hỏng job
 Khi không đẩy được lên R2 (mất mạng, token sai hoặc hết quyền, bucket không tồn tại, quá thời gian chờ), server SHALL vẫn hoàn tất job và giữ kết quả trong cache như khi đồng bộ tắt, đồng thời ghi một cảnh báo vào log nêu video và lý do. Mỗi lệnh ghi lên R2 MUST có giới hạn thời gian chờ kết nối, thời gian chờ đọc và số lần thử lại, và lệnh ghi đầu tiên thất bại MUST dừng cả lần đồng bộ, để khi mất mạng hoặc R2 không phản hồi thì job chỉ chậm thêm khoảng 40 giây.
 
@@ -164,3 +149,14 @@ Khi dữ liệu `/videos` có `synced_at`, trang dashboard SHALL hiện "Đồng
 #### Scenario: Dashboard local
 - **WHEN** người dùng mở `http://127.0.0.1:8765/dashboard`
 - **THEN** trang không có chữ "Đồng bộ lúc"
+
+### Requirement: Tự đồng bộ khi bản dịch thay đổi
+Khi đồng bộ bật, mỗi lần kết quả của một video được ghi vào cache (job dịch xong, dịch lại câu từ bảng Kiểm tra xong), server SHALL đẩy `en.srt`, `vi.srt`, `cues.json` của video đó lên R2, rồi ghi lại danh sách video trên R2. Việc đồng bộ chạy sau khi `meta.json` đã ghi xong, nên danh sách phản ánh chi phí, số mục kiểm tra và `stale_from` mới nhất.
+
+#### Scenario: Job dịch xong
+- **WHEN** đồng bộ bật và job dịch video `abc123def45` hoàn tất
+- **THEN** R2 có ba file mới của `abc123def45` với nội dung giống bản trong cache, và mục `abc123def45` trong danh sách trên R2 có `cost_usd`, `review_open` bằng giá trị trong `meta.json` sau job
+
+#### Scenario: Dịch lại câu từ bảng Kiểm tra
+- **WHEN** đồng bộ bật và job dịch lại câu của `abc123def45` xong
+- **THEN** ba file của `abc123def45` trên R2 giống bản trong cache sau job
