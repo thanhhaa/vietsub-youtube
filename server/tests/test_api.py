@@ -203,6 +203,52 @@ def test_subs_of_cache_before_glossary_removal(make_client: Any) -> None:
     assert body["stale_from"] == "translation" and body["cues"][0]["vi"]
 
 
+def _strip_sids(s: Settings) -> tuple[Any, list[int], bytes]:
+    """Giả lập cache dịch trước add-sentence-shortcuts: cues.json không có `sid`."""
+    from vietsub.cache import VideoCache
+
+    cache = VideoCache(s.cache_dir, VID)
+    raw = cache.read_step("cues")
+    sids = [c.pop("sid") for c in raw["cues"]]
+    cache.step_path("cues").write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+    return cache, sids, cache.step_path("cues").read_bytes()
+
+
+def test_subs_adds_sid_for_old_cache(make_client: Any) -> None:
+    """add-sentence-shortcuts 1.2 (D132): cache cũ → `sid` đúng nhóm câu, chỉ trong phản hồi."""
+    client, s, _ = make_client()
+    run_pipeline(s, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
+    cache, sids, before = _strip_sids(s)
+    assert sids == sorted(sids) and len(set(sids)) > 1
+    body = client.get(f"/subs/{VID}").json()
+    assert [c["sid"] for c in body["cues"]] == sids
+    assert body["stale_from"] is None
+    assert cache.step_path("cues").read_bytes() == before
+
+
+def test_subs_without_sentences_json_returns_cues_without_sid(make_client: Any) -> None:
+    client, s, _ = make_client()
+    run_pipeline(s, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
+    cache, _, _ = _strip_sids(s)
+    cache.step_path("sentences").unlink()
+    r = client.get(f"/subs/{VID}")
+    assert r.status_code == 200 and r.json()["cues"]
+    assert all("sid" not in c for c in r.json()["cues"])
+    cache.step_path("sentences").write_text("{hỏng", encoding="utf-8")
+    r = client.get(f"/subs/{VID}")
+    assert r.status_code == 200 and all("sid" not in c for c in r.json()["cues"])
+
+
+def test_subs_new_cache_keeps_sid_from_disk(make_client: Any) -> None:
+    from vietsub.cache import VideoCache
+
+    client, s, _ = make_client()
+    run_pipeline(s, VID, llm=FakeLLM(Responder()), source=CountingSource(5))
+    on_disk = VideoCache(s.cache_dir, VID).read_step("cues")["cues"]
+    assert all("sid" in c for c in on_disk)
+    assert client.get(f"/subs/{VID}").json()["cues"] == on_disk
+
+
 def test_stale_cache_without_force_queues_job(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """D75/D76: "Làm mới" gửi POST /jobs không kèm force; cache cũ → chạy job (force=None)."""
     from vietsub import cache as cache_mod

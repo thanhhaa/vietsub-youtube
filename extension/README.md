@@ -193,6 +193,27 @@ Giới hạn:
 - Bật PiP video hoặc miniplayer của YouTube có thể làm Chrome đóng hộp; nút **Hộp nổi** luôn theo đúng trạng thái thật.
 - Hộp không điều khiển được video (phát, dừng, tua) — dùng player.
 
+## Phím tắt
+
+Khi phụ đề Vietsub đang bật trên trang xem video (kể cả khi hộp phụ đề nổi đang mở), ba phím tua theo **câu** thay vì
+theo giây:
+
+| Phím | Tác dụng |
+|---|---|
+| **A** | như nút "Previous" của trình phát nhạc: đã nghe câu hiện tại quá 3 giây thì về đầu câu hiện tại, chưa quá 3 giây thì về đầu câu trước (nhấn A liên tiếp lùi từng câu; đang ở câu đầu thì về đầu câu đầu) |
+| **S** | về đầu câu hiện tại — nghe lại câu đang nói, hoặc câu vừa nói nếu đang ở khoảng lặng |
+| **D** | sang đầu câu sau (đang ở câu cuối thì không làm gì) |
+
+- Một bước là một câu hoàn chỉnh: câu dài chia thành nhiều dòng phụ đề vẫn chỉ là một bước. Phụ đề từ server dùng ranh
+  giới câu của server (cả video dịch trước khi có phím tắt). Phụ đề nạp tay: `cues.json` mới xuất có số thứ tự câu
+  (`sid`) thì theo đó; `.srt` hoặc `cues.json` cũ thì câu kết thúc ở dấu `.` `?` `!` `…` hoặc trước khoảng lặng từ 2 giây.
+- Sau khi tua, video luôn phát (kể cả đang dừng) và phát tiếp bình thường, không tự dừng ở cuối câu. Giữ phím không
+  tua liên tục.
+- Phím **không** có tác dụng (trang và YouTube nhận phím như bình thường) khi: Vietsub tắt hoặc video chưa có phụ đề;
+  hộp tra từ đang mở; đang gõ trong ô nhập (ô tìm kiếm, ô bình luận…) hoặc bảng Kiểm tra; bộ gõ tiếng Việt đang ghép
+  chữ; có kèm Ctrl, ⌘, Alt hoặc Shift; đang chiếu quảng cáo; focus đang ở cửa sổ hộp nổi.
+- Không đổi phím nào của YouTube: J/K/L, ←/→, Space, F, M… vẫn như mặc định (YouTube không dùng A, S, D).
+
 ## Tra từ trên phụ đề
 
 Mỗi từ trên dòng **tiếng Anh** của phụ đề bấm được (overlay trên video; chưa hỗ trợ trong hộp nổi).
@@ -279,8 +300,10 @@ Trong khi video đang có job (dịch, dịch lại), server từ chối thao t�
   `Từ /IPA/ (từ loại): Nghĩa` dùng chung cho overlay, hộp nổi và popup; `langs.js` — cặp ngôn ngữ, giọng đọc.
 - `floating.js` — hộp phụ đề nổi (cửa sổ Document Picture-in-Picture): DOM và CSS trong cửa sổ, vòng đồng bộ bằng
   `requestAnimationFrame` của cửa sổ đó; đọc trạng thái phụ đề từ `content.js` mỗi khung hình.
-- `cues.js` — hàm thuần (binary search, chọn câu hiển thị cho hộp nổi `captionWindow`, tách từ trên dòng EN, so khớp
+- `cues.js` — hàm thuần (binary search, chọn câu hiển thị cho hộp nổi `captionWindow`, nhóm câu và câu đích cho A/S/D, tách từ trên dòng EN, so khớp
   từ trong glossary, cài đặt, ID video, tên bước job, đọc `.srt` và `cues.json`, ghép track EN/VI).
+- `shortcuts.js` — phím tắt A/S/D (bộ nghe `keydown` capture trên `window`, điều kiện bắt phím; câu đích tính bằng
+  `sentenceStarts`/`sentenceTarget` của `cues.js`).
 - `review.js` — hàm thuần của bảng Kiểm tra (mô tả vấn đề, tô sáng, chi phí, đếm); `panel.js` — bảng Kiểm tra trong
   Shadow DOM.
 - `popup.html/js` — ba tab (`popup-tabs.js`); tab Phụ đề: thẻ video của tab đang mở (hỏi content script), khối File phụ

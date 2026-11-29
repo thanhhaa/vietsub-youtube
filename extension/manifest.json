@@ -21,7 +21,7 @@
   "content_scripts": [
     {
       "matches": ["https://www.youtube.com/*"],
-      "js": ["selectors.js", "langs.js", "glossary-store.js", "cues.js", "speak.js", "word-lookup.js", "review.js", "panel.js", "floating.js", "content.js"],
+      "js": ["selectors.js", "langs.js", "glossary-store.js", "cues.js", "speak.js", "word-lookup.js", "review.js", "panel.js", "floating.js", "shortcuts.js", "content.js"],
       "css": ["overlay.css"],
       "run_at": "document_idle"
     }

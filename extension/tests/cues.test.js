@@ -12,6 +12,8 @@ const {
   parseSrt,
   parseCuesJson,
   mergeTracks,
+  sentenceStarts,
+  sentenceTarget,
   splitTrack,
   planSrtApply,
   saveWithRetry,
@@ -577,4 +579,210 @@ test("staleNotice: nhãn bước viết hoa chữ đầu, có lưu ý tốn phí
   assert.match(staleNotice("source"), /"Lấy transcript"/);
   assert.equal(staleNotice(null), null);
   assert.equal(staleNotice(""), null);
+});
+
+// ---------------------------------------------------------------- add-sentence-shortcuts 2.1 sentenceStarts (D133, D134)
+
+const c4 = (start, end, en, vi = "", extra = {}) => ({ start, end, en, vi, ...extra });
+
+test("sentenceStarts: theo sid khi mọi cue có sid — câu nhiều cue là một nhóm", () => {
+  const list = [1, 1, 1, 2, 3, 3].map((sid, i) => c4(i, i + 1, "no stop", "", { sid }));
+  assert.deepEqual(sentenceStarts(list), [0, 3, 4]);
+  // sid thắng dấu câu: câu pipeline cắt vì quá dài vẫn theo sid
+  const long = [c4(0, 1, "Dr.", "", { sid: 1 }), c4(1, 2, "Smith said hi.", "", { sid: 1 }), c4(2, 3, "Ok", "", { sid: 2 })];
+  assert.deepEqual(sentenceStarts(long), [0, 2]);
+});
+
+test("sentenceStarts: thiếu sid ở một cue → suy theo dấu câu", () => {
+  const list = [c4(0, 1, "One.", "", { sid: 1 }), c4(1, 2, "Two", "", { sid: 1 }), c4(2, 3, "three.")];
+  assert.deepEqual(sentenceStarts(list), [0, 1]);
+});
+
+test("sentenceStarts: .srt \"We minimize the loss\" / \"with gradient descent.\" là một câu", () => {
+  const list = [c4(1, 2, "We minimize the loss"), c4(2, 3, "with gradient descent."), c4(3, 4, "Next one.")];
+  assert.deepEqual(sentenceStarts(list), [0, 2]);
+});
+
+test("sentenceStarts: dấu đóng ngoặc/ngoặc kép sau dấu kết thúc câu; ? ! …", () => {
+  const ends = ['He said "stop."', "(see above.)", "[laughs.]", "Really?”", "Wow!’", "and then…", "Right? '"];
+  for (const en of ends) {
+    assert.deepEqual(sentenceStarts([c4(0, 1, en), c4(1, 2, "next")]), [0, 1], en);
+  }
+  for (const en of ["so the", "e.g", "value (x)", "3.5"]) {
+    assert.deepEqual(sentenceStarts([c4(0, 1, en), c4(1, 2, "next")]), [0], en);
+  }
+});
+
+test("sentenceStarts: cue chỉ có VI xét chữ VI", () => {
+  const list = [c4(0, 1, "", "Xin chào."), c4(1, 2, "", "Tôi là"), c4(2, 3, "", "Sara.")];
+  assert.deepEqual(sentenceStarts(list), [0, 1]);
+});
+
+test("sentenceStarts: khoảng lặng ≥ 2 s không có dấu chấm vẫn hết câu; 1,9 s thì không", () => {
+  assert.deepEqual(sentenceStarts([c4(7, 10, "so the idea is"), c4(13, 15, "that we")]), [0, 1]);
+  assert.deepEqual(sentenceStarts([c4(7, 10, "so the idea is"), c4(12, 15, "that we")]), [0, 1]);
+  assert.deepEqual(sentenceStarts([c4(7, 10, "so the idea is"), c4(11.9, 15, "that we")]), [0]);
+});
+
+test("sentenceStarts: lát cắt mergeTracks cùng chữ EN không bị tách", () => {
+  const merged = mergeTracks(
+    [{ start: 0, end: 4, text: "Hello world." }, { start: 4, end: 6, text: "Bye." }],
+    [{ start: 0, end: 2, text: "Xin chào" }, { start: 2, end: 4, text: "thế giới." }, { start: 4, end: 6, text: "Tạm biệt." }],
+  );
+  assert.deepEqual(merged.map((c) => c.en), ["Hello world.", "Hello world.", "Bye."]);
+  assert.deepEqual(sentenceStarts(merged), [0, 2]);
+});
+
+test("sentenceStarts: fixture pipeline_en.srt + pipeline_vi.srt", () => {
+  const en = parseSrt(fs.readFileSync(path.join(FIX, "pipeline_en.srt"), "utf8")).cues;
+  const vi = parseSrt(fs.readFileSync(path.join(FIX, "pipeline_vi.srt"), "utf8")).cues;
+  const merged = mergeTracks(en, vi);
+  const starts = sentenceStarts(merged);
+  // [SQUEAKING]… (0–5,9 s) rồi lặng tới 13,18 s → câu mới; "Machine learning … about 13" + "years ago, … works." là một câu
+  assert.deepEqual(starts.slice(0, 5), [0, 1, 2, 3, 5]);
+  assert.equal(merged[3].en.endsWith("about 13"), true);
+  for (let i = 1; i < merged.length; i += 1) {
+    const prev = merged[i - 1].en.replace(/[\s"'”’)\]]+$/, "");
+    const expected = /[.?!…]$/.test(prev) || merged[i].start - merged[i - 1].end >= 2;
+    assert.equal(starts.includes(i), expected, `cue ${i}: ${merged[i - 1].en}`);
+  }
+});
+
+test("sentenceStarts: rỗng / sai kiểu → []", () => {
+  assert.deepEqual(sentenceStarts([]), []);
+  assert.deepEqual(sentenceStarts(null), []);
+});
+
+// ---------------------------------------------------------------- 2.2 sentenceTarget (D133)
+
+// 20 câu, câu k bắt đầu ở 5 + 10(k-1) s; câu 12 gồm ba cue 2 s, các câu khác một cue 3 s; lặng tới câu sau.
+const SENT = [];
+for (let k = 1; k <= 20; k += 1) {
+  const s0 = 5 + 10 * (k - 1);
+  const n = k === 12 ? 3 : 1;
+  for (let j = 0; j < n; j += 1) {
+    SENT.push(c4(s0 + 2 * j, s0 + 2 * j + (n === 1 ? 3 : 2), `part ${j} of ${k}`, "", { sid: k }));
+  }
+}
+const SSTARTS = sentenceStarts(SENT);
+const startOf = (k) => 5 + 10 * (k - 1);
+
+test("sentenceTarget: scenario \"Nghe lại câu đang nói\" — giây thứ 4 của câu 12 (cue thứ ba) → đầu câu 12", () => {
+  assert.equal(SSTARTS.length, 20);
+  assert.equal(sentenceTarget(SENT, SSTARTS, startOf(12) + 4, "S"), startOf(12));
+});
+
+test("sentenceTarget: scenario \"Lùi một câu\" (giây 2) / \"Sang câu sau\"", () => {
+  assert.equal(sentenceTarget(SENT, SSTARTS, startOf(12) + 2, "A"), startOf(11));
+  assert.equal(sentenceTarget(SENT, SSTARTS, startOf(12) + 1, "D"), startOf(13));
+});
+
+test("sentenceTarget: scenario \"Câu dài chia nhiều cue\" — ở cue thứ ba, A → đầu câu 12 rồi → đầu câu 11", () => {
+  const first = sentenceTarget(SENT, SSTARTS, startOf(12) + 5, "A");
+  assert.equal(first, startOf(12));
+  assert.equal(sentenceTarget(SENT, SSTARTS, first - 0.01, "A"), startOf(11));
+  assert.equal(sentenceTarget(SENT, SSTARTS, first + 0.2, "A"), startOf(11));
+});
+
+test("sentenceTarget: scenario \"Đã vào câu quá 3 giây\" (D137) — ngưỡng 3 s tính từ đầu câu, không phải đầu cue", () => {
+  // câu dài 12 s gồm 5 cue, như câu 1:24–1:36 của 29RNfxge9ws
+  const long = [
+    c4(77.081, 84.202, "But the road up there looks … long.", "", { sid: 14 }),
+    c4(84.382, 86.802, "All these grey clouds", "", { sid: 15 }),
+    c4(86.802, 89.442, "heavy raindrops", "", { sid: 15 }),
+    c4(89.442, 92.062, "slowly drift off eastward", "", { sid: 15 }),
+    c4(92.062, 94.202, "leaving puddles", "", { sid: 15 }),
+    c4(94.202, 96.322, "until the valley turns green again.", "", { sid: 15 }),
+  ];
+  const st = sentenceStarts(long);
+  assert.equal(sentenceTarget(long, st, 92.5, "A"), 84.382); // 1:32 → 1:24, không còn về 1:17
+  assert.equal(sentenceTarget(long, st, 84.372, "A"), 77.081); // ngay sau khi tua → câu trước
+  assert.equal(sentenceTarget(long, st, 84.382 + 3, "A"), 77.081); // đúng 3 s: chưa "quá" → câu trước
+  assert.equal(sentenceTarget(long, st, 84.382 + 3.01, "A"), 84.382);
+  assert.equal(sentenceTarget(SENT, SSTARTS, startOf(1) + 8, "A"), startOf(1)); // câu đầu
+});
+
+test("sentenceTarget: scenario \"Nhấn A liên tiếp\" — t mỗi lần = đích trước − 0,01 → 11, 10, 9", () => {
+  let t = startOf(12) + 2;
+  const got = [];
+  for (let i = 0; i < 3; i += 1) {
+    const target = sentenceTarget(SENT, SSTARTS, t, "A");
+    got.push(target);
+    t = target - 0.01;
+  }
+  assert.deepEqual(got, [startOf(11), startOf(10), startOf(9)]);
+});
+
+test("sentenceTarget: dung sai 0,05 s — tua tới hơi sớm vẫn coi là câu đích", () => {
+  assert.equal(sentenceTarget(SENT, SSTARTS, startOf(13) - 0.01, "S"), startOf(13));
+  assert.equal(sentenceTarget(SENT, SSTARTS, startOf(13) - 0.01, "D"), startOf(14));
+  assert.equal(sentenceTarget(SENT, SSTARTS, startOf(13) - 0.2, "S"), startOf(12));
+});
+
+test("sentenceTarget: scenario \"Khoảng lặng sau câu\" — S về đầu câu vừa nói", () => {
+  const t = startOf(12) + 6.5; // câu 12 kết thúc ở +6, câu 13 bắt đầu ở +10
+  assert.equal(sentenceTarget(SENT, SSTARTS, t, "S"), startOf(12));
+  assert.equal(sentenceTarget(SENT, SSTARTS, t, "D"), startOf(13));
+  assert.equal(sentenceTarget(SENT, SSTARTS, t, "A"), startOf(12)); // đã quá đầu câu 12 hơn 3 s (D137)
+});
+
+test("sentenceTarget: scenario \"Câu đầu và câu cuối\"", () => {
+  assert.equal(sentenceTarget(SENT, SSTARTS, startOf(1) + 1, "A"), startOf(1));
+  assert.equal(sentenceTarget(SENT, SSTARTS, startOf(20) + 1, "D"), null);
+  assert.equal(sentenceTarget(SENT, SSTARTS, startOf(20) + 100, "D"), null); // sau cue cuối
+  assert.equal(sentenceTarget(SENT, SSTARTS, startOf(20) + 100, "S"), startOf(20));
+});
+
+test("sentenceTarget: scenario \"Trước câu đầu tiên\" — D tới câu đầu, A/S không làm gì", () => {
+  assert.equal(sentenceTarget(SENT, SSTARTS, 1, "D"), startOf(1));
+  assert.equal(sentenceTarget(SENT, SSTARTS, 1, "A"), null);
+  assert.equal(sentenceTarget(SENT, SSTARTS, 1, "S"), null);
+});
+
+test("sentenceTarget: scenario \"Nạp en.srt và vi.srt\" và \"Khoảng lặng dài không có dấu chấm\"", () => {
+  const srt = mergeTracks(
+    [{ start: 1, end: 2.5, text: "We minimize the loss" }, { start: 2.5, end: 4, text: "with gradient descent." }],
+    null,
+  );
+  assert.equal(sentenceTarget(srt, sentenceStarts(srt), 3, "S"), 1);
+  const gap = [c4(7, 10, "so the idea is"), c4(13, 15, "that we")];
+  assert.equal(sentenceTarget(gap, sentenceStarts(gap), 14, "S"), 13);
+});
+
+test("sentenceTarget: phím lạ, dữ liệu rỗng, t không hợp lệ → null", () => {
+  assert.equal(sentenceTarget(SENT, SSTARTS, startOf(12), "J"), null);
+  assert.equal(sentenceTarget([], [], 3, "D"), null);
+  assert.equal(sentenceTarget(SENT, SSTARTS, NaN, "S"), null);
+});
+
+// ---------------------------------------------------------------- 2.3 parseCuesJson giữ sid (D135)
+
+test("parseCuesJson: scenario \"File có số thứ tự câu\" — giữ sid", () => {
+  const list = [cue(0, 1, "A", "a", { sid: 1 }), cue(1, 2, "B", "b", { sid: 1 }), cue(2, 3, "C", "c", { sid: 2 })];
+  const out = parseCuesJson(cuesJson({ cues: list }), VID);
+  assert.deepEqual(out.cues.map((c) => c.sid), [1, 1, 2]);
+  assert.deepEqual(sentenceStarts(out.cues), [0, 2]);
+});
+
+test("parseCuesJson: scenario \"sid không hợp lệ\" — thiếu / 0 / giảm / không nguyên → không cue nào có sid", () => {
+  const cases = [
+    [{ sid: 1 }, {}, { sid: 2 }],
+    [{ sid: 0 }, { sid: 1 }, { sid: 2 }],
+    [{ sid: 2 }, { sid: 1 }, { sid: 3 }],
+    [{ sid: 1 }, { sid: 1.5 }, { sid: 2 }],
+    [{ sid: 1 }, { sid: "2" }, { sid: 3 }],
+  ];
+  for (const extras of cases) {
+    const list = extras.map((x, i) => cue(i, i + 1, "A", "a", x));
+    const out = parseCuesJson(cuesJson({ cues: list }), VID);
+    assert.equal(out.cues.length, 3, JSON.stringify(extras));
+    assert.ok(out.cues.every((c) => !("sid" in c)), JSON.stringify(extras));
+  }
+});
+
+test("parseCuesJson: sid xét theo thứ tự thời gian, cue hỏng bị bỏ không ảnh hưởng", () => {
+  const list = [cue(2, 3, "C", "c", { sid: 2 }), cue(0, 1, "A", "a", { sid: 1 }), cue(5, 4, "x", "x", { sid: 9 })];
+  const out = parseCuesJson(cuesJson({ cues: list }), VID);
+  assert.deepEqual(out.cues.map((c) => [c.start, c.sid]), [[0, 1], [2, 2]]);
+  assert.equal(out.skipped, 1);
 });
