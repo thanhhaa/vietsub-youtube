@@ -214,6 +214,22 @@
 
   const panel = self.VietsubPanel.create({ send, getVideo, onChanged: () => refreshSubs() });
 
+  // ---------------------------------------------------------------- phím tắt A/S/D (add-sentence-shortcuts D136)
+
+  // Capture trên window: chạy trước bộ nghe của YouTube và của bảng Kiểm tra; phím bị bỏ qua không bị đụng tới.
+  const shortcuts = self.VietsubShortcuts.create({
+    getVideo,
+    getCues: () => state.cues,
+    isActive: () => {
+      const player = getPlayer();
+      return subsVisible() && !(player && player.classList.contains(SEL.adShowingClass));
+    },
+    isBlocked: (e) =>
+      lookupBox.isOpen() ||
+      self.VietsubShortcuts.isTypingTarget(e, [lookupBox.element, document.getElementById("vietsub-review-host")]),
+  });
+  window.addEventListener("keydown", shortcuts.onKeyDown, true);
+
   // ---------------------------------------------------------------- hộp nổi (add-floating-caption)
 
   /** Hộp nổi đang mở → phụ đề trên video ẩn, vòng của trang dừng (D62). */

@@ -83,6 +83,82 @@
     return { items: [anchor], current: t < cues[anchor].end ? anchor : -1 };
   }
 
+  // ------------------------------------------------- tua theo câu bằng A/S/D (add-sentence-shortcuts D133, D134)
+
+  /** Khoảng lặng (giây) từ đó coi là hết câu khi không có `sid` (D134). */
+  const SENTENCE_GAP = 2;
+  /** A: đã quá đầu câu hiện tại hơn chừng này giây thì về đầu câu hiện tại, không thì câu trước (D137). */
+  const PREV_RESTART = 3;
+  /** Dung sai khi trình duyệt tua tới hơi sớm hơn `start` (D133). */
+  const SEEK_TOLERANCE = 0.05;
+  const SENTENCE_END_RE = /[.?!…]$/;
+  const CLOSERS_RE = /[\s"'”’)\]]+$/;
+
+  /** Chữ dùng để xét hết câu: EN, rỗng thì VI. */
+  const sentenceText = (c) => {
+    const en = c && typeof c.en === "string" ? c.en.trim() : "";
+    if (en) return en;
+    return c && typeof c.vi === "string" ? c.vi.trim() : "";
+  };
+
+  /**
+   * Chỉ số cue mở đầu mỗi câu (D133). Mọi cue có `sid` nguyên → theo `sid`; ngược lại (D134) cue `i+1` mở câu mới
+   * khi chữ cue `i` (bỏ dấu đóng `" ' ” ’ ) ]` cuối) tận cùng bằng `. ? ! …`, hoặc trước khoảng lặng ≥ 2 s. Hai cue liền
+   * nhau cùng chữ (lát cắt của một cue do `mergeTracks` tạo khi chỉ track kia đổi) không bị tách theo dấu câu.
+   * @returns {number[]} tăng dần, phần tử đầu là 0; `cues` rỗng/sai → `[]`.
+   */
+  function sentenceStarts(cues) {
+    if (!Array.isArray(cues) || !cues.length) return [];
+    const bySid = cues.every((c) => c && Number.isInteger(c.sid));
+    const starts = [0];
+    for (let i = 0; i + 1 < cues.length; i += 1) {
+      const a = cues[i];
+      const b = cues[i + 1];
+      let boundary;
+      if (bySid) {
+        boundary = b.sid !== a.sid;
+      } else {
+        const text = sentenceText(a);
+        const ends = SENTENCE_END_RE.test(text.replace(CLOSERS_RE, "")) && text !== sentenceText(b);
+        boundary = ends || b.start - a.end >= SENTENCE_GAP;
+      }
+      if (boundary) starts.push(i + 1);
+    }
+    return starts;
+  }
+
+  /**
+   * Thời điểm cần tua khi nhấn `key` (`"A"` lùi, `"S"` câu hiện tại, `"D"` câu sau) tại thời điểm `t` (D133),
+   * hoặc `null` khi không làm gì. Câu hiện tại = câu chứa cue cuối cùng đã bắt đầu tại `t + 0,05` (khoảng lặng sau
+   * câu thuộc câu vừa nói). A kiểu nút "Previous" (D137): `t` quá đầu câu hiện tại hơn 3 s → đầu câu hiện tại, ngược lại
+   * đầu câu trước (ở câu đầu thì đầu câu đầu). Ở câu cuối, D → `null`; trước cue đầu chỉ D có tác dụng.
+   * `starts`: kết quả `sentenceStarts(cues)`.
+   */
+  function sentenceTarget(cues, starts, t, key) {
+    if (!Array.isArray(starts) || !starts.length || typeof t !== "number" || Number.isNaN(t)) return null;
+    const idx = lastStartedIndex(cues, t + SEEK_TOLERANCE);
+    if (idx === -1) return key === "D" ? cues[starts[0]].start : null;
+    let lo = 0;
+    let hi = starts.length - 1;
+    let g = 0;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (starts[mid] <= idx) {
+        g = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    if (key === "S") return cues[starts[g]].start;
+    if (key === "A") {
+      const current = cues[starts[g]].start;
+      return t - current > PREV_RESTART ? current : cues[starts[Math.max(g - 1, 0)]].start;
+    }
+    if (key === "D") return g + 1 < starts.length ? cues[starts[g + 1]].start : null;
+    return null;
+  }
+
   // ------------------------------------------------- glossary của người dùng trong câu EN (D113)
 
   const REGEX_CACHE_MAX = 10000; // > giới hạn 5000 mục của glossary
@@ -292,9 +368,10 @@
 
   /**
    * Đọc nội dung `cues.json` do pipeline xuất ra (`VideoResult`) cho video `videoId` (D47)
-   * → `{cues: [{start, end, en, vi}], skipped}`.
+   * → `{cues: [{start, end, en, vi, sid?}], skipped}`.
    * Cue hỏng (thời gian sai, `en`/`vi` không phải chuỗi hoặc cả hai rỗng) và cue chồng thời gian với cue
-   * vừa nhận → `skipped`. `glossary`, `terms` của file cũ, `meta`, `id` và mọi trường khác bị bỏ (D116).
+   * vừa nhận → `skipped`. `sid` (số thứ tự câu) được giữ khi mọi cue nhận được có `sid` nguyên dương, không giảm theo
+   * thời gian; ngược lại bỏ ở mọi cue (D135). `glossary`, `terms` của file cũ, `meta`, `id` và mọi trường khác bị bỏ (D116).
    * Không phải JSON / không phải cues.json / sai `video_id` / không còn cue hợp lệ → ném lỗi tiếng Việt.
    */
   function parseCuesJson(text, videoId) {
@@ -320,7 +397,7 @@
         skipped += 1;
         continue;
       }
-      valid.push({ start: c.start, end: c.end, en, vi });
+      valid.push({ start: c.start, end: c.end, en, vi, sid: c.sid });
     }
     valid.sort((a, b) => a.start - b.start || a.end - b.end);
     const cues = [];
@@ -330,6 +407,8 @@
       else cues.push(c);
     }
     if (!cues.length) throw new Error("File không đọc được: không có cue hợp lệ nào");
+    const keepSid = cues.every((c, i) => Number.isInteger(c.sid) && c.sid > 0 && (i === 0 || c.sid >= cues[i - 1].sid));
+    for (const c of cues) if (!keepSid) delete c.sid;
     return { cues, skipped };
   }
 
@@ -409,6 +488,8 @@
     staleNotice,
     findCueIndex,
     captionWindow,
+    sentenceStarts,
+    sentenceTarget,
     glossaryLines,
     tokenizeLine,
     phraseOf,

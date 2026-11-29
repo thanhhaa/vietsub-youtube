@@ -5,7 +5,7 @@
 | GET  | /health | `{ok: true, version, export_dir}` (`export_dir`: thư mục xuất tuyệt đối hoặc `null`) |
 | POST | /jobs | `{video_id, force?}` → `{job_id, status}`; `force` sai → 422 |
 | GET  | /jobs/{job_id} | `{status, stage, progress, message, cost_usd}` |
-| GET  | /subs/{video_id} | `cues.json` + `stale_from` (D75) hoặc 404 |
+| GET  | /subs/{video_id} | `cues.json` + `stale_from` (D75) hoặc 404; cue có `sid` (số thứ tự câu, D131) — cache cũ thiếu `sid` thì bổ sung từ `sentences.json`, chỉ trong phản hồi (D132) |
 | GET  | /subs/{video_id}/review | báo cáo kiểm tra ($0, D31) hoặc 404 |
 | POST | /subs/{video_id}/review/retranslate | `{ids}` → job `retranslate`; 422 id lạ/rỗng, 409 đang có job |
 | POST | /subs/{video_id}/review/ignore | `{key, ignored}` → trả báo cáo |
@@ -221,6 +221,23 @@ def create_app(
         return JobView(kind=job.kind, status=job.status, stage=job.stage, progress=job.progress,
                        message=job.message, cost_usd=job.cost_usd)
 
+    def _with_sentence_ids(cache: VideoCache, raw: Any) -> Any:
+        """Cue của cache cũ thiếu `sid` → gán từ `sentences.json` (D132); lỗi đọc thì trả như cũ."""
+        from vietsub.models import Cue, Sentence
+        from vietsub.resegment import assign_sentence_ids
+
+        if not isinstance(raw, list) or all(isinstance(c, dict) and "sid" in c for c in raw):
+            return raw
+        try:
+            cues = [Cue.model_validate(c) for c in raw]
+            sentences = [Sentence.model_validate(s) for s in cache.read_step("sentences")]
+        except Exception as exc:  # noqa: BLE001 — thiếu/hỏng sentences.json: extension tự suy câu (D134)
+            log.info("Không bổ sung sid cho %s: %s", cache.video_id, exc)
+            return raw
+        if not sentences:
+            return raw
+        return [{**c, "sid": cue.sid} for c, cue in zip(raw, assign_sentence_ids(cues, sentences))]
+
     @app.get("/subs/{video_id}")
     def get_subs(video_id: str) -> JSONResponse:
         _check_video_id(video_id)
@@ -228,8 +245,11 @@ def create_app(
         path = cache.step_path("cues")
         if not path.exists():
             raise HTTPException(status_code=404, detail="Video chưa có phụ đề")
-        # `stale_from` chỉ có trong phản hồi; cues.json trên đĩa và bản xuất không có (D75)
-        return JSONResponse({**read_json(path), "stale_from": cache.stale_from(settings)})
+        # `stale_from` và `sid` bổ sung cho cache cũ chỉ có trong phản hồi; cues.json trên đĩa không đổi (D75, D132)
+        data = read_json(path)
+        if isinstance(data, dict) and "cues" in data:
+            data = {**data, "cues": _with_sentence_ids(cache, data["cues"])}
+        return JSONResponse({**data, "stale_from": cache.stale_from(settings)})
 
     @app.get("/videos", response_model=VideoLibrary)
     def get_videos() -> VideoLibrary:

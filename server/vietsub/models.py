@@ -78,7 +78,10 @@ class SummaryResult(BaseModel):
 
 
 class Cue(BaseModel):
-    """Một cue hiển thị. `cues.json` cũ có `terms` → bị bỏ qua khi đọc (D116)."""
+    """Một cue hiển thị. `cues.json` cũ có `terms` → bị bỏ qua khi đọc (D116).
+
+    `sid`: `id` của câu (`sentences.json`) sinh ra cue (D131); `None` (cache cũ) thì không ghi ra JSON.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -87,6 +90,14 @@ class Cue(BaseModel):
     end: float
     en: str
     vi: str
+    sid: int | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_sid(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data = handler(self)
+        if data.get("sid") is None:
+            data.pop("sid", None)
+        return data
 
 
 WarningType = Literal["length_ratio", "english_word", "foreign_script", "speaker_label"]

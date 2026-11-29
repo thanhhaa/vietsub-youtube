@@ -121,11 +121,19 @@ Mục chọn file trong popup SHALL có thêm dòng thứ ba "Đầy đủ", đ�
 - **THEN** popup không hiện dòng chọn `cues.json`
 
 ### Requirement: Đọc file cues.json
-Hệ thống SHALL đọc `cues.json` mã hoá UTF-8 dạng JSON gồm `video_id` và `cues`. Cue hợp lệ có `start`, `end` là số với `end > start`, `en`/`vi` là chuỗi trong đó ít nhất một chuỗi không rỗng. Cue hỏng hoặc chồng thời gian với cue trước bị bỏ qua. Mọi trường khác (kể cả `glossary`, `terms` của cue và `meta`) bị bỏ, không lưu.
+Hệ thống SHALL đọc `cues.json` mã hoá UTF-8 dạng JSON gồm `video_id` và `cues`. Cue hợp lệ có `start`, `end` là số với `end > start`, `en`/`vi` là chuỗi trong đó ít nhất một chuỗi không rỗng. Cue hỏng hoặc chồng thời gian với cue trước bị bỏ qua. Trường `sid` (số thứ tự câu, số nguyên dương) của cue được giữ khi mọi cue được nhận đều có `sid` hợp lệ và không giảm; ngược lại `sid` bị bỏ ở mọi cue. Mọi trường khác (kể cả `glossary`, `terms` của cue và `meta`) bị bỏ, không lưu.
 
 #### Scenario: File do pipeline xuất ra
 - **WHEN** người dùng nạp `cues.json` lấy từ cache của một video đã dịch
 - **THEN** số cue đọc được bằng số trong file, mỗi cue giữ đúng thời gian, nội dung EN và VI
+
+#### Scenario: File có số thứ tự câu
+- **WHEN** người dùng nạp `cues.json` do pipeline mới xuất ra, mỗi cue có `sid`
+- **THEN** dữ liệu lưu của video giữ `sid` của từng cue, và phím tắt tua theo câu dùng đúng ranh giới câu đó
+
+#### Scenario: sid không hợp lệ
+- **WHEN** `cues.json` có cue thiếu `sid`, hoặc `sid` không phải số nguyên dương, hoặc `sid` giảm dần theo thời gian
+- **THEN** file vẫn được nhận với đủ cue hợp lệ, và không cue nào trong dữ liệu lưu có `sid`
 
 #### Scenario: File cũ có glossary
 - **WHEN** người dùng nạp `cues.json` xuất từ phiên bản cũ, có `glossary` và `terms`

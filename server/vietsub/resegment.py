@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -272,7 +273,7 @@ def build_cues(
         start = max(s.start, prev_end)  # bảo đảm không chồng thời gian giữa các câu
         adjusted = s.model_copy(update={"start": start, "end": max(start, s.end)})
         new = sentence_to_cues(adjusted, vi, layout, keep_terms, first_id=len(cues) + 1)
-        cues.extend(new)
+        cues.extend(c.model_copy(update={"sid": s.id}) for c in new)  # D131
         last_of_sentence.append(len(cues) - 1)
         prev_end = new[-1].end
     if layout.linger_seconds > 0:
@@ -282,3 +283,21 @@ def build_cues(
             end = min(cues[i].end + layout.linger_seconds, max(limit, cues[i].end))
             cues[i] = cues[i].model_copy(update={"end": round(end, 3)})
     return cues
+
+
+def assign_sentence_ids(cues: Sequence[Cue], sentences: Sequence[Sentence]) -> list[Cue]:
+    """Gán `sid` cho cue của cache cũ (D132): `id` của câu cuối cùng có `start ≤ cue.start + 0.001`.
+
+    Đúng với cue do `build_cues` sinh: cue đầu mỗi câu bắt đầu ở `max(s.start, prev_end) ≥ s.start` và mọi
+    cue của một câu nằm trước câu sau. Cue nằm trước câu đầu tiên (không xảy ra với cache do pipeline ghi)
+    thuộc câu đầu tiên. Không có câu thì trả cue như cũ.
+    """
+    if not sentences:
+        return list(cues)
+    ordered = sorted(sentences, key=lambda s: s.start)
+    starts = [s.start for s in ordered]
+    out: list[Cue] = []
+    for c in cues:
+        i = max(bisect_right(starts, c.start + 0.001) - 1, 0)
+        out.append(c.model_copy(update={"sid": ordered[i].id}))
+    return out

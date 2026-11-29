@@ -266,7 +266,9 @@ API: `GET /health`, `POST /jobs {video_id, force?}` (`force`: `source` | `transl
 
 `GET /subs/{video_id}` trả nội dung `cues.json` cộng trường `stale_from`: tên bước sớm nhất (`source`,
 `sentences`, `translation`, `cues`) có kết quả trong cache không còn khớp code và cấu hình hiện tại, hoặc
-`null`. Phản hồi không có `glossary`, cue không có `terms`. Trường này chỉ có trong phản hồi, không có trong `cues.json` trên đĩa hay ở thư mục xuất; tính nó không gọi
+`null`. Phản hồi không có `glossary`, cue không có `terms`. Mỗi cue có `sid`: `id` của câu trong `sentences.json` sinh ra
+cue đó (câu dài chia nhiều cue thì các cue cùng `sid`), extension dùng để tua theo câu (phím A/S/D). Video dịch trước
+khi có `sid` vẫn có `sid` trong phản hồi (suy từ `sentences.json` theo thời gian) mà không bị coi là phụ đề cũ. `stale_from` (và `sid` bổ sung cho cache cũ) chỉ có trong phản hồi, không có trong `cues.json` trên đĩa hay ở thư mục xuất; tính nó không gọi
 dịch vụ trả phí và không sửa cache. `POST /jobs` không kèm `force` trên video đã có phụ đề: mọi bước còn khớp thì
 xong ngay, có bước cũ thì chạy job từ bước đó (nút **Làm mới** của extension).
 

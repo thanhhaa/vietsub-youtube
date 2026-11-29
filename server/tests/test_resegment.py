@@ -243,3 +243,49 @@ def test_no_overlap_on_all_fixtures() -> None:
             cues = build_cues(sentences, tr, [], layout)
             _no_overlap(cues)
             check_invariants(sentences, tr, cues, [], layout)
+
+
+# --- add-sentence-shortcuts 1.1 (D131): số thứ tự câu trong cue -----------------------
+
+
+def test_build_cues_sid_per_sentence() -> None:
+    en = ("So if you have training data like this, which is linearly separable, and now you want to find "
+          "some optimal set of weights and biases that will minimize some loss term with gradient descent.")
+    vi = ("Vậy nếu bạn có dữ liệu huấn luyện như thế này, vốn tách được tuyến tính, và giờ bạn muốn tìm "
+          "một bộ trọng số và hệ số chệch tối ưu để tối thiểu hoá một thành phần loss bằng gradient descent.")
+    s = [Sentence(id=1, start=0.0, end=2.0, text="Hello there."),
+         Sentence(id=2, start=2.0, end=3.0, text="Skipped."),          # không có bản dịch → bị bỏ
+         Sentence(id=3, start=10.0, end=22.0, text=en),
+         Sentence(id=4, start=22.0, end=24.0, text="Done.")]
+    cues = build_cues(s, {1: "Xin chào.", 3: vi, 4: "Xong."}, G, LAYOUT)
+    sids = [c.sid for c in cues]
+    assert sids[0] == 1 and sids[-1] == 4
+    assert sids.count(3) == len(cues) - 2 >= 3     # câu dài chia ≥ 3 cue, cùng sid
+    assert 2 not in sids
+    assert [c.id for c in cues] == list(range(1, len(cues) + 1))
+    assert all(c.model_dump()["sid"] == c.sid for c in cues)
+
+
+def test_cue_without_sid_serializes_without_key() -> None:
+    c = Cue(id=1, start=0.0, end=1.0, en="a", vi="b")
+    assert "sid" not in c.model_dump() and '"sid"' not in c.model_dump_json()
+    assert Cue.model_validate({"id": 1, "start": 0, "end": 1, "en": "a", "vi": "b", "sid": 7}).sid == 7
+
+
+def test_assign_sentence_ids_matches_build_cues() -> None:
+    """D132: suy `sid` từ thời gian cho cue không có `sid` ra đúng như `build_cues` ghi (kể cả câu chồng giờ)."""
+    from vietsub.resegment import assign_sentence_ids
+
+    s = [Sentence(id=1, start=0.0, end=2.0, text="Hello there."),
+         Sentence(id=2, start=1.5, end=4.0, text="This sentence overlaps the first one a little bit."),
+         Sentence(id=5, start=9.0, end=21.0, text=("So if you have training data like this, which is linearly "
+                                                    "separable, and now you want to find some optimal set of "
+                                                    "weights and biases that will minimize some loss."))]
+    tr = {1: "Xin chào.", 2: "Câu này chồng lên câu đầu một chút.",
+          5: ("Vậy nếu bạn có dữ liệu huấn luyện như thế này, vốn tách được tuyến tính, và giờ bạn muốn "
+              "tìm một bộ trọng số và hệ số chệch tối ưu để tối thiểu hoá loss.")}
+    for layout in (LAYOUT, CueLayout(max_lines=2, max_chars=42, min_seconds=1.0, linger_seconds=0.8)):
+        cues = build_cues(s, tr, G, layout)
+        plain = [c.model_copy(update={"sid": None}) for c in cues]
+        assert [c.sid for c in assign_sentence_ids(plain, s)] == [c.sid for c in cues]
+    assert assign_sentence_ids(plain, []) == plain

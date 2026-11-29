@@ -139,7 +139,7 @@ def test_exported_cues_json_has_no_glossary(settings: Settings) -> None:
     assert settings.export_dir is not None
     exported = json.loads((settings.export_dir / VID / "cues.json").read_text(encoding="utf-8"))
     assert set(exported) == {"video_id", "cues", "meta"}
-    assert all(set(c) == {"id", "start", "end", "en", "vi"} for c in exported["cues"])
+    assert all(set(c) == {"id", "start", "end", "en", "vi", "sid"} for c in exported["cues"])  # sid: D131
     assert "keep_terms" not in json.dumps(exported)
     assert_export_matches(cache, settings.export_dir)
 
