@@ -16,6 +16,16 @@
 - Artifact OpenSpec (proposal, design, specs, tasks) viết bằng tiếng Việt; giữ nguyên
   heading cấu trúc của OpenSpec và từ khoá SHALL/MUST bằng tiếng Anh.
 
+## Quy trình làm việc (chi tiết: `docs/parallel-work.md`)
+
+- Một phiên một việc: propose, 1–2 nhóm task, hoặc review/archive. Xong thì cập nhật `tasks.md` và nhắc người dùng `/clear`.
+  Context quá khoảng 150K token thì dừng ở ranh giới task gần nhất.
+- Đọc code: `rg -n` rồi đọc đúng đoạn. Không `cat` nhiều file lớn trong một lệnh; cần khảo sát rộng thì giao `Explore`.
+- Được tự gọi agent khi apply/review change: `change-implementer` cho nhóm từ khoảng 3 task trở lên,
+  `spec-reviewer` trước khi mở PR. Việc nhỏ thì tự làm. Chỉ phiên chính sửa `tasks.md`, commit và hỏi người dùng.
+- Chạy toàn bộ test bằng `scripts/test-all.sh` (chia phần chạy cùng lúc).
+- Mở worktree mới hoặc làm hai change cùng lúc: đọc `docs/parallel-work.md` trước.
+
 ## Bài học đã gặp (đọc trước khi làm phần liên quan)
 
 ### Header do trình duyệt tự đặt (`Origin`, `Referer`, `Sec-Fetch-*`, cookie)
