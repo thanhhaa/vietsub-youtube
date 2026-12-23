@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -47,7 +48,7 @@ def test_allowlist_valid_file(tmp_path: Path) -> None:
 def test_allowlist_broken_yaml_reports_position(tmp_path: Path) -> None:
     path = tmp_path / "allow.yaml"
     path.write_text("- internet\n- [oops\n", encoding="utf-8")
-    with pytest.raises(AllowlistError, match=rf"{path}:\d+:\d+") as exc:
+    with pytest.raises(AllowlistError, match=rf"{re.escape(str(path))}:\d+:\d+") as exc:
         load_allowlist(path)
     assert exc.value.line is not None
 
@@ -55,7 +56,7 @@ def test_allowlist_broken_yaml_reports_position(tmp_path: Path) -> None:
 def test_allowlist_non_string_item(tmp_path: Path) -> None:
     path = tmp_path / "allow.yaml"
     path.write_text("- internet\n- 42\n", encoding="utf-8")
-    with pytest.raises(AllowlistError, match=rf"{path}:2:3"):
+    with pytest.raises(AllowlistError, match=rf"{re.escape(str(path))}:2:3"):
         load_allowlist(path)
 
 
