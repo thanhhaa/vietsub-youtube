@@ -83,6 +83,9 @@ operations:
   apply:
     guidance:
       - Chạy test liên quan của nhóm task trước khi đánh dấu hoàn thành
+      - Mỗi phiên làm 1–2 nhóm task. Nhóm từ khoảng 3 task trở lên thì giao agent change-implementer (kèm đường dẫn
+        worktree, tên change, số nhóm, danh sách file được sửa); phiên chính đọc diff, chạy scripts/test-all.sh rồi mới
+        đánh dấu task. Xong mọi nhóm thì gọi spec-reviewer trước khi mở PR
       - Gặp điểm chưa rõ làm thay đổi hành vi trong spec thì dừng lại hỏi, không tự suy đoán
       - Làm trong worktree thì server/.env không có sẵn (gitignore); trước khi nhờ chạy thử server, hướng dẫn tạo
         server/.env cho worktree bằng đường dẫn tuyệt đối
