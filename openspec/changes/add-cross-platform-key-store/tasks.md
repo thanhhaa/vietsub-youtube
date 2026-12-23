@@ -31,8 +31,8 @@
 
 - [x] 5.1 Viết `server/tests_real/` (D143), gồm ca không có kho. Xác minh: `uv run pytest` không thu thập thư mục này; chạy với `VIETSUB_TEST_REAL_KEYRING=1` trong Docker xanh ở cả hai chế độ D-Bus
 - [x] 5.2 Viết `.github/workflows/ci.yml` (D142) và test soát workflow (SHA 40 ký tự, quyền, không `secrets.`). Xác minh: test soát xanh; `actionlint` sạch nếu máy có
-- [ ] 5.3 Đẩy nhánh, mở PR, đọc log cả ba hệ điều hành và sửa lỗi lộ ra. Xác minh: mọi job xanh; log Windows cho thấy kho thật là `WinVaultKeyring` và không bị skip
-- [ ] 5.4 Chứng minh CI chặn được lỗi cũ: nhánh tạm khôi phục việc cất PEM RSA vào kho thật. Xác minh: job Windows đỏ đúng ở test kho thật, ghi link lần chạy vào PR rồi xoá nhánh tạm (hỏi trước khi đẩy)
+- [x] 5.3 Đẩy nhánh, mở PR, đọc log cả ba hệ điều hành và sửa lỗi lộ ra. Xác minh: mọi job xanh; log Windows cho thấy kho thật là `WinVaultKeyring` và không bị skip
+- [x] 5.4 Chứng minh CI chặn được lỗi cũ: nhánh tạm khôi phục việc cất PEM RSA vào kho thật. Xác minh: job Windows đỏ đúng ở test kho thật, ghi link lần chạy vào PR rồi xoá nhánh tạm (hỏi trước khi đẩy)
 
 ## 6. Thử trên Chrome thật
 
