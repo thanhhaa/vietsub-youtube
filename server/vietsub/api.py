@@ -15,16 +15,17 @@
 | GET  | /videos/{video_id}/files/{name} | tải `en.srt` / `vi.srt` / `cues.json` (attachment); 404 tên lạ hoặc chưa dịch (D84) |
 | GET  | /dashboard | trang HTML tĩnh liệt kê video, gọi `/videos` cùng origin; kèm CSP (D77, D82) |
 | POST | /lookup | `{text, sentence, src, tgt, model?}` → `{text, lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error, message}` (D110) |
-| GET  | /keys | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, default_lookup_model}` — không bao giờ có key đầy đủ (D108) |
-| GET  | /keys/public-key | `{public_key}`: RSA 3072 SPKI base64 để popup mã hoá key (D124) |
-| PUT  | /keys/{provider} | `{wrapped_key, iv, ciphertext}` → cất vào Keychain, trả trạng thái; payload hỏng → 400 |
-| DELETE | /keys/{provider} | xoá mục Keychain (key trong `server/.env` không xoá được), trả trạng thái |
+| GET  | /keys | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, key_store: {label, available}, default_lookup_model}` — không bao giờ có key đầy đủ (D108, D141) |
+| GET  | /keys/public-key | `{public_key}`: RSA 3072 SPKI base64 để popup mã hoá key (D124); khoá chỉ trong bộ nhớ, đổi sau mỗi lần khởi động (D138) |
+| PUT  | /keys/{provider} | `{wrapped_key, iv, ciphertext}` → cất vào kho key của hệ điều hành, trả trạng thái; payload hỏng → 400; lỗi kho key → 503 |
+| DELETE | /keys/{provider} | xoá mục trong kho key (key trong `server/.env` không xoá được), trả trạng thái; lỗi kho key → 503 |
 | POST | /keys/{provider}/verify | gửi request đọc tới dịch vụ bằng key đang dùng → `{valid, reason, message, status}` (D109) |
 
 Endpoint `/keys*` và `/lookup` chỉ nhận request có `Origin: chrome-extension://<extension_id>`, hoặc (Chrome không gửi
 `Origin` cho GET/PUT/DELETE của extension) không có `Origin` nhưng có `X-Vietsub-Extension: <extension_id>` và không
 cùng origin với server (D125); không thì 403
-`{error: "extension_id_missing" | "forbidden_origin", message}`.
+`{error: "extension_id_missing" | "forbidden_origin", message}`. Lỗi kho key: 503
+`{error: "key_store_unavailable" | "key_store_error", message}` (D141).
 
 CORS chỉ cho origin `chrome-extension://<extension_id>`; không bao giờ `*`.
 Không phản hồi nào chứa API key (key chỉ nằm trong `Settings.openai_api_key`, `SecretStr`).
@@ -133,10 +134,11 @@ def create_app(
     http: HttpRequest | None = None,
     llm_factory: Callable[[str], LLMClient] | None = None,
 ) -> FastAPI:
-    """`key_store`/`http`/`llm_factory`: thay Keychain, `urllib` và OpenAI trong test."""
+    """`key_store`/`http`/`llm_factory`: thay kho key của hệ điều hành, `urllib` và OpenAI trong test."""
     store = key_store or make_key_store(settings)
     jobs = manager or JobManager(settings, key_store=store)
-    transport = TransportKeys(store)
+    ks.drop_legacy_transport_key(store)
+    transport = TransportKeys()
     extension_origin = f"chrome-extension://{settings.extension_id}" if settings.extension_id else None
 
     def require_extension_origin(request: Request) -> None:
@@ -182,6 +184,11 @@ def create_app(
     @app.exception_handler(ExtensionOriginError)
     async def origin_error(request: Request, exc: ExtensionOriginError) -> JSONResponse:
         return JSONResponse({"error": exc.code, "message": exc.message}, status_code=403)
+
+    @app.exception_handler(KeyStoreError)
+    async def key_store_error(request: Request, exc: KeyStoreError) -> JSONResponse:
+        """D141: `key_store_unavailable` (không có kho) hoặc `key_store_error` (bị khoá, từ chối, báo lỗi)."""
+        return JSONResponse({"error": exc.code, "message": str(exc)}, status_code=503)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -384,7 +391,7 @@ def create_app(
 
     @app.post("/lookup", dependencies=extension_only)
     def post_lookup(req: LookupRequest) -> JSONResponse:
-        """Tra từ (D110): key lấy theo Keychain → `.env` ở mỗi lần tra; request không kèm key."""
+        """Tra từ (D110): key lấy theo kho key → `.env` ở mỗi lần tra; request không kèm key."""
         from vietsub.lookup import lookup
 
         key = ks.resolve(store, settings, "openai")
@@ -401,36 +408,29 @@ def create_app(
     @app.get("/keys", dependencies=extension_only)
     def get_keys() -> dict[str, Any]:
         return {"keys": [row.model_dump() for row in ks.status_all(store, settings)],
-                "dedicated_python": ks.is_dedicated_python(),
+                "dedicated_python": ks.dedicated_python_status(),
+                "key_store": {"label": store.label, "available": store.available},
                 # model tra từ khi request không chỉ định (placeholder của ô model trong popup)
                 "default_lookup_model": settings.translate_model}
 
     @app.get("/keys/public-key", dependencies=extension_only)
     def get_public_key() -> dict[str, str]:
-        try:
-            return {"public_key": transport.public_key_b64()}
-        except KeyStoreError as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        return {"public_key": transport.public_key_b64()}
 
     @app.put("/keys/{provider}", dependencies=extension_only)
     def put_key(provider: str, payload: EncryptedKey) -> dict[str, Any]:
         _provider(provider)
         try:
             key = transport.decrypt(provider, payload)
-            store.set(provider, key, now_iso())
         except TransportError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
-        except KeyStoreError as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from None
+        store.set(provider, key, now_iso())
         return _status(provider)
 
     @app.delete("/keys/{provider}", dependencies=extension_only)
     def delete_key(provider: str) -> dict[str, Any]:
         _provider(provider)
-        try:
-            store.delete(provider)
-        except KeyStoreError as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from None
+        store.delete(provider)
         return _status(provider)
 
     @app.post("/keys/{provider}/verify", dependencies=extension_only)

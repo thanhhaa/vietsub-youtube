@@ -335,7 +335,7 @@ def test_words_get_offset_and_clamp_across_parts(tmp_path: Path) -> None:
     assert all(a.start <= b.start for a, b in zip(all_words, all_words[1:]))
     # part_NN.json lưu words; chạy lại từ cache cho cùng kết quả
     import json
-    part0 = json.loads((tmp_path / "audio" / "part_00.json").read_text())
+    part0 = json.loads((tmp_path / "audio" / "part_00.json").read_text(encoding="utf-8"))
     assert part0["segments"][0]["words"][0]["text"] == "P0,"
     tr2 = WordTranscriber(durs)
     assert run(tmp_path, tools, tr2, dl).segments == out.segments and tr2.calls == []
@@ -346,7 +346,7 @@ def test_manifest_params_include_word_timestamps(tmp_path: Path) -> None:
 
     tools, dl = FakeTools(DUR), []
     run(tmp_path, tools, FakeTranscriber(DUR), dl)
-    manifest = json.loads((tmp_path / "audio" / "manifest.json").read_text())
+    manifest = json.loads((tmp_path / "audio" / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["params"]["word_timestamps"] is WORD_TIMESTAMPS is True
 
 
@@ -357,9 +357,9 @@ def test_old_manifest_without_word_param_resets_parts(tmp_path: Path) -> None:
     tools, dl = FakeTools(DUR), []
     run(tmp_path, tools, FakeTranscriber(DUR), dl)
     path = tmp_path / "audio" / "manifest.json"
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     del data["params"]["word_timestamps"]
-    path.write_text(json.dumps(data))
+    path.write_text(json.dumps(data), encoding="utf-8")
     tr = FakeTranscriber(DUR)
     run(tmp_path, tools, tr, dl)
     assert [k for k, _ in tr.calls] == [0, 1, 2] and len(dl) == 1
@@ -422,3 +422,33 @@ def test_ensure_full_audio_downloads_once(tmp_path: Path) -> None:
     assert full.name == "full.ogg" and full.exists() and not (tmp_path / "audio" / "source.webm").exists()
     ensure_full_audio(tmp_path / "audio", download=downloader(dl), tools=tools)
     assert len(dl) == 1 and tools.normalized == 1
+
+
+# --- gợi ý cài ffmpeg theo hệ điều hành và bảng mã (add-cross-platform-key-store D144) -------
+
+
+@pytest.mark.parametrize(("platform", "want", "unwanted"), [
+    ("darwin", "brew install ffmpeg", "winget"),
+    ("win32", "winget install", "brew"),
+    ("linux", "apt install ffmpeg", "brew"),
+])
+def test_missing_ffmpeg_hint_matches_os(platform: str, want: str, unwanted: str,
+                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scenario "Thiếu ffmpeg trên Windows"."""
+    from types import SimpleNamespace
+
+    from vietsub import transcribe
+
+    monkeypatch.setattr(transcribe, "sys", SimpleNamespace(platform=platform))
+    with pytest.raises(TranscriptionError) as info:
+        transcribe._run(["ffmpeg-khong-ton-tai-o-dau-ca"])
+    assert want in str(info.value) and unwanted not in str(info.value)
+
+
+def test_ffmpeg_output_is_read_as_utf8() -> None:
+    import sys
+
+    from vietsub.transcribe import _run
+
+    code = "import sys; sys.stdout.buffer.write('Tiếng Việt'.encode() + b'\\xff')"
+    assert _run([sys.executable, "-c", code]) == "Tiếng Việt\ufffd"

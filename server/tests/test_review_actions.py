@@ -99,7 +99,7 @@ def test_retranslate_partial_failure_keeps_successful_chunk(settings_factory, tm
         retranslate(s, VID, [5, 7], llm=FakeLLM(respond))
     tr = load_translation(VideoCache(s.cache_dir, VID))
     assert tr[5] == "Mới 5 loss gradient descent." and tr[7].startswith("Dòng 7")
-    cues = VideoResult.model_validate_json(VideoCache(s.cache_dir, VID).step_path("cues").read_text())
+    cues = VideoResult.model_validate_json(VideoCache(s.cache_dir, VID).step_path("cues").read_text(encoding="utf-8"))
     assert any(c.vi.startswith("Mới 5") for c in cues.cues)
 
 

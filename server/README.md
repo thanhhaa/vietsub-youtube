@@ -5,13 +5,17 @@ Thiết kế: `openspec/changes/add-vietsub-mvp/design.md`.
 
 ## Yêu cầu
 
-- macOS, [Homebrew](https://brew.sh), [uv](https://docs.astral.sh/uv/) (`brew install uv`).
-- `ffmpeg` — chỉ cần cho video không có phụ đề tác giả (nhánh transcription):
+- macOS, Windows hoặc Linux, [uv](https://docs.astral.sh/uv/).
+- `ffmpeg` — chỉ cần cho video không có phụ đề tác giả (nhánh transcription).
 
-  ```bash
-  brew install ffmpeg
-  ```
+  | | uv | ffmpeg |
+  |---|---|---|
+  | macOS ([Homebrew](https://brew.sh)) | `brew install uv` | `brew install ffmpeg` |
+  | Windows (winget) | `winget install --id=astral-sh.uv -e` | `winget install --id=Gyan.FFmpeg -e` |
+  | Linux (Debian/Ubuntu) | `curl -LsSf https://astral.sh/uv/install.sh \| sh` | `sudo apt install ffmpeg` |
 
+- Linux: Secret Service (vd. `sudo apt install gnome-keyring`) hoặc KWallet nếu muốn lưu key từ popup. Không có thì
+  đặt key trong `server/.env`.
 - OpenAI API key (xem bước 2).
 
 ## 1. Cài đặt
@@ -175,15 +179,27 @@ uv run vietsub refresh-stale                # hỏi y/N rồi làm mới lần l
 
 ## Key dịch vụ AI và tra từ (remove-glossary-add-word-lookup)
 
-Key của OpenAI, Deepgram, Rev.ai, AssemblyAI nhập ở tab **Dịch vụ AI** trong popup. Server cất key vào **macOS
-Keychain** (service `vietsub`); extension không lưu key ở đâu cả. Mọi job, lệnh `vietsub run`/`refresh-stale`, tra
-từ và kiểm tra key lấy key theo thứ tự **Keychain → `server/.env`**, chụp một lần lúc bắt đầu job. Key trong
-`server/.env` hiện ở popup với nguồn "từ `server/.env`" và không xoá được từ popup.
+Key của OpenAI, Deepgram, Rev.ai, AssemblyAI nhập ở tab **Dịch vụ AI** trong popup. Server cất key vào **kho key của
+hệ điều hành** (service `vietsub`, xem bảng dưới); extension không lưu key ở đâu cả. Mọi job, lệnh
+`vietsub run`/`refresh-stale`, tra từ và kiểm tra key lấy key theo thứ tự **kho key → `server/.env`**, chụp một lần lúc
+bắt đầu job. Key trong `server/.env` hiện ở popup với nguồn "từ `server/.env`" và không xoá được từ popup.
+
+| Hệ điều hành | Kho key | Chương trình khác của cùng người dùng đọc được không |
+|---|---|---|
+| macOS | macOS Keychain | Bị hỏi quyền, nếu server chạy bằng Python riêng (`setup-python.sh`, xem dưới) |
+| Windows | Windows Credential Manager | Đọc được. Windows bảo vệ theo tài khoản, không bảo vệ theo từng chương trình |
+| Linux | Secret Service (GNOME Keyring, KeePassXC…) hoặc KWallet | Thường đọc được khi kho đã mở khoá; Linux không bảo vệ theo từng chương trình |
+
+Server không bao giờ ghi key ra file: nếu `keyring` được cấu hình dùng kho khác (`PYTHON_KEYRING_BACKEND`,
+`keyringrc.cfg`) hoặc máy không có kho nào ở bảng trên thì `vietsub serve` cảnh báo một lần, popup khoá nút **Lưu**, và
+chỉ còn cách đặt key trong `server/.env`. Lỗi kho key trả 503 `{error, message}`: `key_store_unavailable` (không có
+kho) hoặc `key_store_error` (kho bị khoá, từ chối hoặc báo lỗi).
 
 Popup mã hoá key trước khi gửi: AES-GCM 256 cho key, khoá AES bọc bằng RSA-OAEP SHA-256 với public key của server
-(RSA 3072, private key nằm trong Keychain, mục `transport-private-key`).
+(RSA 3072). Private key chỉ nằm trong bộ nhớ của server và được tạo mới mỗi lần server chạy, không ghi ra kho key hay
+đĩa. Mục `transport-private-key` mà phiên bản cũ để lại trong kho key được xoá lúc server khởi động.
 
-**Python riêng cho vietsub.** Keychain tin theo *binary Python* đọc mục, không theo dự án. Nếu server chạy bằng Python
+**Python riêng cho vietsub (chỉ macOS).** Keychain tin theo *binary Python* đọc mục, không theo dự án. Nếu server chạy bằng Python
 dùng chung (Homebrew), một script lạ chạy bằng cùng Python đó, ví dụ repo demo tải từ GitHub, đọc được key mà không
 bị hỏi. Vì vậy hãy chạy một lần:
 
@@ -192,7 +208,7 @@ server/scripts/setup-python.sh   # cài Python vào ~/.vietsub/python, ký lại
 ```
 
 Chạy lại script khi muốn nâng cấp Python. Server chạy bằng Python khác vẫn hoạt động, nhưng log cảnh báo, và
-`GET /keys` trả `dedicated_python: false`. Khi macOS hỏi quyền Keychain cho mục `vietsub`, chỉ chọn **Always Allow** nếu
+`GET /keys` trả `dedicated_python: false` (ngoài macOS là `null`). Khi macOS hỏi quyền Keychain cho mục `vietsub`, chỉ chọn **Always Allow** nếu
 hộp hỏi hiện ngay sau khi bạn vừa chạy script hoặc vừa khởi động server. Nếu không rõ hộp hỏi từ đâu ra thì chọn
 **Deny**.
 
@@ -205,10 +221,10 @@ Các endpoint dưới đây chỉ nhận request có `Origin: chrome-extension:/
 
 | Method | Path | Mô tả | Chi phí |
 |---|---|---|---|
-| GET | `/keys` | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, default_lookup_model}`; `mask` = tối đa 6 ký tự đầu + `****` | $0 |
-| GET | `/keys/public-key` | `{public_key}` (SPKI base64) | $0 |
-| PUT | `/keys/{provider}` | `{wrapped_key, iv, ciphertext}` → cất vào Keychain; payload hỏng, `provider` lệch hoặc quá 5 phút → 400 | $0 |
-| DELETE | `/keys/{provider}` | xoá mục Keychain, trả trạng thái mới (về `.env` nếu có) | $0 |
+| GET | `/keys` | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, key_store: {label, available}, default_lookup_model}`; `mask` = tối đa 6 ký tự đầu + `****` | $0 |
+| GET | `/keys/public-key` | `{public_key}` (SPKI base64, đổi sau mỗi lần server khởi động) | $0 |
+| PUT | `/keys/{provider}` | `{wrapped_key, iv, ciphertext}` → cất vào kho key; payload hỏng, `provider` lệch hoặc quá 5 phút → 400; lỗi kho key → 503 | $0 |
+| DELETE | `/keys/{provider}` | xoá mục trong kho key, trả trạng thái mới (về `.env` nếu có); lỗi kho key → 503 | $0 |
 | POST | `/keys/{provider}/verify` | gửi request đọc tới dịch vụ (OpenAI `GET /v1/models`, Deepgram `GET /v1/projects`, Rev.ai `GET …/account`, AssemblyAI `GET /v2/transcript?limit=1`) → `{valid, reason, message}` | $0 |
 | POST | `/lookup` | `{text, sentence, src: "en", tgt: "vi", model?}` → `{lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error: no_key \| invalid_key \| quota \| rate_limit \| timeout \| bad_response, message}` | tốn phí rất nhỏ (một request ngắn) |
 
@@ -298,7 +314,9 @@ Tải file bằng dòng lệnh: `curl -OJ http://127.0.0.1:8765/videos/<id>/file
 ## Sự cố thường gặp
 
 - **yt-dlp lỗi sau khi YouTube thay đổi:** `uv lock --upgrade-package yt-dlp && uv sync`.
-- **`Không tìm thấy ffmpeg`:** `brew install ffmpeg`.
+- **`Không tìm thấy ffmpeg`:** cài theo bảng ở [Yêu cầu](#yêu-cầu); Windows cần mở lại terminal sau khi cài.
+- **`Máy này không có kho key mà vietsub dùng được`:** xem bảng kho key ở
+  [Key dịch vụ AI và tra từ](#key-dịch-vụ-ai-và-tra-từ-remove-glossary-add-word-lookup).
 - **`Chưa cấu hình key cho dịch vụ transcription nào`:** thêm ít nhất một key ở [mục 2.1](#21-dịch-vụ-transcription)
   vào `server/.env`, hoặc kiểm tra `VIETSUB_TRANSCRIBE_PROVIDERS`.
 - **`… vẫn lỗi tạm thời sau N lần gọi`:** dịch vụ đang chập chờn; chạy lại job sau (job bất đồng bộ sẽ hỏi tiếp job cũ).

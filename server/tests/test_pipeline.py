@@ -563,7 +563,7 @@ class InnerBoundaryTranscriber:
 
 
 def _sentences(settings: Settings) -> list[str]:
-    return [s["text"] for s in json.loads((settings.cache_dir / VID / "sentences.json").read_text())]
+    return [s["text"] for s in json.loads((settings.cache_dir / VID / "sentences.json").read_text(encoding="utf-8"))]
 
 
 def test_transcribed_cache_rerun_regroups_without_transcription(

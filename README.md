@@ -29,15 +29,15 @@ ngắt câu sai. Vietsub làm khác:
 
 | Thư mục | Vai trò | Công nghệ |
 |---|---|---|
-| [`server/`](server/README.md) | Pipeline lấy transcript → ghép câu → tóm tắt và danh sách thuật ngữ → dịch → chia cue; tra từ; kho key (macOS Keychain); CLI `vietsub`; API local tại `127.0.0.1:8765`; dashboard | Python 3.11+, uv, FastAPI, yt-dlp, OpenAI SDK, keyring, cryptography |
+| [`server/`](server/README.md) | Pipeline lấy transcript → ghép câu → tóm tắt và danh sách thuật ngữ → dịch → chia cue; tra từ; kho key của hệ điều hành; CLI `vietsub`; API local tại `127.0.0.1:8765`; dashboard | Python 3.11+, uv, FastAPI, yt-dlp, OpenAI SDK, keyring, cryptography |
 | [`extension/`](extension/README.md) | Chrome extension: phụ đề song ngữ trên player, tra từ và glossary của bạn, khung thuật ngữ, bảng Kiểm tra bản dịch, hộp phụ đề nổi, nhập key, nạp file `.srt`/`cues.json` khi không có server | Manifest V3, JavaScript thuần (không framework, không bundler) |
 | [`cloud/`](cloud/README.md) | (Tuỳ chọn) Worker chỉ đọc trên Cloudflare, xem dashboard và tải phụ đề từ mọi nơi | Cloudflare Workers, R2, Access |
 | `openspec/` | Spec và lịch sử thay đổi (proposal, design, tasks) theo quy trình [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Markdown |
 | `docs/` | Hướng dẫn API key, thiết lập cloud, ghi chú đánh giá chất lượng dịch | Markdown |
 
 ```
-YouTube ──yt-dlp──▶ server (Mac) ──OpenAI / ASR API──▶ ~/.vietsub/cache/<video_id>/  (en.srt, vi.srt, cues.json, review.md)
-                        │  127.0.0.1:8765          key: macOS Keychain (hoặc server/.env)
+YouTube ──yt-dlp──▶ server (local) ──OpenAI / ASR API──▶ ~/.vietsub/cache/<video_id>/  (en.srt, vi.srt, cues.json, review.md)
+                        │  127.0.0.1:8765          key: kho key của hệ điều hành (hoặc server/.env)
                         ├──▶ Chrome extension (overlay trên player YouTube, tra từ, glossary trong chrome.storage)
                         ├──▶ Dashboard local (/dashboard)
                         └──▶ (tuỳ chọn) Cloudflare R2 ──▶ Worker dashboard
@@ -47,9 +47,18 @@ YouTube ──yt-dlp──▶ server (Mac) ──OpenAI / ASR API──▶ ~/.vi
 
 ### Yêu cầu
 
-- macOS với [Homebrew](https://brew.sh) (đã dùng trên macOS; Linux có thể chạy được nhưng chưa thử).
-- [uv](https://docs.astral.sh/uv/): `brew install uv`. Python ≥ 3.11 do uv tự tải nếu thiếu.
-- `ffmpeg` (chỉ cần cho video không có phụ đề tác giả): `brew install ffmpeg`.
+- macOS, Windows hoặc Linux. Test tự động chạy trên cả ba; dùng hằng ngày mới chỉ trên macOS.
+- [uv](https://docs.astral.sh/uv/) (Python ≥ 3.11 do uv tự tải nếu thiếu) và `ffmpeg` (chỉ cần cho video không có phụ đề
+  tác giả):
+
+  | | uv | ffmpeg |
+  |---|---|---|
+  | macOS ([Homebrew](https://brew.sh)) | `brew install uv` | `brew install ffmpeg` |
+  | Windows (winget) | `winget install --id=astral-sh.uv -e` | `winget install --id=Gyan.FFmpeg -e` |
+  | Linux (Debian/Ubuntu) | `curl -LsSf https://astral.sh/uv/install.sh \| sh` | `sudo apt install ffmpeg` |
+
+- Linux: Secret Service (vd. `sudo apt install gnome-keyring`) hoặc KWallet để lưu key từ popup; không có thì đặt key trong
+  `server/.env`.
 - Google Chrome 116+ (hộp phụ đề nổi cần Document Picture-in-Picture).
 - OpenAI API key có bật billing (dịch, tra từ). Tuỳ chọn: key Deepgram, Rev.ai hoặc AssemblyAI để chép lời video không
   có phụ đề.
@@ -64,14 +73,14 @@ uv sync                      # tạo .venv và cài phụ thuộc
 uv run pytest -q             # mọi test chạy offline, không cần key thật
 ```
 
-Nên cài Python riêng cho vietsub để key trong Keychain không bị script khác đọc lén (xem
+Trên macOS, nên cài Python riêng cho vietsub để key trong Keychain không bị script khác đọc lén (xem
 [Rủi ro khi lưu key](#rủi-ro-khi-lưu-key)):
 
 ```bash
 scripts/setup-python.sh      # trong thư mục server/: Python riêng ở ~/.vietsub/python, ký lại, uv sync
 ```
 
-Tạo `server/.env` với quyền `600` và đặt ID của extension (lấy ở `chrome://extensions` sau bước 2; tab
+Tạo `server/.env` với quyền `600` (Windows: tạo file bằng editor) và đặt ID của extension (lấy ở `chrome://extensions` sau bước 2; tab
 **Dịch vụ AI** của popup hiện đúng dòng cần thêm):
 
 ```bash
@@ -79,9 +88,9 @@ Tạo `server/.env` với quyền `600` và đặt ID của extension (lấy ở
 # mở .env bằng editor, thêm dòng: VIETSUB_EXTENSION_ID=<id của extension>
 ```
 
-Key nhập ở tab **Dịch vụ AI** của popup (khuyên dùng; server cất vào macOS Keychain). Cách cũ vẫn dùng được: thêm
+Key nhập ở tab **Dịch vụ AI** của popup (khuyên dùng; server cất vào kho key của hệ điều hành). Cách cũ vẫn dùng được: thêm
 `OPENAI_API_KEY=sk-...` vào `server/.env` (chi tiết và các lưu ý an toàn: [`docs/api-key.md`](docs/api-key.md)). Nếu
-có cả hai, server dùng key trong Keychain.
+có cả hai, server dùng key trong kho key.
 
 Các biến tuỳ chọn (model, ngưỡng cảnh báo chi phí, thư mục xuất, đồng bộ Cloudflare…) liệt kê trong
 [`server/.env.example`](server/.env.example) và [`server/README.md`](server/README.md).
@@ -127,7 +136,20 @@ cd extension && node --test
 
 ## Rủi ro khi lưu key
 
-- **Keychain tin theo chương trình, không theo dự án.** Server chạy bằng Python dùng chung (Homebrew, uv mặc định) thì
+Key nhập từ popup nằm trong kho của hệ điều hành, mã hoá trên đĩa theo tài khoản người dùng. Mức bảo vệ trước chương
+trình khác chạy cùng tài khoản thì khác nhau:
+
+| Hệ điều hành | Kho key | Chương trình khác của cùng người dùng |
+|---|---|---|
+| macOS | macOS Keychain | Bị hỏi quyền, nếu server chạy bằng Python riêng (`scripts/setup-python.sh`) |
+| Windows | Windows Credential Manager | Đọc được key |
+| Linux | Secret Service (GNOME Keyring, KeePassXC…) hoặc KWallet | Thường đọc được key khi kho đã mở khoá |
+
+**Windows và Linux không bảo vệ theo từng chương trình:** không chạy code lạ trên cùng tài khoản, và đặt giới hạn chi
+tiêu cho key. Máy không có kho nào ở trên thì server không lưu key (không bao giờ ghi key ra file chữ thường); khi đó
+đặt key trong `server/.env`.
+
+- **macOS: Keychain tin theo chương trình, không theo dự án.** Server chạy bằng Python dùng chung (Homebrew, uv mặc định) thì
   mọi script khác chạy bằng cùng Python đó đọc được key mà macOS không hỏi. `scripts/setup-python.sh` cài Python riêng
   cho vietsub; script lạ chạy bằng Python khác sẽ bị macOS hỏi quyền. Server chạy mà chưa có Python riêng thì log và
   tab Dịch vụ AI nhắc. Giới hạn: code độc nhắm đúng vietsub mà gọi thẳng Python riêng đó vẫn đọc được.

@@ -22,7 +22,7 @@ from tests.test_api_keys import FakeHttp
 from tests.test_pipeline import CountingSource, Responder
 from tests.test_transport_crypto import encrypt_like_webcrypto
 from vietsub.api import create_app
-from vietsub.key_store import KeychainKeyStore
+from vietsub.key_store import OsKeyStore
 
 SECRET = "SECRET123"
 KEY = f"sk-test-{SECRET}"
@@ -61,7 +61,7 @@ def test_no_key_in_cache_export_logs_or_responses(
                                        "meaning": "Hàm mất mát"})
     responses: list[str] = []
     caplog.set_level(logging.DEBUG)
-    with TestClient(create_app(settings, key_store=KeychainKeyStore(), http=FakeHttp(200),
+    with TestClient(create_app(settings, key_store=OsKeyStore(fake_keyring), http=FakeHttp(200),
                                llm_factory=lambda key: (keys_used.append(key), lookup_llm)[1])) as client:
         public = client.get("/keys/public-key", headers=ORIGIN).json()["public_key"]
         body = encrypt_like_webcrypto(public, {"provider": "openai", "key": KEY,
@@ -88,7 +88,7 @@ def test_no_key_in_cache_export_logs_or_responses(
         responses.append(client.get(f"/subs/{VID}").text)
         responses.append(client.get("/videos").text)
 
-    # key thật sự được dùng (job và tra từ), lấy từ Keychain (giả)
+    # key thật sự được dùng (job và tra từ), lấy từ kho key (giả)
     assert len(keys_used) >= 2 and set(keys_used) == {KEY}  # job + tra từ
     assert fake_keyring.data[("vietsub", "openai")] == KEY
     # …nhưng không lọt ra đâu cả

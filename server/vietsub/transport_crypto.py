@@ -1,7 +1,8 @@
 """Giải mã key gửi từ popup (design D124).
 
-Cặp khoá RSA 3072 bit của server nằm trong kho key (`KeyStore`, mục `transport-private-key`, PEM);
-public key xuất dạng SPKI DER base64 cho Web Crypto `importKey("spki", …)`. Popup mã hoá lai:
+Cặp khoá RSA 3072 bit của server chỉ nằm trong bộ nhớ, tạo mới mỗi lần server chạy (D138): nó chỉ bảo vệ
+đường popup → server trong vài mili giây, không mã hoá dữ liệu nào được cất. Payload mã hoá bằng khoá của lần
+chạy trước bị từ chối; popup lấy public key mới ở mỗi lần "Lưu". Public key xuất dạng SPKI DER base64 cho Web Crypto `importKey("spki", …)`. Popup mã hoá lai:
 - `{provider, key, ts}` (JSON, `ts` = `Date.now()` tính bằng ms) mã hoá bằng AES-GCM 256, IV 12 byte;
   Web Crypto trả `ciphertext || tag` (tag 16 byte), đúng định dạng `AESGCM.decrypt` cần;
 - khoá AES thô (32 byte) bọc bằng RSA-OAEP, MGF1 + SHA-256, không label.
@@ -23,9 +24,6 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import BaseModel, ConfigDict, SecretStr
 
-from vietsub.key_store import KeyStore
-
-PRIVATE_KEY_BLOB = "transport-private-key"
 RSA_BITS = 3072
 MAX_SKEW_MS = 5 * 60 * 1000  # chặn phát lại: `ts` lệch quá 5 phút bị từ chối
 OAEP = padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None)
@@ -64,31 +62,16 @@ def _b64(value: str, *, length: int | None = None) -> bytes:
 
 
 class TransportKeys:
-    """Cặp khoá vận chuyển: tạo lần đầu rồi cất vào kho key, giữ bản đã nạp trong bộ nhớ."""
+    """Cặp khoá vận chuyển: tạo khi được hỏi lần đầu, chỉ giữ trong bộ nhớ của instance này (D138)."""
 
-    def __init__(self, store: KeyStore) -> None:
-        self._store = store
+    def __init__(self) -> None:
         self._lock = threading.Lock()
         self._private: rsa.RSAPrivateKey | None = None
 
     def private_key(self) -> rsa.RSAPrivateKey:
         with self._lock:
             if self._private is None:
-                pem = self._store.get_blob(PRIVATE_KEY_BLOB)
-                if pem:
-                    loaded = serialization.load_pem_private_key(pem.encode("ascii"), password=None)
-                    if not isinstance(loaded, rsa.RSAPrivateKey):  # pragma: no cover
-                        raise TransportError("Khoá vận chuyển trong Keychain không phải RSA.")
-                    self._private = loaded
-                else:
-                    key = rsa.generate_private_key(public_exponent=65537, key_size=RSA_BITS)
-                    pem_bytes = key.private_bytes(
-                        serialization.Encoding.PEM,
-                        serialization.PrivateFormat.PKCS8,
-                        serialization.NoEncryption(),
-                    )
-                    self._store.set_blob(PRIVATE_KEY_BLOB, pem_bytes.decode("ascii"))
-                    self._private = key
+                self._private = rsa.generate_private_key(public_exponent=65537, key_size=RSA_BITS)
             return self._private
 
     def public_key_b64(self) -> str:

@@ -5,7 +5,9 @@
  * - "Lưu": lấy public key của server, mã hoá lai bằng Web Crypto (AES-GCM 256 cho `{provider, key, ts}`, khoá AES
  *   bọc bằng RSA-OAEP SHA-256), gửi payload đã mã hoá; ô nhập được xoá trắng ngay, hàng chỉ hiện dạng che do server
  *   trả. Ô rỗng không gửi gì.
- * - "Xoá" chỉ gỡ key trong Keychain; key từ `server/.env` không có nút "Xoá". "Kiểm tra" nhờ server gửi request đọc.
+ * - "Xoá" chỉ gỡ key trong kho key; key từ `server/.env` không có nút "Xoá". "Kiểm tra" nhờ server gửi request đọc.
+ * - Tên kho key (macOS Keychain, Windows Credential Manager…) lấy từ `key_store.label` của server (D141). Kho không dùng
+ *   được → báo cách khắc phục và khoá "Lưu"; "Kiểm tra" vẫn dùng được với key trong `server/.env`.
  * - Server tắt → báo cần chạy server, mọi nút và ô bị vô hiệu. Server từ chối origin (403 D125) → chỉ dòng
  *   `VIETSUB_EXTENSION_ID=<id của extension>` cần thêm vào `server/.env`.
  * - Cài đặt không bí mật `aiSettings = {targetLang, lookupModel}` ở `chrome.storage.local`.
@@ -24,6 +26,12 @@
   const PYTHON_HINT =
     "Server đang chạy bằng Python dùng chung, script khác chạy cùng Python đọc được key trong Keychain. " +
     "Chạy server/scripts/setup-python.sh rồi khởi động lại server.";
+  const DEFAULT_STORE_LABEL = "kho key của hệ điều hành"; // server cũ không trả `key_store`
+  const NO_STORE_HINT =
+    "Máy chạy server chưa có kho key mà vietsub dùng được nên không lưu được key ở đây.\n" +
+    "Linux: cài và mở khoá Secret Service (vd. sudo apt install gnome-keyring) hoặc KWallet rồi khởi động lại server. " +
+    "Nếu đã đặt PYTHON_KEYRING_BACKEND hoặc keyringrc.cfg thì bỏ cấu hình đó.\n" +
+    "Hoặc đặt key trong server/.env (vd. OPENAI_API_KEY=…) rồi khởi động lại server.";
   const ORIGIN_CODES = new Set(["extension_id_missing", "forbidden_origin"]);
 
   /** Server từ chối vì `VIETSUB_EXTENSION_ID` trống/khác (D125): chỉ đúng dòng cần thêm vào `server/.env`. */
@@ -88,7 +96,7 @@
 
   /**
    * @param {{doc: Document, els: {list: Element, notice: Element, target: HTMLSelectElement,
-   *          model: HTMLInputElement, modelMsg: Element}, send: (msg: object) => Promise<{ok: boolean, result?: any,
+   *          model: HTMLInputElement, modelMsg: Element, storeLabel?: Element}, send: (msg: object) => Promise<{ok: boolean, result?: any,
    *          error?: any}>, storage: {get: Function, set: Function}, crypto?: Crypto, now?: () => number,
    *          extensionId?: string}} deps (`extensionId`: hiện trong gợi ý khi server từ chối origin)
    */
@@ -98,6 +106,8 @@
     const rows = new Map(); // provider → {status, input, msg, save, verify, del, toggle, state}
     let serverUp = false;
     let busy = false;
+    let storeLabel = DEFAULT_STORE_LABEL;
+    let storeAvailable = true;
 
     function el(tag, cls, text) {
       const node = doc.createElement(tag);
@@ -124,7 +134,7 @@
       row.status.textContent = st.text;
       row.status.className = `key-status ${st.cls}`.trim();
       const off = !serverUp || busy;
-      row.input.disabled = row.save.disabled = row.toggle.disabled = off;
+      row.input.disabled = row.save.disabled = row.toggle.disabled = off || !storeAvailable;
       row.verify.disabled = off || !(row.state.status && row.state.status.present);
       row.del.hidden = !(row.state.status && row.state.status.source === "keychain");
       row.del.disabled = off;
@@ -195,7 +205,22 @@
     function errorText(res) {
       const err = (res && res.error) || {};
       if (err.kind === "unreachable") return "Không kết nối được server local.";
+      if (err.code === "key_store_error") return `${err.message || "Kho key bị khoá hoặc từ chối."} Mở khoá kho key rồi thử lại.`;
       return err.message || "Lỗi không rõ.";
+    }
+
+    /** Trạng thái kho key từ server (D141); server cũ không có trường này → coi như dùng được. */
+    function applyStore(store) {
+      storeLabel = (store && store.label) || DEFAULT_STORE_LABEL;
+      storeAvailable = !store || store.available !== false;
+      if (els.storeLabel) els.storeLabel.textContent = storeLabel;
+    }
+
+    /** Lưu/xoá bị từ chối vì máy không có kho key: khoá "Lưu" và nêu cách khắc phục. */
+    function noteStoreError(res) {
+      if (!res || !res.error || res.error.code !== "key_store_unavailable") return;
+      applyStore({ label: null, available: false });
+      setNotice([NO_STORE_HINT]);
     }
 
     /** Tải trạng thái từ server. Server tắt → báo và vô hiệu mọi nút. */
@@ -212,7 +237,8 @@
       }
       serverUp = true;
       for (const st of res.result.keys || []) applyStatus(st);
-      setNotice([res.result.dedicated_python === false ? PYTHON_HINT : ""]);
+      applyStore(res.result.key_store);
+      setNotice([storeAvailable ? "" : NO_STORE_HINT, res.result.dedicated_python === false ? PYTHON_HINT : ""]);
       if (typeof res.result.default_lookup_model === "string") els.model.placeholder = res.result.default_lookup_model;
       renderAll();
       return true;
@@ -231,7 +257,7 @@
 
     async function onSave(provider) {
       const row = rows.get(provider);
-      if (busy || !serverUp) return;
+      if (busy || !serverUp || !storeAvailable) return;
       let key = row.input.value.trim();
       if (!key) {
         setMsg(row, "Cần nhập key trước khi lưu.", "bad");
@@ -251,11 +277,12 @@
           key = null; // không giữ key trong biến sau khi mã hoá
           const res = await send({ type: "putKey", provider, payload });
           if (!res || !res.ok) {
+            noteStoreError(res);
             setMsg(row, `Không lưu được: ${errorText(res)}`, "bad");
             return;
           }
           applyStatus(res.result);
-          setMsg(row, "Đã lưu vào Keychain.", "ok");
+          setMsg(row, `Đã lưu vào ${storeLabel}.`, "ok");
         } catch (_) {
           key = null;
           setMsg(row, "Không mã hoá được key để gửi tới server.", "bad");
@@ -285,11 +312,13 @@
       await withBusy(async () => {
         const res = await send({ type: "deleteKey", provider });
         if (!res || !res.ok) {
+          noteStoreError(res);
           setMsg(row, `Không xoá được: ${errorText(res)}`, "bad");
           return;
         }
         applyStatus(res.result);
-        setMsg(row, res.result.present ? "Đã xoá khỏi Keychain; đang dùng key trong server/.env." : "Đã xoá.", "");
+        const rest = res.result.present ? "; đang dùng key trong server/.env" : "";
+        setMsg(row, `Đã xoá khỏi ${storeLabel}${rest}.`, "");
       });
     }
 
@@ -329,7 +358,7 @@
     return { refresh, loadAiSettings, saveAiSettings, rows, onSave, onVerify, onDelete };
   }
 
-  const api = { encryptKey, statusText, normalizeAiSettings, createKeysTab, originHint, AI_SETTINGS_KEY, SERVER_HINT, PYTHON_HINT };
+  const api = { encryptKey, statusText, normalizeAiSettings, createKeysTab, originHint, AI_SETTINGS_KEY, SERVER_HINT, PYTHON_HINT, NO_STORE_HINT, DEFAULT_STORE_LABEL };
   root.VietsubPopupKeys = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 
@@ -343,6 +372,7 @@
         target: document.getElementById("ai-target"),
         model: document.getElementById("ai-model"),
         modelMsg: document.getElementById("ai-model-msg"),
+        storeLabel: document.getElementById("keys-store-label"),
       },
       send: (msg) => new Promise((resolve) => chrome.runtime.sendMessage(msg, (res) => resolve(res || { ok: false, error: {} }))),
       storage: chrome.storage.local,

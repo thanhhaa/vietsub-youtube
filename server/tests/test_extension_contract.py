@@ -63,7 +63,7 @@ def extension_requests() -> list[dict[str, Any]]:
     if node is None:
         pytest.skip("không có node")
     out = subprocess.run([node, "-e", DUMP_REQUESTS_JS, EXT], cwd=EXTENSION_DIR, capture_output=True,
-                         text=True, timeout=30, check=True)
+                         text=True, encoding="utf-8", timeout=30, check=True)
     calls: list[dict[str, Any]] = json.loads(out.stdout)
     return calls
 

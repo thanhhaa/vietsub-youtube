@@ -5,6 +5,7 @@ remove-glossary-add-word-lookup D121, D123)."""
 from __future__ import annotations
 
 import argparse
+import io
 import logging
 import signal
 import sys
@@ -357,7 +358,7 @@ RunFn = Callable[[Settings, str], PipelineResult]
 
 
 def with_keys(settings: Settings) -> Settings:
-    """Key cho lệnh dòng lệnh: Keychain → `server/.env`, chụp một lần (D117)."""
+    """Key cho lệnh dòng lệnh: kho key → `server/.env`, chụp một lần (D117)."""
     from vietsub.key_store import make_key_store, resolved_settings
 
     return resolved_settings(make_key_store(settings), settings)
@@ -451,7 +452,15 @@ def cmd_serve(settings: Settings) -> int:
     return 0
 
 
+def use_utf8_output() -> None:
+    """In được tiếng Việt khi bảng mã mặc định không phải UTF-8 (console/pipe trên Windows, D144)."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):  # pytest và IDE có thể thay bằng loại khác
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    use_utf8_output()
     parser = build_parser()
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")

@@ -65,7 +65,10 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class FakeKeyring:
-    """Backend `keyring` trong bộ nhớ: không test nào đụng Keychain thật (D108, task 4.1)."""
+    """Backend `keyring` trong bộ nhớ: không test nào đụng kho key thật (D108, task 4.1).
+
+    Mang tên module/lớp của backend macOS để qua được danh sách kho cho phép (D140).
+    """
 
     priority = 1
 
@@ -87,6 +90,9 @@ class FakeKeyring:
 
     def get_credential(self, service: str, username: str | None) -> None:  # pragma: no cover
         return None
+
+
+FakeKeyring.__module__, FakeKeyring.__qualname__ = "keyring.backends.macOS", "Keyring"
 
 
 @pytest.fixture(autouse=True)

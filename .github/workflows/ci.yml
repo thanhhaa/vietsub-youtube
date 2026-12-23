@@ -1,0 +1,110 @@
+# Test server + extension trên ba hệ điều hành, kèm kho key thật bằng key giả (add-cross-platform-key-store D142, D143).
+# Không dùng secret nào. `server/tests/test_workflows.py` soát file này.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Cài phụ thuộc server
+        working-directory: server
+        run: uv sync --locked
+
+      - name: Test server
+        working-directory: server
+        run: uv run --locked pytest -q -rs
+
+      - name: Test extension
+        working-directory: extension
+        run: node --test
+
+      # --- kho key thật, key giả, tên mục ngẫu nhiên ---
+      - name: Kho key thật (Windows Credential Manager)
+        if: runner.os == 'Windows'
+        working-directory: server
+        env:
+          VIETSUB_TEST_REAL_KEYRING: "1"
+        run: uv run --locked pytest tests_real -v -s -rs
+
+      - name: Kho key thật (macOS Keychain tạm, đã mở khoá)
+        if: runner.os == 'macOS'
+        working-directory: server
+        env:
+          VIETSUB_TEST_REAL_KEYRING: "1"
+        run: |
+          security create-keychain -p "" vietsub-ci.keychain
+          security set-keychain-settings vietsub-ci.keychain
+          security unlock-keychain -p "" vietsub-ci.keychain
+          security list-keychains -d user -s vietsub-ci.keychain
+          security default-keychain -d user -s vietsub-ci.keychain
+          uv run --locked pytest tests_real -v -s -rs
+
+      - name: Cài gnome-keyring
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gnome-keyring dbus
+
+      - name: Kho key thật (Secret Service, gnome-keyring đã mở khoá)
+        if: runner.os == 'Linux'
+        working-directory: server
+        env:
+          VIETSUB_TEST_REAL_KEYRING: "1"
+        run: |
+          dbus-run-session -- bash -c '
+            set -euo pipefail
+            printf "\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            uv run --locked pytest tests_real -v -s -rs
+          '
+
+      - name: Máy không có kho key (không D-Bus)
+        if: runner.os == 'Linux'
+        working-directory: server
+        env:
+          VIETSUB_TEST_REAL_KEYRING: "1"
+          VIETSUB_TEST_NO_KEYRING: "1"
+        run: env -u DBUS_SESSION_BUS_ADDRESS uv run --locked pytest tests_real -v -s -rs
+
+  cloud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: cloud/.node-version
+      - name: Test cloud
+        working-directory: cloud
+        run: |
+          npm ci --ignore-scripts
+          npm test

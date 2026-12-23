@@ -59,7 +59,7 @@ def test_silences_cached_and_measured_once(tmp_path: Path) -> None:
     assert load_silences(audio, tools, -30.0, 0.25) == [(1.0, 1.5), (3.0, 3.4)]
     assert load_silences(audio, tools, -30.0, 0.25) == [(1.0, 1.5), (3.0, 3.4)]
     assert tools.calls == 1
-    saved = json.loads((audio / "silences.json").read_text())
+    saved = json.loads((audio / "silences.json").read_text(encoding="utf-8"))
     assert saved["params"] == {"noise_db": -30.0, "min_seconds": 0.25}
     load_silences(audio, tools, -30.0, 0.5)  # đổi ngưỡng → đo lại
     assert tools.calls == 2

@@ -51,10 +51,11 @@ context: |
   Quy ước code:
   - Python: type hints đầy đủ, pydantic cho mọi cấu trúc dữ liệu trao đổi, pytest cho test.
   - Không gọi mạng thật trong unit test (OpenAI, Deepgram, Rev.ai, AssemblyAI, YouTube, R2)
-    — mock tại ranh giới; không đụng Keychain thật (dùng MemoryKeyStore hoặc backend
-    keyring giả); ở extension mock fetch, chrome.* và speechSynthesis.
-  - API key / access token chỉ nằm ở server, lưu qua interface KeyStore (hiện là macOS
-    Keychain, nhập qua tab "Dịch vụ AI") hoặc trong server/.env; thứ tự dùng: KeyStore
+    — mock tại ranh giới; không đụng kho key thật (dùng MemoryKeyStore hoặc backend
+    keyring giả; test kho thật nằm riêng ở server/tests_real/); ở extension mock fetch, chrome.* và speechSynthesis.
+  - API key / access token chỉ nằm ở server, lưu qua interface KeyStore (kho key của
+    hệ điều hành: macOS Keychain, Windows Credential Manager, Secret Service/KWallet; nhập qua tab
+    "Dịch vụ AI") hoặc trong server/.env; thứ tự dùng: KeyStore
     rồi .env.
   - Extension không lưu key và không bao giờ nhận lại key. Key người dùng nhập được mã hoá
     bằng public key của server ngay trong popup trước khi gửi. Server chỉ trả dạng che

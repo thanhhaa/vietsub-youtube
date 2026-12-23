@@ -222,7 +222,7 @@ def test_ignore_then_restore_per_video(tmp_path: Path) -> None:
     assert report_a.open == before - 1 and report_a.ignored == 1  # type: ignore[attr-defined]
     assert "foreign_script" not in report_a.counts  # type: ignore[attr-defined]
     assert report_b.open == before  # type: ignore[attr-defined]
-    assert json.loads(a.review_state_path.read_text())["ignored"] == [key]
+    assert json.loads(a.review_state_path.read_text(encoding="utf-8"))["ignored"] == [key]
 
     a.set_ignored(key, False)
     assert _review(a.load_ignored()).open == before  # type: ignore[attr-defined]

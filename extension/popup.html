@@ -352,7 +352,7 @@
     </section>
   </main>
 
-  <!-- Tab Dịch vụ AI: key cất ở server (Keychain), không lưu trong extension (ai-providers, D108, D124) -->
+  <!-- Tab Dịch vụ AI: key cất ở server (kho key của hệ điều hành), không lưu trong extension (ai-providers, D108, D124) -->
   <main id="panel-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
     <div class="col">
       <section>
@@ -379,7 +379,7 @@
         <h2 class="group-title">KEY ĐƯỢC CẤT Ở ĐÂU</h2>
         <div class="group">
           <div class="row">
-            <p class="hint">Key được mã hoá trước khi gửi tới server local, rồi cất trong macOS Keychain của máy này. Extension không lưu key và không xem lại được key đã lưu. Key trong <code>server/.env</code> vẫn dùng được nhưng không xoá được ở đây.</p>
+            <p class="hint">Key được mã hoá trước khi gửi tới server local, rồi cất trong <span id="keys-store-label">kho key của hệ điều hành</span> của máy chạy server. Extension không lưu key và không xem lại được key đã lưu. Key trong <code>server/.env</code> vẫn dùng được nhưng không xoá được ở đây.</p>
           </div>
         </div>
       </section>
