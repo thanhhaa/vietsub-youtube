@@ -249,10 +249,13 @@ sau khi tải lại trang hay mở lại Chrome. Server không giữ bản nào.
 Tab **Dịch vụ AI** của popup.
 
 - **Key**: mỗi dịch vụ một hàng (OpenAI cho dịch, tra từ và Whisper; Deepgram, Rev.ai, AssemblyAI cho chép lời).
-  - **Lưu** mã hoá key ngay trong popup rồi gửi tới server local; server cất vào macOS Keychain. Ô nhập được xoá trắng
-    ngay, hàng chỉ hiện dạng che (6 ký tự đầu + `****`). Extension không lưu và không xem lại được key.
+  - **Lưu** mã hoá key ngay trong popup rồi gửi tới server local; server cất vào kho key của hệ điều hành
+    (macOS Keychain, Windows Credential Manager, Secret Service hoặc KWallet). Ô nhập được xoá trắng ngay, hàng chỉ
+    hiện dạng che (6 ký tự đầu + `****`). Extension không lưu và không xem lại được key.
   - **Kiểm tra** nhờ server gọi thử dịch vụ.
-  - **Xoá** gỡ key khỏi Keychain. Key đặt trong `server/.env` vẫn dùng được nhưng không có nút Xoá.
+  - **Xoá** gỡ key khỏi kho key. Key đặt trong `server/.env` vẫn dùng được nhưng không có nút Xoá.
+  - Máy chạy server không có kho key (vd. Linux chưa cài Secret Service): tab nêu cách khắc phục và khoá nút **Lưu**;
+    **Kiểm tra** vẫn dùng được với key trong `server/.env`.
 - **Tra từ**: ngôn ngữ đích (hiện có tiếng Việt) và model (để trống là dùng model mặc định của server).
 - Server tắt thì tab báo cần chạy server và khoá mọi nút. Server từ chối extension (thiếu hoặc sai
   `VIETSUB_EXTENSION_ID`) thì tab hiện đúng dòng cần thêm vào `server/.env`.

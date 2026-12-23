@@ -1,21 +1,26 @@
-"""Kho key (task 4.1, design D108, D117): Keychain qua `keyring` giả và `MemoryKeyStore`."""
+"""Kho key (design D108, D117, D138–D141): `OsKeyStore` qua `keyring` giả và `MemoryKeyStore`."""
 
 from __future__ import annotations
 
+import os
+import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from pydantic import SecretStr
 
 from tests.conftest import FakeKeyring, SettingsFactory
 from vietsub import key_store as ks
-from vietsub.key_store import KeychainKeyStore, KeyStore, MemoryKeyStore
+from vietsub.key_store import KeyStore, MemoryKeyStore, OsKeyStore
 
 SERVER_DIR = Path(__file__).resolve().parent.parent
 
 STORES: dict[str, Callable[[], KeyStore]] = {
-    "keychain": KeychainKeyStore,
+    "os": lambda: OsKeyStore(FakeKeyring()),
     "memory": MemoryKeyStore,
 }
 
@@ -47,10 +52,15 @@ def test_contract_providers_are_independent(store: KeyStore) -> None:
     assert store.get("revai") is not None
 
 
-def test_contract_blob(store: KeyStore) -> None:
-    assert store.get_blob("transport-private-key") is None
-    store.set_blob("transport-private-key", "PEM")
-    assert store.get_blob("transport-private-key") == "PEM"
+def test_contract_delete_blob() -> None:
+    fake = FakeKeyring()
+    fake.data[("vietsub", "transport-private-key")] = "PEM"
+    memory = MemoryKeyStore()
+    memory.blobs["transport-private-key"] = "PEM"
+    for store in (OsKeyStore(fake), memory):
+        assert store.delete_blob("transport-private-key") is True
+        assert store.delete_blob("transport-private-key") is False
+    assert fake.data == {} and memory.blobs == {}
 
 
 def test_contract_unknown_provider_rejected(store: KeyStore) -> None:
@@ -60,26 +70,247 @@ def test_contract_unknown_provider_rejected(store: KeyStore) -> None:
         store.set("whisper", SecretStr("x"), "t")
 
 
-# --- Keychain qua backend giả ------------------------------------------------------
+# --- kho key của hệ điều hành qua backend giả ------------------------------------------
 
 
-def test_keychain_uses_vietsub_service(fake_keyring: FakeKeyring) -> None:
-    KeychainKeyStore().set("openai", SecretStr("sk-abc"), "t")
+def test_os_store_uses_vietsub_service(fake_keyring: FakeKeyring) -> None:
+    OsKeyStore(fake_keyring).set("openai", SecretStr("sk-abc"), "t")
     assert fake_keyring.data[("vietsub", "openai")] == "sk-abc"
     assert fake_keyring.data[("vietsub-meta", "openai")] == "t"
 
 
-def test_keychain_error_does_not_leak(monkeypatch: pytest.MonkeyPatch) -> None:
-    import keyring
+class WeirdOsError(Exception):
+    """Như `pywintypes.error` hay lỗi D-Bus: không kế thừa `KeyringError`."""
+
+
+class BrokenKeyring(FakeKeyring):
+    error: type[Exception] = WeirdOsError
+
+    def _boom(self, *args: object) -> Any:
+        raise self.error("sk-proj-" + "SECRET" + " in message")  # tách chuỗi: traceback in cả dòng mã nguồn
+
+    get_password = set_password = delete_password = _boom  # type: ignore[assignment]
+
+
+@pytest.mark.parametrize("error_is_keyring", [False, True])
+@pytest.mark.parametrize("call", [
+    lambda s: s.get("openai"),
+    lambda s: s.updated_at("openai"),
+    lambda s: s.set("openai", SecretStr("sk-proj-" + "SECRET"), "t"),
+    lambda s: s.delete("openai"),
+    lambda s: s.delete_blob("transport-private-key"),
+], ids=["get", "updated_at", "set", "delete", "delete_blob"])
+def test_backend_error_does_not_leak(call: Callable[[KeyStore], object], error_is_keyring: bool) -> None:
+    """Scenario "Hệ điều hành báo lỗi khi ghi": lỗi lạ đổi thành `KeyStoreError`, không chứa lỗi gốc."""
+    import traceback
+
     import keyring.errors
 
-    def boom(*args: object) -> None:
-        raise keyring.errors.KeyringError("sk-proj-SECRET in message")
-
-    monkeypatch.setattr(keyring, "set_password", boom)
+    backend = BrokenKeyring()
+    if error_is_keyring:
+        backend.error = keyring.errors.KeyringError
     with pytest.raises(ks.KeyStoreError) as info:
-        KeychainKeyStore().set("openai", SecretStr("sk-proj-SECRET"), "t")
-    assert "SECRET" not in str(info.value)
+        call(OsKeyStore(backend))
+    assert info.value.code == "key_store_error"
+    assert "SECRET" not in str(info.value) and "macOS Keychain" in str(info.value)
+    assert "SECRET in message" not in "".join(traceback.format_exception(info.value))
+
+
+@pytest.mark.parametrize("still_readable", [True, False])
+def test_denied_delete_is_not_reported_as_missing(still_readable: bool) -> None:
+    """macOS ném `PasswordDeleteError` cả khi bị từ chối: không được trả `False` ("không có mục")."""
+    import keyring.errors
+
+    class Denied(FakeKeyring):
+        def delete_password(self, service: str, username: str) -> None:
+            raise keyring.errors.PasswordDeleteError("denied SECRET")
+
+        def get_password(self, service: str, username: str) -> str | None:
+            if not still_readable:
+                raise keyring.errors.KeyringLocked("locked SECRET")
+            return super().get_password(service, username)
+
+    fake = Denied()
+    fake.data[("vietsub", "openai")] = "sk-proj-SECRET"
+    with pytest.raises(ks.KeyStoreError) as info:
+        OsKeyStore(fake).delete("openai")
+    assert "SECRET" not in str(info.value) and "khoá" in str(info.value)
+    assert fake.data[("vietsub", "openai")] == "sk-proj-SECRET"
+
+
+# --- danh sách kho được phép (D140) ---------------------------------------------------
+
+
+def backend_class(module: str, name: str, base: type = FakeKeyring) -> type:
+    return type(name, (base,), {"__module__": module, "__qualname__": name})
+
+
+class PlainBase:
+    """Backend giả không mang danh tính của kho được phép nào (FakeKeyring mang danh macOS)."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def get_password(self, service: str, username: str) -> str | None:
+        self.calls.append("get")
+        return None
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        self.calls.append("set")
+
+    def delete_password(self, service: str, username: str) -> None:
+        self.calls.append("delete")
+
+
+ALLOWED = [
+    ("keyring.backends.macOS", "Keyring", "macOS Keychain"),
+    ("keyring.backends.Windows", "WinVaultKeyring", "Windows Credential Manager"),
+    ("keyring.backends.SecretService", "Keyring", "Secret Service"),
+    ("keyring.backends.libsecret", "Keyring", "Secret Service"),
+    ("keyring.backends.kwallet", "DBusKeyring", "KWallet"),
+]
+REJECTED = [
+    ("keyring.backends.fail", "Keyring"),
+    ("keyring.backends.null", "Keyring"),
+    ("keyrings.alt.file", "PlaintextKeyring"),
+    ("keyrings.alt.file", "EncryptedKeyring"),
+]
+
+
+def use_backend(monkeypatch: pytest.MonkeyPatch, backend: object) -> None:
+    import keyring
+
+    monkeypatch.setattr(keyring, "get_keyring", lambda: backend)
+
+
+@pytest.mark.parametrize(("module", "name", "label"), ALLOWED)
+def test_allowed_backends(module: str, name: str, label: str, monkeypatch: pytest.MonkeyPatch,
+                          settings_factory: SettingsFactory) -> None:
+    parent = backend_class(module, name, PlainBase)
+    for cls in (parent, backend_class("somewhere", "Child", parent)):  # lớp con, vd. KWallet 4
+        use_backend(monkeypatch, cls())
+        store = ks.make_key_store(settings_factory())
+        assert store.available is True and store.label == label
+
+
+def test_allowed_names_exist_in_keyring() -> None:
+    """Tên lớp trong danh sách khớp mã nguồn `keyring` đang cài (đổi tên ở bản mới → test đỏ)."""
+    from importlib.util import find_spec
+
+    for module, name in [*ks.ALLOWED_BACKENDS, ks.CHAINER_BACKEND]:
+        spec = find_spec(module)
+        assert spec is not None and spec.origin is not None
+        assert f"class {name}(" in Path(spec.origin).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(("module", "name"), REJECTED)
+def test_other_backends_are_unavailable(module: str, name: str, monkeypatch: pytest.MonkeyPatch,
+                                        settings_factory: SettingsFactory) -> None:
+    """Scenario "Cấu hình chỉ tới kho chữ thường": không gọi kho đó, kể cả để đọc."""
+    backend: Any = backend_class(module, name, PlainBase)()
+    use_backend(monkeypatch, backend)
+    store = ks.make_key_store(settings_factory())
+    assert store.available is False and store.label is None
+    for call in (lambda: store.get("openai"), lambda: store.set("openai", SecretStr("sk-x"), "t"),
+                 lambda: store.delete("openai"), lambda: store.updated_at("openai")):
+        with pytest.raises(ks.KeyStoreUnavailable) as info:
+            call()
+        assert info.value.code == "key_store_unavailable" and "server/.env" in str(info.value)
+    assert backend.calls == []
+
+
+def test_real_fail_and_null_backends_rejected() -> None:
+    from keyring.backends import fail, null
+
+    assert ks.backend_label(fail.Keyring()) is None and ks.backend_label(null.Keyring()) is None
+
+
+def test_broken_keyring_configuration_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`PYTHON_KEYRING_BACKEND` trỏ tới module không có thật → `get_keyring()` ném lỗi."""
+    import keyring
+
+    def boom() -> Any:
+        raise ModuleNotFoundError("keyrings.nowhere")
+
+    monkeypatch.setattr(keyring, "get_keyring", boom)
+    assert ks.find_backend() is None
+
+
+def chainer(*backends: object) -> Any:
+    obj = backend_class(*ks.CHAINER_BACKEND, PlainBase)()
+    obj.backends = list(backends)
+    return obj
+
+
+def test_chainer_uses_only_allowed_backend(monkeypatch: pytest.MonkeyPatch, settings_factory: SettingsFactory) -> None:
+    plain: Any = backend_class("keyrings.alt.file", "PlaintextKeyring", PlainBase)()
+    secret: Any = backend_class("keyring.backends.SecretService", "Keyring", PlainBase)()
+    chain = chainer(plain, secret)
+    use_backend(monkeypatch, chain)
+    store = ks.make_key_store(settings_factory())
+    assert store.label == "Secret Service"
+    store.set("openai", SecretStr("sk-x"), "t")
+    store.get("openai")
+    assert plain.calls == [] and chain.calls == [] and secret.calls == ["set", "set", "get"]
+
+
+def test_chainer_without_allowed_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_backend(monkeypatch, chainer(backend_class("keyrings.alt.file", "PlaintextKeyring", PlainBase)()))
+    assert ks.find_backend() is None
+
+
+# --- cảnh báo thiếu kho (D141) ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(("platform", "hint"), [("linux", "gnome-keyring"), ("win32", "PYTHON_KEYRING_BACKEND"),
+                                                ("darwin", "PYTHON_KEYRING_BACKEND")])
+def test_missing_store_warns_once(platform: str, hint: str, monkeypatch: pytest.MonkeyPatch,
+                                  settings_factory: SettingsFactory, caplog: pytest.LogCaptureFixture) -> None:
+    """Scenario "Cảnh báo không lặp" và "Máy không có kho key": key trong `.env` vẫn dùng được."""
+    monkeypatch.setattr(ks, "_no_store_warning", threading.Event())
+    monkeypatch.setattr(ks, "sys", SimpleNamespace(platform=platform, executable=sys.executable))
+    use_backend(monkeypatch, PlainBase())
+    settings = settings_factory(openai_api_key=SecretStr("sk-env-A"))
+    store = ks.make_key_store(settings)
+    for _ in range(3):
+        job = ks.resolved_settings(store, settings)
+        assert job.openai_api_key is not None and job.openai_api_key.get_secret_value() == "sk-env-A"
+    warnings = [r.getMessage() for r in caplog.records if "kho key" in r.getMessage()]
+    assert len(warnings) == 1 and hint in warnings[0] and "server/.env" in warnings[0]
+
+
+def test_job_without_make_key_store_also_warns_once(monkeypatch: pytest.MonkeyPatch, settings_factory: SettingsFactory,
+                                                    caplog: pytest.LogCaptureFixture) -> None:
+    monkeypatch.setattr(ks, "_no_store_warning", threading.Event())
+    for _ in range(3):
+        ks.resolved_settings(OsKeyStore(None), settings_factory())
+    assert len([r for r in caplog.records if "kho key" in r.getMessage()]) == 1
+
+
+# --- dọn khoá vận chuyển cũ (D138) ------------------------------------------------------
+
+
+def test_legacy_transport_key_is_dropped(settings_factory: SettingsFactory) -> None:
+    """Scenario "Dọn khoá cũ": xoá mục cũ, key dịch vụ còn nguyên."""
+    from vietsub.api import create_app
+
+    fake = FakeKeyring()
+    fake.data = {("vietsub", "transport-private-key"): "PEM", ("vietsub", "openai"): "sk-1",
+                 ("vietsub-meta", "openai"): "t"}
+    create_app(settings_factory(), key_store=OsKeyStore(fake))
+    assert fake.data == {("vietsub", "openai"): "sk-1", ("vietsub-meta", "openai"): "t"}
+
+
+@pytest.mark.parametrize("store", [OsKeyStore(BrokenKeyring()), OsKeyStore(None)], ids=["broken", "no-store"])
+def test_app_starts_when_legacy_key_cannot_be_dropped(store: KeyStore, settings_factory: SettingsFactory,
+                                                      caplog: pytest.LogCaptureFixture) -> None:
+    from vietsub.api import create_app
+
+    assert create_app(settings_factory(), key_store=store) is not None
+    assert "SECRET" not in caplog.text
+
+
+# --- khác ------------------------------------------------------------------------------
 
 
 def test_only_key_store_imports_keyring() -> None:
@@ -88,11 +319,14 @@ def test_only_key_store_imports_keyring() -> None:
     assert hits == ["key_store.py"]
 
 
-def test_make_key_store_default_is_keychain(settings_factory: SettingsFactory) -> None:
-    assert isinstance(ks.make_key_store(settings_factory()), KeychainKeyStore)
+def test_make_key_store_uses_os_store(settings_factory: SettingsFactory, fake_keyring: FakeKeyring) -> None:
+    store = ks.make_key_store(settings_factory())
+    assert isinstance(store, OsKeyStore) and store.available
+    store.set("openai", SecretStr("sk-1"), "t")
+    assert fake_keyring.data[("vietsub", "openai")] == "sk-1"
 
 
-# --- nguồn key: Keychain → .env (D117) ----------------------------------------------
+# --- nguồn key: kho key → .env (D117) ----------------------------------------------
 
 
 def test_keychain_wins_over_env(settings_factory: SettingsFactory) -> None:
@@ -127,18 +361,11 @@ def test_no_key_anywhere(settings_factory: SettingsFactory) -> None:
     assert "Dịch vụ AI" in msg and "server/.env" in msg and "ASSEMBLYAI_API_KEY" in msg
 
 
-def test_keychain_read_error_falls_back_to_env(settings_factory: SettingsFactory,
-                                               monkeypatch: pytest.MonkeyPatch) -> None:
-    import keyring
-    import keyring.errors
-
-    def locked(*args: object) -> None:
-        raise keyring.errors.KeyringLocked("locked")
-
-    monkeypatch.setattr(keyring, "get_password", locked)
+def test_read_error_falls_back_to_env(settings_factory: SettingsFactory, caplog: pytest.LogCaptureFixture) -> None:
     settings = settings_factory(openai_api_key=SecretStr("sk-env-A1234567"))
-    key, source = ks.resolve_with_source(KeychainKeyStore(), settings, "openai")
+    key, source = ks.resolve_with_source(OsKeyStore(BrokenKeyring()), settings, "openai")
     assert key is not None and source == "env"
+    assert "SECRET" not in caplog.text
 
 
 def test_mask() -> None:
@@ -158,6 +385,9 @@ def test_status_all_lists_four_providers(settings_factory: SettingsFactory) -> N
 # --- Python riêng cho vietsub (task 4.8, D108) ---------------------------------------
 
 
+POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="symlink của .venv, bash và bit quyền chạy chỉ có trên POSIX")
+
+
 @pytest.fixture
 def python_dirs(tmp_path: Path) -> tuple[Path, Path, Path]:
     root = tmp_path / "vietsub-python"
@@ -173,23 +403,34 @@ def python_dirs(tmp_path: Path) -> tuple[Path, Path, Path]:
     return root, venv / "python", other
 
 
+@POSIX_ONLY
 def test_dedicated_python_detected_through_venv_symlink(python_dirs: tuple[Path, Path, Path]) -> None:
     root, venv_python, other = python_dirs
     assert ks.is_dedicated_python(str(venv_python), root) is True
     assert ks.is_dedicated_python(str(other), root) is False
 
 
+@POSIX_ONLY
 def test_shared_python_warns_once(python_dirs: tuple[Path, Path, Path], caplog: pytest.LogCaptureFixture,
                                   monkeypatch: pytest.MonkeyPatch) -> None:
-    import threading
-
     root, venv_python, other = python_dirs
     monkeypatch.setattr(ks, "_python_warning", threading.Event())
+    monkeypatch.setattr(ks, "sys", SimpleNamespace(platform="darwin", executable=sys.executable))
     assert ks.warn_if_shared_python(str(venv_python), root) is False
     assert ks.warn_if_shared_python(str(other), root) is True
     assert ks.warn_if_shared_python(str(other), root) is False
     warnings = [r for r in caplog.records if "setup-python.sh" in r.getMessage()]
     assert len(warnings) == 1 and str(other.resolve()) in warnings[0].getMessage()
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_shared_python_not_warned_outside_macos(platform: str, tmp_path: Path, caplog: pytest.LogCaptureFixture,
+                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scenario "Không nhắc Python riêng ngoài macOS"."""
+    monkeypatch.setattr(ks, "_python_warning", threading.Event())
+    monkeypatch.setattr(ks, "sys", SimpleNamespace(platform=platform, executable=sys.executable))
+    assert ks.warn_if_shared_python(str(tmp_path / "python"), tmp_path / "root") is False
+    assert ks.dedicated_python_status() is None and caplog.records == []
 
 
 def test_make_key_store_checks_python(settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -199,6 +440,7 @@ def test_make_key_store_checks_python(settings_factory: SettingsFactory, monkeyp
     assert calls == [True]
 
 
+@POSIX_ONLY
 def test_setup_script_is_valid_bash() -> None:
     import shutil
     import subprocess

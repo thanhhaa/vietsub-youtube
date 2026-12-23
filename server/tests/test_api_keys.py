@@ -4,19 +4,21 @@ from __future__ import annotations
 
 import base64
 import json
+import sys
 import time
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from tests.conftest import SettingsFactory
+from tests.conftest import FakeKeyring, SettingsFactory
 from tests.test_transport_crypto import encrypt_like_webcrypto
 from vietsub.api import create_app
 from vietsub.asr_base import HttpResponse, TransientError
 from vietsub.jobs import JobManager
-from vietsub.key_store import MemoryKeyStore
+from vietsub.key_store import KeyStore, MemoryKeyStore, OsKeyStore
 
 EXT = "abcdefghijklmnopabcdefghijklmnop"
 ORIGIN = {"Origin": f"chrome-extension://{EXT}"}
@@ -47,9 +49,10 @@ def store() -> MemoryKeyStore:
 def client_for(settings_factory: SettingsFactory, store: MemoryKeyStore):
     clients: list[TestClient] = []
 
-    def make(http: FakeHttp | None = None, **overrides: Any) -> TestClient:
+    def make(http: FakeHttp | None = None, key_store: KeyStore | None = None, **overrides: Any) -> TestClient:
         s = settings_factory(**{"extension_id": EXT, **overrides})
-        app = create_app(s, JobManager(s, runner=lambda *a: 0.0), key_store=store, http=http or FakeHttp())
+        app = create_app(s, JobManager(s, runner=lambda *a: 0.0), key_store=key_store or store,
+                         http=http or FakeHttp())
         c = TestClient(app)
         c.__enter__()
         clients.append(c)
@@ -80,17 +83,93 @@ def test_list_keys_masks_and_sources(client_for: Any, store: MemoryKeyStore) -> 
     assert rows["deepgram"]["source"] == "env" and rows["deepgram"]["mask"] == "dg-env****"
     assert rows["revai"]["present"] is False and rows["assemblyai"]["source"] is None
     assert KEY not in resp.text and "0123456789abcdef" not in resp.text and "should-not-win" not in resp.text
-    assert isinstance(resp.json()["dedicated_python"], bool)
+    assert resp.json()["key_store"] == {"label": "Kho trong bộ nhớ", "available": True}
     assert resp.json()["default_lookup_model"] == "gpt-5.4-mini"
 
 
 def test_keys_reports_dedicated_python(client_for: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     from vietsub import key_store
 
+    def platform(name: str) -> None:
+        monkeypatch.setattr(key_store, "sys", SimpleNamespace(platform=name, executable=sys.executable))
+
+    platform("darwin")
     monkeypatch.setattr(key_store, "is_dedicated_python", lambda *a, **k: False)
     assert client_for().get("/keys", headers=ORIGIN).json()["dedicated_python"] is False
     monkeypatch.setattr(key_store, "is_dedicated_python", lambda *a, **k: True)
     assert client_for().get("/keys", headers=ORIGIN).json()["dedicated_python"] is True
+    for name in ("win32", "linux"):  # ngoài macOS Python riêng không thêm bảo vệ (D141)
+        platform(name)
+        assert client_for().get("/keys", headers=ORIGIN).json()["dedicated_python"] is None
+
+
+# --- kho key không dùng được / báo lỗi (D139, D141) ------------------------------------
+
+
+class LockedKeyring(FakeKeyring):
+    """Đọc được nhưng từ chối ghi/xoá, bằng lỗi lạ có chứa key (như `pywintypes.error`)."""
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        raise OSError(f"sk-proj-SECRET {password}")
+
+    def delete_password(self, service: str, username: str) -> None:
+        raise OSError("sk-proj-SECRET")
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE"])
+def test_key_store_error_is_503(client_for: Any, method: str, caplog: pytest.LogCaptureFixture) -> None:
+    """Scenario "Hệ điều hành báo lỗi khi ghi" và "Kho key bị khoá": 503 có mã, key còn nguyên, không lộ lỗi gốc."""
+    fake = LockedKeyring()
+    fake.data[("vietsub", "openai")] = "sk-old-key-0000"
+    client = client_for(key_store=OsKeyStore(fake))
+    body = encrypted(client, "openai", key="sk-proj-SECRET-1") if method == "PUT" else None
+    resp = client.request(method, "/keys/openai", json=body, headers=ORIGIN)
+    assert resp.status_code == 503 and set(resp.json()) == {"error", "message"}
+    assert resp.json()["error"] == "key_store_error" and "macOS Keychain" in resp.json()["message"]
+    assert "SECRET" not in resp.text and "SECRET" not in caplog.text
+    assert fake.data[("vietsub", "openai")] == "sk-old-key-0000"
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE"])
+def test_key_store_unavailable_is_503(client_for: Any, method: str, tmp_path: Any) -> None:
+    client = client_for(key_store=OsKeyStore(None))
+    body = encrypted(client, "openai") if method == "PUT" else None  # lấy public key vẫn được
+    resp = client.request(method, "/keys/openai", json=body, headers=ORIGIN)
+    assert resp.status_code == 503 and resp.json()["error"] == "key_store_unavailable"
+    assert "server/.env" in resp.json()["message"] and KEY not in resp.text
+    assert [p for p in tmp_path.rglob("*") if p.is_file() and KEY.encode() in p.read_bytes()] == []
+
+
+def test_unavailable_store_still_uses_env(client_for: Any) -> None:
+    """Scenario "Linux không có Secret Service" và "Máy không có kho key" phía server."""
+    http = FakeHttp(200)
+    client = client_for(http, key_store=OsKeyStore(None), openai_api_key=SecretStr("sk-env-0123456789"))
+    data = client.get("/keys", headers=ORIGIN).json()
+    assert data["key_store"] == {"label": None, "available": False}
+    assert data["keys"][0]["source"] == "env"
+    assert client.post("/keys/openai/verify", headers=ORIGIN).json()["valid"] is True
+    assert http.calls[0][2] == {"Authorization": "Bearer sk-env-0123456789"}
+
+
+def test_public_key_writes_nothing_to_store(client_for: Any, store: MemoryKeyStore) -> None:
+    """Scenario "Lấy public key không ghi vào kho key" (D138)."""
+    fake = FakeKeyring()
+    for s in (store, OsKeyStore(fake)):
+        client = client_for(key_store=s)
+        first = client.get("/keys/public-key", headers=ORIGIN).json()["public_key"]
+        assert client.get("/keys/public-key", headers=ORIGIN).json()["public_key"] == first
+    assert fake.data == {} and store.blobs == {}
+    assert [store.get(p) for p in ("openai", "deepgram", "revai", "assemblyai")] == [None] * 4
+
+
+def test_restart_rejects_old_payload_and_accepts_new(client_for: Any, store: MemoryKeyStore) -> None:
+    """Scenario "Server khởi động lại"."""
+    old = encrypted(client_for(), "openai")
+    restarted = client_for()
+    assert restarted.put("/keys/openai", json=old, headers=ORIGIN).status_code == 400
+    assert store.get("openai") is None
+    assert restarted.put("/keys/openai", json=encrypted(restarted, "openai"), headers=ORIGIN).status_code == 200
+    assert store.get("openai") is not None
 
 
 def test_put_key_encrypted_roundtrip(client_for: Any, store: MemoryKeyStore) -> None:

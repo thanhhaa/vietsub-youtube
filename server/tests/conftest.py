@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import socket
+import threading
 
 import pytest
 
@@ -51,21 +52,50 @@ def settings(settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch)
     return s
 
 
+_in_socketpair = threading.local()
+
+
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Chặn mọi kết nối mạng ra ngoài trong test (OpenAI, YouTube)."""
+    """Chặn mọi kết nối mạng ra ngoài trong test (OpenAI, YouTube, D-Bus).
+
+    Ngoại lệ duy nhất: `socket.socketpair()`. Trên Windows nó tự kết nối tới 127.0.0.1 (asyncio cần nó để tạo
+    event loop); trên macOS/Linux nó không gọi `connect`.
+    """
+    real_connect, real_connect_ex, real_socketpair = socket.socket.connect, socket.socket.connect_ex, socket.socketpair
 
     def deny(*args: Any, **kwargs: Any) -> Any:
         raise AssertionError(f"Test không được gọi mạng thật: {args!r}")
 
+    def connect(sock: socket.socket, address: Any) -> None:
+        if not getattr(_in_socketpair, "on", False):
+            deny(sock, address)
+        real_connect(sock, address)
+
+    def connect_ex(sock: socket.socket, address: Any) -> int:
+        if not getattr(_in_socketpair, "on", False):
+            deny(sock, address)
+        return real_connect_ex(sock, address)
+
+    def socketpair(*args: Any, **kwargs: Any) -> tuple[socket.socket, socket.socket]:
+        _in_socketpair.on = True
+        try:
+            return real_socketpair(*args, **kwargs)
+        finally:
+            _in_socketpair.on = False
+
     monkeypatch.setattr(socket, "create_connection", deny)
-    monkeypatch.setattr(socket.socket, "connect", deny)
-    monkeypatch.setattr(socket.socket, "connect_ex", deny)
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
     monkeypatch.setattr(socket, "getaddrinfo", deny)
+    monkeypatch.setattr(socket, "socketpair", socketpair)
 
 
 class FakeKeyring:
-    """Backend `keyring` trong bộ nhớ: không test nào đụng Keychain thật (D108, task 4.1)."""
+    """Backend `keyring` trong bộ nhớ: không test nào đụng kho key thật (D108, task 4.1).
+
+    Mang tên module/lớp của backend macOS để qua được danh sách kho cho phép (D140).
+    """
 
     priority = 1
 
@@ -87,6 +117,9 @@ class FakeKeyring:
 
     def get_credential(self, service: str, username: str | None) -> None:  # pragma: no cover
         return None
+
+
+FakeKeyring.__module__, FakeKeyring.__qualname__ = "keyring.backends.macOS", "Keyring"
 
 
 @pytest.fixture(autouse=True)

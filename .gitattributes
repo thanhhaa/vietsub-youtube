@@ -1,0 +1,10 @@
+# Mọi file văn bản giữ LF khi checkout, kể cả trên Windows: test so byte của fixture (add-cross-platform-key-store D144).
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.gif binary
+*.webp binary
+*.woff2 binary

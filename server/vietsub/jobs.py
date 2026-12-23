@@ -65,7 +65,7 @@ ReviewRunner = Callable[[JobSpec, RunCallbacks], float]
 
 
 def job_settings(settings: Settings, store: KeyStore | None) -> Settings:
-    """Key của mọi dịch vụ chụp một lần lúc job bắt đầu: Keychain → `.env` (D117)."""
+    """Key của mọi dịch vụ chụp một lần lúc job bắt đầu: kho key → `.env` (D117)."""
     return resolved_settings(store, settings) if store is not None else settings
 
 
@@ -208,7 +208,7 @@ class JobManager:
         """Lỗi từ SDK có thể chứa một phần key: bỏ key trước khi lưu vào job/log (D117)."""
         try:
             snapshot = job_settings(self.settings, self.key_store)
-        except Exception:  # noqa: BLE001 — Keychain lỗi vẫn phải làm sạch theo mẫu
+        except Exception:  # noqa: BLE001 — kho key lỗi vẫn phải làm sạch theo mẫu
             snapshot = self.settings
         return redact(str(exc), snapshot)
 

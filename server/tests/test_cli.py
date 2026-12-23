@@ -517,3 +517,21 @@ def test_cli_uses_keychain_before_env(settings_factory: Any, monkeypatch: pytest
     s = cli.with_keys(settings_factory(deepgram_api_key=SecretStr("dg-env")))
     assert s.provider_key("deepgram") == "dg-chain"
     assert s.provider_key("whisper") is not None  # OPENAI_API_KEY giả của conftest vẫn dùng được
+
+
+# --- output UTF-8 (add-cross-platform-key-store D144) ------------------------------------------
+
+
+@pytest.mark.parametrize("argv", [["--help"], ["review", "https://example.com/không-phải-video"]],
+                         ids=["stdout", "stderr"])
+def test_cli_prints_vietnamese_when_default_encoding_is_not_utf8(argv: list[str]) -> None:
+    """Scenario "Chuyển hướng output trên Windows"."""
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"}
+    done = subprocess.run([sys.executable, "-m", "vietsub.cli", *argv], env=env, capture_output=True, timeout=60)
+    assert done.returncode == (0 if argv == ["--help"] else 2), done.stderr.decode("utf-8", "replace")
+    out = (done.stdout if argv == ["--help"] else done.stderr).decode("utf-8")
+    assert ("phụ đề tiếng Việt" in out) if argv == ["--help"] else ("Lỗi:" in out)

@@ -4,6 +4,7 @@ import json
 import re
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -80,7 +81,7 @@ def test_health_export_dir_absolute_or_null(make_client: Any, tmp_path: Any) -> 
     client, _, _ = make_client()
     body = client.get("/health").json()
     assert body["export_dir"] == str(tmp_path / "export")
-    assert body["export_dir"].startswith("/")
+    assert Path(body["export_dir"]).is_absolute()
     off, _, _ = make_client(export_dir=None)
     assert off.get("/health").json()["export_dir"] is None
 

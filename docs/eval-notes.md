@@ -980,3 +980,13 @@ Bản nháp áp quy tắc "chỉ thuật ngữ thật" cho mọi video làm bài
   `find ~/.vietsub/cache -name glossary_llm.json` không ra kết quả, `cues.json` của các video vẫn còn.
 - 10.5 `vietsub refresh-stale --dry-run`: 13 video phụ đề cũ, ước tính ≈ $1.23. Quyết định không chạy, giữ
   nguyên làm tài liệu đối chứng.
+
+## Nghiệm thu (add-cross-platform-key-store) — 2026-12-23
+
+- 5.3 CI PR #4: Ubuntu, Windows, macOS, cloud xanh. Lần đầu Windows lộ 3 lỗi (cache ghi CRLF, asyncio cần
+  `socketpair` qua 127.0.0.1, test giả định đường dẫn POSIX), đã sửa. Kho thật trên Windows là `WinVaultKeyring`.
+- 5.4 Nhánh tạm khôi phục việc cất PEM RSA vào kho key: Windows đỏ (503 `key_store_error`, vượt 2.560 byte), Ubuntu
+  không D-Bus đỏ (không lấy được public key), macOS xanh. Lần chạy 51349365317; nhánh tạm đã xoá.
+- 6.1 Mac thật: server khởi động không lỗi; key cũ còn, tab ghi "macOS Keychain"; lưu, kiểm tra, xoá đạt; giữ popup
+  mở, khởi động lại server rồi lưu lại được; `security find-generic-password -s vietsub -a transport-private-key`
+  báo không tìm thấy. Đạt.

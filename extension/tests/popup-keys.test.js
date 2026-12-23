@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { fakeDocument, serialize, memoryStorage } = require("./fake-dom.js");
-const { encryptKey, createKeysTab, statusText, normalizeAiSettings, SERVER_HINT, PYTHON_HINT } = require("../popup-keys.js");
+const { encryptKey, createKeysTab, statusText, normalizeAiSettings, SERVER_HINT, PYTHON_HINT, NO_STORE_HINT } = require("../popup-keys.js");
 const EXT_ID = "abcdefghijklmnopabcdefghijklmnop";
 
 const KEY = "sk-proj-AbCdEf123456";
@@ -23,6 +23,11 @@ async function rsaPair() {
   return { pair, spki, pem };
 }
 
+const STORE_MESSAGES = {
+  key_store_error: "macOS Keychain: không xoá được key, kho key bị khoá, từ chối hoặc báo lỗi (KeyringLocked).",
+  key_store_unavailable: "Máy này không có kho key mà vietsub dùng được.",
+};
+
 let PAIR;
 test.before(async () => {
   PAIR = await rsaPair();
@@ -30,7 +35,7 @@ test.before(async () => {
 
 /** Server giả phía sau background: trạng thái key trong bộ nhớ, ghi lại mọi message. */
 function fakeBackground(opts = {}) {
-  const store = {}; // provider → key (giả Keychain)
+  const store = {}; // provider → key (giả kho key)
   const env = opts.env || {};
   const sent = [];
   const mask = (v) => v.slice(0, Math.min(6, Math.floor(v.length / 2))) + "****";
@@ -39,6 +44,8 @@ function fakeBackground(opts = {}) {
     if (env[p]) return { provider: p, present: true, source: "env", mask: mask(env[p]), updated_at: null };
     return { provider: p, present: false, source: null, mask: null, updated_at: null };
   };
+  // như api.js trả khi server phản hồi 503 {error, message}
+  const storeError = (code) => ({ ok: false, error: { kind: "http", status: 503, code, message: STORE_MESSAGES[code] } });
   const ids = ["openai", "deepgram", "revai", "assemblyai"];
   async function send(msg) {
     sent.push(structuredClone(msg));
@@ -46,10 +53,13 @@ function fakeBackground(opts = {}) {
     if (opts.forbidden) return { ok: false, error: { kind: "http", status: 403, code: opts.forbidden, message: "Server chưa đặt VIETSUB_EXTENSION_ID." } };
     switch (msg.type) {
       case "getKeys":
-        return { ok: true, result: { keys: ids.map(status), dedicated_python: opts.dedicated !== false, default_lookup_model: "gpt-5.4-mini" } };
+        return { ok: true, result: { keys: ids.map(status), dedicated_python: opts.dedicated === undefined ? true : opts.dedicated,
+          ...(opts.keyStore === null ? {} : { key_store: opts.keyStore || { label: "macOS Keychain", available: true } }),
+          default_lookup_model: "gpt-5.4-mini" } };
       case "getPublicKey":
         return { ok: true, result: { public_key: PAIR.spki } };
       case "putKey": {
+        if (opts.storeError) return storeError(opts.storeError);
         const wrapped = Buffer.from(msg.payload.wrapped_key, "base64");
         const raw = await crypto.subtle.decrypt({ name: "RSA-OAEP" }, PAIR.pair.privateKey, wrapped);
         const aes = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
@@ -61,6 +71,7 @@ function fakeBackground(opts = {}) {
         return { ok: true, result: status(msg.provider) };
       }
       case "deleteKey":
+        if (opts.storeError) return storeError(opts.storeError);
         delete store[msg.provider];
         return { ok: true, result: status(msg.provider) };
       case "verifyKey":
@@ -81,6 +92,7 @@ function setup(opts = {}) {
     target: fakeDocument.createElement("select"),
     model: fakeDocument.createElement("input"),
     modelMsg: fakeDocument.createElement("p"),
+    storeLabel: fakeDocument.createElement("span"),
   };
   const storage = memoryStorage(opts.storage);
   const tab = createKeysTab({ doc: fakeDocument, els, send: bg.send, storage, crypto: globalThis.crypto, extensionId: EXT_ID });
@@ -207,6 +219,92 @@ test("Server chạy bằng Python dùng chung → nhắc chạy setup-python.sh"
   assert.match(PYTHON_HINT, /setup-python\.sh/);
 });
 
+test("Windows: lưu, xoá và phần 'Key được cất ở đâu' hiện Windows Credential Manager, không có chữ Keychain", async () => {
+  const { tab, els, row } = setup({ keyStore: { label: "Windows Credential Manager", available: true }, dedicated: null,
+    env: { deepgram: "dg-env-123456789" } });
+  await tab.refresh();
+  const seen = [els.notice.textContent, els.storeLabel.textContent];
+  assert.equal(els.storeLabel.textContent, "Windows Credential Manager");
+  row("deepgram").input.value = "dg-new-key-0000";
+  await row("deepgram").save.dispatch("click");
+  assert.equal(row("deepgram").msg.textContent, "Đã lưu vào Windows Credential Manager.");
+  seen.push(row("deepgram").msg.textContent, serialize(els.list));
+  await row("deepgram").del.dispatch("click");
+  assert.equal(row("deepgram").msg.textContent, "Đã xoá khỏi Windows Credential Manager; đang dùng key trong server/.env.");
+  seen.push(row("deepgram").msg.textContent, serialize(els.list));
+  assert.ok(!seen.join("\n").includes("Keychain"));
+});
+
+test("Ngoài macOS (dedicated_python null): không nhắc setup-python.sh", async () => {
+  const { tab, els } = setup({ dedicated: null, keyStore: { label: "Secret Service", available: true } });
+  await tab.refresh();
+  assert.equal(els.notice.hidden, true);
+});
+
+test("Server cũ không trả key_store: hiện 'kho key của hệ điều hành', vẫn lưu được", async () => {
+  const { tab, els, row } = setup({ keyStore: null });
+  await tab.refresh();
+  assert.equal(els.notice.hidden, true);
+  assert.equal(els.storeLabel.textContent, "kho key của hệ điều hành");
+  row("openai").input.value = KEY;
+  await row("openai").save.dispatch("click");
+  assert.equal(row("openai").msg.textContent, "Đã lưu vào kho key của hệ điều hành.");
+});
+
+test("Linux không có Secret Service: nêu cách khắc phục, khoá Lưu, Kiểm tra vẫn dùng được", async () => {
+  const { tab, els, row, bg } = setup({ keyStore: { label: null, available: false }, dedicated: null,
+    env: { openai: "sk-env-0123456789" } });
+  assert.equal(await tab.refresh(), true);
+  assert.equal(els.notice.textContent, NO_STORE_HINT);
+  assert.match(NO_STORE_HINT, /Secret Service/);
+  assert.match(NO_STORE_HINT, /gnome-keyring/);
+  assert.match(NO_STORE_HINT, /server\/\.env/);
+  for (const p of ["openai", "deepgram", "revai", "assemblyai"]) assert.equal(row(p).save.disabled, true);
+  row("openai").input.value = KEY;
+  await row("openai").input.dispatch("keydown", { key: "Enter" }); // Enter cũng không gửi
+  assert.ok(!bg.sent.some((m) => m.type === "putKey" || m.type === "getPublicKey"));
+  assert.equal(row("openai").verify.disabled, false);
+  await row("openai").verify.dispatch("click");
+  assert.match(row("openai").status.textContent, /hợp lệ$/);
+  assert.equal(row("openai").save.disabled, true);
+});
+
+test("Kho key bị khoá (503 key_store_error): báo bị khoá hoặc từ chối, key vẫn còn", async () => {
+  const opts = {};
+  const { tab, els, row, bg } = setup(opts);
+  await tab.refresh();
+  row("openai").input.value = KEY;
+  await row("openai").save.dispatch("click");
+  opts.storeError = "key_store_error";
+  await row("openai").del.dispatch("click");
+  assert.match(row("openai").msg.textContent, /^Không xoá được: .*bị khoá, từ chối/);
+  assert.equal(row("openai").status.textContent, "Đã lưu · sk-pro****");
+  assert.equal(row("openai").del.hidden, false);
+  assert.equal(row("openai").save.disabled, false); // mở khoá xong thử lại được
+  assert.equal(bg.store.openai, KEY);
+  row("revai").input.value = "rv-key-123456";
+  await row("revai").save.dispatch("click");
+  assert.match(row("revai").msg.textContent, /^Không lưu được: .*bị khoá, từ chối/);
+  assert.equal(els.notice.hidden, true);
+});
+
+test("Lưu bị từ chối vì không có kho (503 key_store_unavailable): nêu cách khắc phục và khoá Lưu", async () => {
+  const { tab, els, row } = setup({ storeError: "key_store_unavailable" });
+  await tab.refresh();
+  row("openai").input.value = KEY;
+  await row("openai").save.dispatch("click");
+  assert.match(row("openai").msg.textContent, /^Không lưu được: .*không có kho key/);
+  assert.equal(els.notice.textContent, NO_STORE_HINT);
+  assert.equal(row("openai").save.disabled, true);
+  assert.ok(!serialize(els.list).includes(KEY));
+});
+
+test("popup.html không ghi cứng tên kho key của một hệ điều hành", () => {
+  const html = require("node:fs").readFileSync(path.join(__dirname, "..", "popup.html"), "utf8");
+  assert.ok(!html.includes("Keychain"));
+  assert.match(html, /id="keys-store-label"/);
+});
+
 test("Hiện/ẩn chỉ áp cho ô đang gõ", async () => {
   const { tab, row } = setup();
   await tab.refresh();
@@ -245,12 +343,12 @@ test("payload của popup giải mã được bằng server/vietsub/transport_cr
   const payload = await encryptKey(PAIR.spki, "openai", KEY, Date.now(), globalThis.crypto);
   const code = [
     "import json, sys",
-    "from vietsub.key_store import MemoryKeyStore",
-    "from vietsub.transport_crypto import PRIVATE_KEY_BLOB, EncryptedKey, TransportKeys",
+    "from cryptography.hazmat.primitives.serialization import load_pem_private_key",
+    "from vietsub.transport_crypto import EncryptedKey, TransportKeys",
     "data = json.load(sys.stdin)",
-    "store = MemoryKeyStore()",
-    "store.set_blob(PRIVATE_KEY_BLOB, data['pem'])",
-    "key = TransportKeys(store).decrypt('openai', EncryptedKey(**data['payload']))",
+    "keys = TransportKeys()",
+    "keys._private = load_pem_private_key(data['pem'].encode(), password=None)", // khoá của test thay khoá tự tạo
+    "key = keys.decrypt('openai', EncryptedKey(**data['payload']))",
     "print('MATCH' if key.get_secret_value() == data['expect'] else 'MISMATCH')",
   ].join("\n");
   const run = spawnSync("uv", ["run", "--quiet", "python", "-c", code], {

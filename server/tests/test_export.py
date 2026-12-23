@@ -72,7 +72,15 @@ def test_export_disabled_does_nothing(settings: Settings) -> None:
     assert export_video(cache, None) is False
 
 
-@pytest.mark.parametrize("kind", ["file", "readonly"])
+# Windows bỏ qua bit quyền của thư mục, root bỏ qua quyền chỉ đọc: trường hợp này không dựng được ở đó.
+IGNORES_READONLY_DIR = os.name == "nt" or os.geteuid() == 0
+
+
+@pytest.mark.parametrize("kind", [
+    "file",
+    pytest.param("readonly", marks=pytest.mark.skipif(
+        IGNORES_READONLY_DIR, reason="thư mục chỉ đọc không chặn được ghi (Windows hoặc root)")),
+])
 def test_export_unwritable_warns_and_returns_false(
     settings: Settings, tmp_path: Path, caplog: pytest.LogCaptureFixture, kind: str
 ) -> None:
@@ -92,7 +100,7 @@ def test_export_unwritable_warns_and_returns_false(
         if kind == "readonly":
             dest.chmod(0o700)
     assert str(dest / VID) in caplog.text
-    if kind == "readonly" and os.geteuid() != 0:
+    if kind == "readonly":
         assert not (dest / VID).exists()
 
 

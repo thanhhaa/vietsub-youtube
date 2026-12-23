@@ -15,6 +15,7 @@ import logging
 import re
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -67,13 +68,22 @@ class Transcriber(Protocol):
     def transcribe(self, path: Path, prompt: str | None) -> PartTranscript: ...
 
 
+def ffmpeg_install_hint() -> str:
+    """Lệnh cài ffmpeg theo hệ điều hành của server (ffprobe nằm trong cùng gói)."""
+    if sys.platform == "darwin":
+        return "cài bằng `brew install ffmpeg`"
+    if sys.platform == "win32":
+        return "cài bằng `winget install --id=Gyan.FFmpeg -e` rồi mở lại terminal"
+    return "cài bằng trình quản lý gói, vd. `sudo apt install ffmpeg`"
+
+
 def _run(cmd: list[str], *, want_stderr: bool = False) -> str:
     try:
-        done = subprocess.run(cmd, check=True, capture_output=True, text=True)
+        # ffmpeg ghi UTF-8 trên mọi hệ điều hành; bảng mã mặc định của Windows không phải UTF-8 (D144)
+        done = subprocess.run(cmd, check=True, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace")
     except FileNotFoundError as exc:
-        raise TranscriptionError(
-            f"Không tìm thấy `{cmd[0]}` — cài bằng `brew install ffmpeg`."
-        ) from exc
+        raise TranscriptionError(f"Không tìm thấy `{cmd[0]}` — {ffmpeg_install_hint()}.") from exc
     except subprocess.CalledProcessError as exc:
         raise TranscriptionError(f"`{cmd[0]}` lỗi: {exc.stderr.strip()[-500:]}") from exc
     return done.stderr if want_stderr else done.stdout
@@ -173,7 +183,7 @@ def build_prompt(title: str | None, previous_text: str, max_chars: int = PROMPT_
 
 
 class FfmpegTools:
-    """Cài đặt thật bằng ffmpeg/ffprobe (Homebrew)."""
+    """Cài đặt thật bằng ffmpeg/ffprobe của hệ thống."""
 
     def normalize(self, src: Path, dst: Path) -> None:
         tmp = dst.with_name(f".{dst.name}.tmp.ogg")
