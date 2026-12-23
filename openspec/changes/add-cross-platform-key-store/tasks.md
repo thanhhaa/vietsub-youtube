@@ -36,7 +36,7 @@
 
 ## 6. Thử trên Chrome thật
 
-- [ ] 6.1 Người dùng thử trên Mac: lưu, kiểm tra, xoá, lưu lại sau khi khởi động lại server khi popup vẫn mở; key cũ còn; Keychain không còn `transport-private-key`. Chỉ đánh dấu khi có kết quả thử tay
+- [x] 6.1 Người dùng thử trên Mac: lưu, kiểm tra, xoá, lưu lại sau khi khởi động lại server khi popup vẫn mở; key cũ còn; Keychain không còn `transport-private-key`. Chỉ đánh dấu khi có kết quả thử tay
 
 ## Workflow follow-up
 
