@@ -147,7 +147,7 @@ def test_deepgram_timeout_once_then_ok(tmp_path: Path, settings_factory: Setting
     from vietsub.asr_base import TransientError
 
     waits: list[float] = []
-    http = FakeHttp({DG: [TransientError("quá thời gian chờ"), ok(fixture("deepgram_29RNfxge9ws_short.json"))]})
+    http = FakeHttp({DG: [TransientError("quá thời gian chờ"), ok(fixture("deepgram_synthVlog01_short.json"))]})
     out, _ = run(tmp_path, _providers_with_http(settings_factory, http, waits))
     assert out.result.name == "deepgram/nova-3" and waits == [5]
     assert {c["url"].split("/")[2] for c in http.calls} == {"api.deepgram.com"}

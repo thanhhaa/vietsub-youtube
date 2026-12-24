@@ -1,13 +1,14 @@
 # Ghi chú đánh giá chất lượng
 
+Các bản `review.md`, bản dịch, glossary và bảng mẫu từng được lưu trong repo đã gỡ ngày 2026-12-24 vì chứa lời thoại của
+video thật (design D146 của change `add-security-scanning`). Ghi chú này chỉ giữ số liệu và cụm trích ngắn.
+
 ## Phase 1
 
 Video: [Lec 01. Introduction to Deep Learning](https://www.youtube.com/watch?v=6FkRvTtUc-o) — MIT OpenCourseWare, 1:00:51,
 phụ đề tác giả `en-j3PyPqV-e1s` (fixture task 1.4). 1342 mảnh → 623 câu, ~9.9k từ.
 
 ### Vòng 1 — 2026-11-11 (prompt ban đầu, `pipeline_version` 1)
-
-Bản lưu: `docs/eval/6FkRvTtUc-o-review-r1.md`, `docs/eval/6FkRvTtUc-o-glossary-r1.json`.
 
 **Chạy thật (task 5.5):** `uv run vietsub run <url>` — 186 s, 17 request (1 glossary + 16 cụm dịch, không retry),
 tokens in/cached/out = 61 377 / **0** / 22 446, chi phí ≈ **$0.147** (`gpt-5.4-mini`, reasoning `low`).
@@ -70,7 +71,7 @@ Thay đổi: spec (ngoại lệ tên riêng trong nghĩa glossary; mọi từ ti
 lược từ đệm văn nói); prompt glossary (chọn cả danh từ cơ bản/tính từ/ký hiệu, diễn giải, giữ hoa từ viết tắt,
 alias chỉ là cách viết khác); prompt dịch (tự nhiên, không dịch từng chữ, nhãn người nói, không kéo chữ sang câu
 bên cạnh); code (gửi thuật ngữ theo dạng viết trong câu gốc; bỏ kiểm tra tỉ lệ độ dài với câu EN < 25 ký tự;
-`prompt_cache_key`). Bản lưu: `docs/eval/6FkRvTtUc-o-*-r2.*`.
+`prompt_cache_key`).
 
 **Chạy thật:** 193 s, tokens in/cached/out = 159 711 / 35 456 / 48 714, chi phí ≈ **$0.315** (gấp đôi vòng 1 — prefix
 glossary dài hơn 2.5 lần). Prompt caching đã ăn (22% input).
@@ -108,7 +109,7 @@ nghĩa glossary là diễn giải ("transformer — kiến trúc mạng nơ-ron 
 Thay đổi: spec (từ đã có tên tiếng Việt chuẩn không đưa vào glossary; thuật ngữ cần tra cứu vẫn giữ dù có tên Việt);
 prompt glossary (tiêu chí giữ/dịch theo quyết định đã chốt, danh sách KHÔNG chọn, cấm tên riêng, alias chặt hơn,
 gợi ý 40–70 mục); prompt dịch (giữ thuật ngữ dù có tên Việt; danh sách từ phải dịch; cấm bịa nhãn); code (lọc alias
-trùng/chồng khi trộn glossary). Bản lưu: `docs/eval/6FkRvTtUc-o-*-r3.*`.
+trùng/chồng khi trộn glossary).
 
 **Chạy thật:** 151 s, tokens in/cached/out = 246 521 / 67 712 / 72 051, chi phí ≈ **$0.463** — cao hơn vòng 2 dù
 glossary nhỏ hơn; không có cụm nào bị chia đôi, nghi có dịch lại cùng cụm (chưa đo được → đã thêm log cụm bị từ chối).
@@ -141,7 +142,7 @@ Sửa prompt tiếp cho kết quả giảm dần; danh sách giữ/dịch đã c
 
 Thay đổi: tính năng mục loại trừ `term: ~` (task 3.5, design D10); tạo `~/.vietsub/glossary_overrides.yaml`
 (25 thuật ngữ giữ tiếng Anh theo quyết định đã chốt, 15 từ loại trừ); xoá `glossary_llm.json` để đưa ghi đè vào
-lượt 1. Bản lưu: `docs/eval/6FkRvTtUc-o-*-r4.*`.
+lượt 1.
 
 **Chạy thật:** 170 s, tokens in/cached/out = 100 690 / 34 560 / 24 121, chi phí ≈ **$0.161**. Không cụm nào bị từ chối.
 
@@ -190,7 +191,7 @@ Sửa: `meta.step_usage` ghi token theo bước; bước trả phí chạy lại
 
 ## Phase 2 — task 8.3 (2026-11-13): 3 video mẫu, 50 cue ngẫu nhiên mỗi video
 
-Mẫu chọn bằng `random.Random(83).sample(...)` trên `cues.json`; bảng mẫu: `docs/eval/<id>-sample-8.3.md`.
+Mẫu chọn bằng `random.Random(83).sample(...)` trên `cues.json`.
 Glossary ghi đè hiện hành (25 thuật ngữ, 15 mục loại trừ) áp cho cả 3 video.
 
 | Video | Nguồn | Thời lượng | Câu / cue | Glossary | Thời gian chạy | Chi phí | Cảnh báo |
@@ -241,7 +242,7 @@ Ngoài mẫu (quét toàn bài):
 | "Câu chứa số liệu và tên riêng" | **Đạt** (không có câu GPT-2/1.5 tỉ trong 3 video; dùng câu tương đương của Karpathy): "70 billion parameter model" → "mô hình 70 tỉ tham số"; "7 billion, 13 billion, 34 billion" → "7 tỉ, 13 tỉ, 34 tỉ"; "$2 million" → "2 triệu đô la"; "$150 billion" → "150 tỉ đô la"; "$2 trillion" → "2 nghìn tỉ đô la"; LLAMA2-70B, Meta.ai, Zephyr 7b Beta, Mistral, InstructGPT, Greg Brockman, Sam Altman giữ nguyên. |
 | "Câu chứa hai thuật ngữ" | **Đạt**: Lec 01 cue 9 "AI-assisted text generation to 3D reconstruction" → VI giữ "AI" và "3D reconstruction", khung thuật ngữ hiện 2 dòng (smoke test extension 2026-11-12); Lec 02 cue 835 giữ "weights", "ReLU", "forward pass". |
 | "Transcript bài giảng machine learning" | **Đạt**: glossary Lec 02 có `gradient descent` và `loss` (nghĩa không rỗng). |
-| "Thuật ngữ chưa có cách dịch thống nhất" (không ghi đè) | **Đạt theo spec đã sửa 2026-11-13** (trước đó: chưa đạt theo nghĩa chặt). Gọi riêng lượt 1 trên Lec 02 **không kèm ghi đè** (`docs/eval/vidCX_dMCu0-glossary-no-overrides-8.3.json`, 16.7k token vào, ~$0.02): `gradient descent` — "phương pháp đi dần theo hướng giảm **gradient** để tối ưu". Không ra "hạ gradient", nhưng không "hoàn toàn bằng tiếng Việt" (chứa "gradient", vốn là một thuật ngữ glossary khác). Tương tự `stochastic gradient descent` — "**gradient descent** ngẫu nhiên…". Có ghi đè thì đạt ("phương pháp giảm dần độ dốc, …"). |
+| "Thuật ngữ chưa có cách dịch thống nhất" (không ghi đè) | **Đạt theo spec đã sửa 2026-11-13** (trước đó: chưa đạt theo nghĩa chặt). Gọi riêng lượt 1 trên Lec 02 **không kèm ghi đè** (16.7k token vào, ~$0.02): `gradient descent` — "phương pháp đi dần theo hướng giảm **gradient** để tối ưu". Không ra "hạ gradient", nhưng không "hoàn toàn bằng tiếng Việt" (chứa "gradient", vốn là một thuật ngữ glossary khác). Tương tự `stochastic gradient descent` — "**gradient descent** ngẫu nhiên…". Có ghi đè thì đạt ("phương pháp giảm dần độ dốc, …"). |
 
 ### Còn chờ thử tay
 
@@ -613,6 +614,7 @@ Huỷ không gửi request; không request ghi nào trước Accept; dịch lạ
   nội dung thanh xác nhận khi xung đột, `splitTrack`/`planSrtApply` cho khối File .srt).
 - Fixture `.srt`: `extension/tests/fixtures/pipeline_{en,vi}.srt` = 60 cue đầu của `6FkRvTtUc-o` sinh bằng
   `server/vietsub/srt.py::to_srt` (có xuống dòng theo `wrap`); `pipeline_cues.json` là cue gốc.
+  (Từ 2026-12-24 thay bằng fixture tự dựng, xem D146.)
 - Ghi chú khi làm: `_forms("bus")` cho `{bus, bu}` nên `bus`/`bu` **khớp**; ca không khớp vì độ dài ≤ 2 là `as`/`a`
   (đã sửa câu ghi chú trong design D44, quy tắc D21 không đổi).
 - Ghi chú khi làm: nguồn `file` trả "không có" không được tính là "đã có nguồn trả lời", nếu không, server tắt + video
@@ -876,7 +878,7 @@ nghĩa, có phiên âm IPA giọng Anh) + prompt dịch mới.
 Hàng thứ hai chưa so được trực tiếp, vì cách đếm cũ dùng glossary làm ngoại lệ. Hàng thứ ba đếm cả hai bản dịch
 bằng cùng một bộ đếm.
 
-**Đọc thử 20 câu** (`random.Random(103)`, bảng: `docs/eval/dtAJ2dOd3ko-sample-remove-glossary.md`):
+**Đọc thử 20 câu** (`random.Random(103)`):
 - Không câu nào sai nghĩa, rút gọn hay mất ý.
 - 15 câu tương đương bản cũ.
 - Câu 20 tốt hơn: "tool calls", "file edits" được dịch thành "gọi tool", "chỉnh sửa file".

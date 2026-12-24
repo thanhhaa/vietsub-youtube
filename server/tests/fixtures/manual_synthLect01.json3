@@ -1,0 +1,3265 @@
+{
+  "wireMagic": "pb3",
+  "pens": [
+    {}
+  ],
+  "wsWinStyles": [
+    {},
+    {
+      "juJustifCode": 2
+    }
+  ],
+  "wpWinPositions": [
+    {},
+    {
+      "apPoint": 7,
+      "ahHorPos": 50,
+      "avVerPos": 93,
+      "rcRows": 1,
+      "ccCols": 32
+    },
+    {
+      "apPoint": 7,
+      "ahHorPos": 50,
+      "avVerPos": 100,
+      "rcRows": 2,
+      "ccCols": 32
+    }
+  ],
+  "events": [
+    {
+      "tStartMs": 0,
+      "dDurationMs": 2180,
+      "segs": [
+        {
+          "utf8": "[CHAIRS SCRAPING]"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 2180,
+      "dDurationMs": 2724,
+      "segs": [
+        {
+          "utf8": "[PAPER SHUFFLING]"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 4904,
+      "dDurationMs": 1388,
+      "segs": [
+        {
+          "utf8": "[MIC TAPPING]"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 13692,
+      "dDurationMs": 3190,
+      "segs": [
+        {
+          "utf8": "MINA TORVALD: Can the\nback row hear the frogs?"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 17282,
+      "dDurationMs": 2550,
+      "segs": [
+        {
+          "utf8": "Good, because those\nfrogs are going to"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 19832,
+      "dDurationMs": 2840,
+      "segs": [
+        {
+          "utf8": "keep us company for\nthe entire afternoon."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 22672,
+      "dDurationMs": 3250,
+      "segs": [
+        {
+          "utf8": "Last spring, my students\nhung twelve microphones"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 25922,
+      "dDurationMs": 850,
+      "segs": [
+        {
+          "utf8": "around a marsh"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 26772,
+      "dDurationMs": 2440,
+      "segs": [
+        {
+          "utf8": "and left them running\nfor nine weeks."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 29572,
+      "dDurationMs": 2860,
+      "segs": [
+        {
+          "utf8": "They came back with\nmuddy boots and about"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 32432,
+      "dDurationMs": 1510,
+      "segs": [
+        {
+          "utf8": "18,000 hours of sound."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 34522,
+      "dDurationMs": 3260,
+      "segs": [
+        {
+          "utf8": "Nobody on earth wants to\nlisten to all of that."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 38132,
+      "dDurationMs": 3650,
+      "segs": [
+        {
+          "utf8": "So today we'll build a small\nneural network that listens"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 41782,
+      "dDurationMs": 2700,
+      "segs": [
+        {
+          "utf8": "for us, and we'll\ndo it slowly enough"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 44482,
+      "dDurationMs": 2120,
+      "segs": [
+        {
+          "utf8": "that every piece makes sense."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 46602,
+      "dDurationMs": 3740,
+      "segs": [
+        {
+          "utf8": "There are three questions I'd\nlike you to carry around."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 50342,
+      "dDurationMs": 970,
+      "segs": [
+        {
+          "utf8": "What goes in?"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 51862,
+      "dDurationMs": 880,
+      "segs": [
+        {
+          "utf8": "What comes out?"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 52742,
+      "dDurationMs": 2270,
+      "segs": [
+        {
+          "utf8": "And how does the\nmachine find out"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 55012,
+      "dDurationMs": 1100,
+      "segs": [
+        {
+          "utf8": "that it was wrong?"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 58012,
+      "dDurationMs": 1890,
+      "segs": [
+        {
+          "utf8": "Let's begin with what goes in."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 60072,
+      "dDurationMs": 1580,
+      "segs": [
+        {
+          "utf8": "A microphone gives you a"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 61652,
+      "dDurationMs": 3010,
+      "segs": [
+        {
+          "utf8": "list of numbers, 22,050\nof them every second,"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 64662,
+      "dDurationMs": 1910,
+      "segs": [
+        {
+          "utf8": "and each number is just how"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 66572,
+      "dDurationMs": 2300,
+      "segs": [
+        {
+          "utf8": "far a thin membrane was pushed."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 68872,
+      "dDurationMs": 2640,
+      "segs": [
+        {
+          "utf8": "You could feed that\nlist straight into a"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 71512,
+      "dDurationMs": 4010,
+      "segs": [
+        {
+          "utf8": "neural network. In practice,\nsmall models struggle with it."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 75522,
+      "dDurationMs": 3080,
+      "segs": [
+        {
+          "utf8": "Instead we draw a picture\ncalled a spectrogram."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 78602,
+      "dDurationMs": 1660,
+      "segs": [
+        {
+          "utf8": "Time runs from left to"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 80262,
+      "dDurationMs": 2190,
+      "segs": [
+        {
+          "utf8": "right, pitch runs from bottom to"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 82452,
+      "dDurationMs": 2340,
+      "segs": [
+        {
+          "utf8": "top, and brightness\ntells you how"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 84792,
+      "dDurationMs": 1570,
+      "segs": [
+        {
+          "utf8": "loud that pitch was."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 86362,
+      "dDurationMs": 2170,
+      "segs": [
+        {
+          "utf8": "On a spectrogram, a tree frog"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 88532,
+      "dDurationMs": 3130,
+      "segs": [
+        {
+          "utf8": "looks like a ladder and\na bullfrog looks like a"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 91662,
+      "dDurationMs": 1440,
+      "segs": [
+        {
+          "utf8": "smudge near the floor."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 93102,
+      "dDurationMs": 2200,
+      "segs": [
+        {
+          "utf8": "AUDIENCE: Is the\npicture in color?"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 95472,
+      "dDurationMs": 2620,
+      "segs": [
+        {
+          "utf8": "MINA TORVALD: It can\nbe, but the color"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 98092,
+      "dDurationMs": 1160,
+      "segs": [
+        {
+          "utf8": "is only decoration."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 99682,
+      "dDurationMs": 2830,
+      "segs": [
+        {
+          "utf8": "Underneath, there is\none value per cell, and"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 102512,
+      "dDurationMs": 2410,
+      "segs": [
+        {
+          "utf8": "our grid has 64 rows\nand 96 columns."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 105202,
+      "dDurationMs": 1900,
+      "segs": [
+        {
+          "utf8": "That makes 6,144 inputs for a"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 107102,
+      "dDurationMs": 1860,
+      "segs": [
+        {
+          "utf8": "clip that lasts 1.5 seconds."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 108962,
+      "dDurationMs": 1270,
+      "segs": [
+        {
+          "utf8": "Now, what comes out?"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 110232,
+      "dDurationMs": 2670,
+      "segs": [
+        {
+          "utf8": "We want five scores,\none for each species"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 112902,
+      "dDurationMs": 1690,
+      "segs": [
+        {
+          "utf8": "that lives in this marsh,"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 114592,
+      "dDurationMs": 2100,
+      "segs": [
+        {
+          "utf8": "plus one more for\nplain old wind."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 117022,
+      "dDurationMs": 3460,
+      "segs": [
+        {
+          "utf8": "These raw scores are called\nlogits, and they can be"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 120482,
+      "dDurationMs": 2040,
+      "segs": [
+        {
+          "utf8": "any size, positive or negative."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 122522,
+      "dDurationMs": 2960,
+      "segs": [
+        {
+          "utf8": "A logit of seven means\nnothing by itself."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 125932,
+      "dDurationMs": 3000,
+      "segs": [
+        {
+          "utf8": "To turn logits into\nsomething that behaves like"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 128932,
+      "dDurationMs": 2850,
+      "segs": [
+        {
+          "utf8": "a probability, we pass\nthem through softmax."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 132292,
+      "dDurationMs": 3630,
+      "segs": [
+        {
+          "utf8": "Softmax makes everything\npositive and forces the total"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 135922,
+      "dDurationMs": 1420,
+      "segs": [
+        {
+          "utf8": "to be exactly one."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 137562,
+      "dDurationMs": 1432,
+      "segs": [
+        {
+          "utf8": "[LAUGHTER]"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 138994,
+      "dDurationMs": 2360,
+      "segs": [
+        {
+          "utf8": "Yes, I also wish my\nhousehold budget"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 141354,
+      "dDurationMs": 1120,
+      "segs": [
+        {
+          "utf8": "worked that way."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 144164,
+      "dDurationMs": 3540,
+      "segs": [
+        {
+          "utf8": "Between the input and the\noutput, we stack layers."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 148204,
+      "dDurationMs": 2910,
+      "segs": [
+        {
+          "utf8": "Each layer multiplies\nits input by a table"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 151114,
+      "dDurationMs": 2440,
+      "segs": [
+        {
+          "utf8": "of weights, adds\na bias, and bends"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 153554,
+      "dDurationMs": 1500,
+      "segs": [
+        {
+          "utf8": "the answer a little."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 155054,
+      "dDurationMs": 2720,
+      "segs": [
+        {
+          "utf8": "That bend matters\nmore than it looks."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 158124,
+      "dDurationMs": 2670,
+      "segs": [
+        {
+          "utf8": "Without it, ten layers\nwould collapse into"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 160794,
+      "dDurationMs": 3180,
+      "segs": [
+        {
+          "utf8": "a single multiplication,\nand you'd have paid for"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 163974,
+      "dDurationMs": 1430,
+      "segs": [
+        {
+          "utf8": "nine layers of nothing."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 165404,
+      "dDurationMs": 2840,
+      "segs": [
+        {
+          "utf8": "The most popular bend\nis called ReLU, and"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 168244,
+      "dDurationMs": 2420,
+      "segs": [
+        {
+          "utf8": "it's almost\nembarrassingly simple."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 171094,
+      "dDurationMs": 2250,
+      "segs": [
+        {
+          "utf8": "If the number is negative, write"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 173344,
+      "dDurationMs": 2240,
+      "segs": [
+        {
+          "utf8": "zero. Otherwise leave it alone."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 175584,
+      "dDurationMs": 2450,
+      "segs": [
+        {
+          "utf8": "AUDIENCE: Why not use\nsomething smooth?"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 178034,
+      "dDurationMs": 2690,
+      "segs": [
+        {
+          "utf8": "MINA TORVALD: You\ncan, and people do."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 181194,
+      "dDurationMs": 2550,
+      "segs": [
+        {
+          "utf8": "Smooth bends cost a\nfew more operations,"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 183744,
+      "dDurationMs": 3950,
+      "segs": [
+        {
+          "utf8": "and on a battery-powered box\nin a swamp, every operation"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 187694,
+      "dDurationMs": 1260,
+      "segs": [
+        {
+          "utf8": "drains the battery."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 188954,
+      "dDurationMs": 700,
+      "segs": [
+        {
+          "utf8": "Dr."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 189654,
+      "dDurationMs": 2370,
+      "segs": [
+        {
+          "utf8": "Okafor, who runs\nthe field station,"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 192024,
+      "dDurationMs": 2280,
+      "segs": [
+        {
+          "utf8": "measured this for us last month."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 194304,
+      "dDurationMs": 2160,
+      "segs": [
+        {
+          "utf8": "Switching to ReLU saved approx."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 196464,
+      "dDurationMs": 2280,
+      "segs": [
+        {
+          "utf8": "11 percent of the\ncharge per night."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 198974,
+      "dDurationMs": 700,
+      "segs": [
+        {
+          "utf8": "Okay."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 199674,
+      "dDurationMs": 2920,
+      "segs": [
+        {
+          "utf8": "Here is the part where\nthe learning happens."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 202594,
+      "dDurationMs": 2200,
+      "segs": [
+        {
+          "utf8": "At the start, every weight is a"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 204794,
+      "dDurationMs": 2720,
+      "segs": [
+        {
+          "utf8": "random number, so the\nnetwork guesses like"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 207514,
+      "dDurationMs": 2390,
+      "segs": [
+        {
+          "utf8": "a tourist reading a\nmenu in the dark."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 209904,
+      "dDurationMs": 1580,
+      "segs": [
+        {
+          "utf8": "We show it a clip of a"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 211484,
+      "dDurationMs": 2150,
+      "segs": [
+        {
+          "utf8": "tree frog and it answers, with"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 213634,
+      "dDurationMs": 1440,
+      "segs": [
+        {
+          "utf8": "great confidence, wind."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 215074,
+      "dDurationMs": 3030,
+      "segs": [
+        {
+          "utf8": "We need a number that\nsays how bad that answer"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 218104,
+      "dDurationMs": 2490,
+      "segs": [
+        {
+          "utf8": "was, and we call that\nnumber the loss."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 220594,
+      "dDurationMs": 3610,
+      "segs": [
+        {
+          "utf8": "If the correct species got\na probability near one, the"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 224204,
+      "dDurationMs": 1570,
+      "segs": [
+        {
+          "utf8": "loss is close to zero."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 225774,
+      "dDurationMs": 1760,
+      "segs": [
+        {
+          "utf8": "If the correct species got"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 227534,
+      "dDurationMs": 2550,
+      "segs": [
+        {
+          "utf8": "almost nothing, the\nloss shoots up."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 230084,
+      "dDurationMs": 1570,
+      "segs": [
+        {
+          "utf8": "A small loss is a quiet"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 231654,
+      "dDurationMs": 2580,
+      "segs": [
+        {
+          "utf8": "afternoon; a large\nloss is a phone call"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 234234,
+      "dDurationMs": 1620,
+      "segs": [
+        {
+          "utf8": "from your supervisor."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 238154,
+      "dDurationMs": 2880,
+      "segs": [
+        {
+          "utf8": "Imagine standing on a\nhillside in thick fog,"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 241434,
+      "dDurationMs": 3270,
+      "segs": [
+        {
+          "utf8": "and you want to reach\nthe lake at the bottom,"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 245404,
+      "dDurationMs": 1460,
+      "segs": [
+        {
+          "utf8": "but you can only feel"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 246864,
+      "dDurationMs": 2480,
+      "segs": [
+        {
+          "utf8": "the slope right\nunder your own shoes"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 249344,
+      "dDurationMs": 2030,
+      "segs": [
+        {
+          "utf8": "and you have no map, no phone,"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 251374,
+      "dDurationMs": 3510,
+      "segs": [
+        {
+          "utf8": "and no friendly dog that\nalready knows the path home."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 254884,
+      "dDurationMs": 2630,
+      "segs": [
+        {
+          "utf8": "You take a step in\nwhichever direction"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 257514,
+      "dDurationMs": 2930,
+      "segs": [
+        {
+          "utf8": "goes down, and then\nyou feel around again."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 260444,
+      "dDurationMs": 2250,
+      "segs": [
+        {
+          "utf8": "That, honestly, is\ngradient descent."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 262694,
+      "dDurationMs": 2580,
+      "segs": [
+        {
+          "utf8": "The hillside is the\nloss, your position"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 265274,
+      "dDurationMs": 2470,
+      "segs": [
+        {
+          "utf8": "is the full set of\nweights, and your"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 267744,
+      "dDurationMs": 1670,
+      "segs": [
+        {
+          "utf8": "shoes are the gradient."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 269974,
+      "dDurationMs": 2310,
+      "segs": [
+        {
+          "utf8": "The length of your\nstep has a name"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 272284,
+      "dDurationMs": 2040,
+      "segs": [
+        {
+          "utf8": "too. It's the learning rate."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 274324,
+      "dDurationMs": 2750,
+      "segs": [
+        {
+          "utf8": "Take tiny steps and\nyou'll still be on"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 277074,
+      "dDurationMs": 1410,
+      "segs": [
+        {
+          "utf8": "the hill at midnight."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 278484,
+      "dDurationMs": 1890,
+      "segs": [
+        {
+          "utf8": "Take huge ones and you'll"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 280374,
+      "dDurationMs": 3170,
+      "segs": [
+        {
+          "utf8": "leap over the lake and\nland in somebody's barn."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 284044,
+      "dDurationMs": 1800,
+      "segs": [
+        {
+          "utf8": "For our frogs, a learning"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 285844,
+      "dDurationMs": 3430,
+      "segs": [
+        {
+          "utf8": "rate of 0.003 behaved nicely,\nand 0.3 was a disaster."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 289274,
+      "dDurationMs": 1910,
+      "segs": [
+        {
+          "utf8": "AUDIENCE: How did you pick it?"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 291184,
+      "dDurationMs": 2540,
+      "segs": [
+        {
+          "utf8": "MINA TORVALD: I'd\nlove to claim there"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 293724,
+      "dDurationMs": 880,
+      "segs": [
+        {
+          "utf8": "was a theorem."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 294604,
+      "dDurationMs": 2980,
+      "segs": [
+        {
+          "utf8": "We tried six values\nover lunch and kept the"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 297584,
+      "dDurationMs": 2050,
+      "segs": [
+        {
+          "utf8": "one that made the loss fall"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 299634,
+      "dDurationMs": 1840,
+      "segs": [
+        {
+          "utf8": "fastest without wobbling."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 302974,
+      "dDurationMs": 2660,
+      "segs": [
+        {
+          "utf8": "Now, feeling the slope\nsounds easy when"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 305634,
+      "dDurationMs": 1900,
+      "segs": [
+        {
+          "utf8": "there are two directions."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 307994,
+      "dDurationMs": 2950,
+      "segs": [
+        {
+          "utf8": "Our little model has\n41,000 weights, so there"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 310944,
+      "dDurationMs": 3280,
+      "segs": [
+        {
+          "utf8": "are 41,000 directions,\nand we need the slope in"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 314224,
+      "dDurationMs": 1100,
+      "segs": [
+        {
+          "utf8": "each of them."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 315324,
+      "dDurationMs": 3760,
+      "segs": [
+        {
+          "utf8": "The trick that makes this\naffordable is backpropagation."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 319084,
+      "dDurationMs": 1630,
+      "segs": [
+        {
+          "utf8": "You run the clip forward"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 320714,
+      "dDurationMs": 2160,
+      "segs": [
+        {
+          "utf8": "once, remember what every layer"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 322874,
+      "dDurationMs": 2640,
+      "segs": [
+        {
+          "utf8": "produced, and then\nwalk backward from"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 325514,
+      "dDurationMs": 1860,
+      "segs": [
+        {
+          "utf8": "the loss, asking each layer"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 327374,
+      "dDurationMs": 2480,
+      "segs": [
+        {
+          "utf8": "how much of the\nblame it deserves."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 330164,
+      "dDurationMs": 2870,
+      "segs": [
+        {
+          "utf8": "The whole backward walk\ncosts about the same"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 333034,
+      "dDurationMs": 1440,
+      "segs": [
+        {
+          "utf8": "as two forward ones."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 334474,
+      "dDurationMs": 2580,
+      "segs": [
+        {
+          "utf8": "I find that slightly\nmagical, even after"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 337054,
+      "dDurationMs": 1850,
+      "segs": [
+        {
+          "utf8": "fifteen years of teaching it."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 338904,
+      "dDurationMs": 1750,
+      "segs": [
+        {
+          "utf8": "You will write backprop by"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 340654,
+      "dDurationMs": 3770,
+      "segs": [
+        {
+          "utf8": "hand once, in the second\nhomework, and then never again."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 344424,
+      "dDurationMs": 1320,
+      "segs": [
+        {
+          "utf8": "Please don't skip it."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 345744,
+      "dDurationMs": 2120,
+      "segs": [
+        {
+          "utf8": "The students who skip it are the"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 347864,
+      "dDurationMs": 2560,
+      "segs": [
+        {
+          "utf8": "ones who write to\nme at two in the"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 350424,
+      "dDurationMs": 3390,
+      "segs": [
+        {
+          "utf8": "morning when their gradients\nturn into nonsense, e.g."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 353814,
+      "dDurationMs": 2120,
+      "segs": [
+        {
+          "utf8": "a column full of infinities."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 357334,
+      "dDurationMs": 1660,
+      "segs": [
+        {
+          "utf8": "We also don't look at all"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 358994,
+      "dDurationMs": 2080,
+      "segs": [
+        {
+          "utf8": "the clips before taking a step."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 361074,
+      "dDurationMs": 2630,
+      "segs": [
+        {
+          "utf8": "That would be like\nreading the entire"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 363704,
+      "dDurationMs": 3610,
+      "segs": [
+        {
+          "utf8": "library before deciding\nwhat to have for breakfast."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 367754,
+      "dDurationMs": 2440,
+      "segs": [
+        {
+          "utf8": "We grab a handful,\nestimate the slope"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 370194,
+      "dDurationMs": 1810,
+      "segs": [
+        {
+          "utf8": "from that handful, and step."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 372204,
+      "dDurationMs": 3290,
+      "segs": [
+        {
+          "utf8": "The size of the handful\nis the batch size, and"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 375494,
+      "dDurationMs": 770,
+      "segs": [
+        {
+          "utf8": "ours was 32."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 376264,
+      "dDurationMs": 2650,
+      "segs": [
+        {
+          "utf8": "A bigger batch size\ngives you a steadier"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 378914,
+      "dDurationMs": 2610,
+      "segs": [
+        {
+          "utf8": "estimate, but each\nstep takes longer and"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 381524,
+      "dDurationMs": 1260,
+      "segs": [
+        {
+          "utf8": "eats more memory."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 382784,
+      "dDurationMs": 1720,
+      "segs": [
+        {
+          "utf8": "A smaller one is noisy,"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 384504,
+      "dDurationMs": 2780,
+      "segs": [
+        {
+          "utf8": "and sometimes the noise\nis useful, because"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 387284,
+      "dDurationMs": 2460,
+      "segs": [
+        {
+          "utf8": "it shakes you out\nof a shallow puddle"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 389744,
+      "dDurationMs": 2230,
+      "segs": [
+        {
+          "utf8": "that you mistook for the lake."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 392254,
+      "dDurationMs": 1810,
+      "segs": [
+        {
+          "utf8": "When people say SGD, that's"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 394064,
+      "dDurationMs": 3480,
+      "segs": [
+        {
+          "utf8": "what they mean, gradient\ndescent with noisy handfuls."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 397544,
+      "dDurationMs": 3380,
+      "segs": [
+        {
+          "utf8": "One trip through every\nclip is called an epoch."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 400924,
+      "dDurationMs": 3430,
+      "segs": [
+        {
+          "utf8": "We trained for twenty epochs,\nwhich took 47 minutes"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 404354,
+      "dDurationMs": 2050,
+      "segs": [
+        {
+          "utf8": "on a laptop that was older than"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 406404,
+      "dDurationMs": 1720,
+      "segs": [
+        {
+          "utf8": "some of you would like."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 410124,
+      "dDurationMs": 1950,
+      "segs": [
+        {
+          "utf8": "So how do we know it worked?"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 412344,
+      "dDurationMs": 2520,
+      "segs": [
+        {
+          "utf8": "Here's a story that\nI'm not proud of."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 414864,
+      "dDurationMs": 3790,
+      "segs": [
+        {
+          "utf8": "Our first model scored 99.2\npercent, and we celebrated"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 418654,
+      "dDurationMs": 1750,
+      "segs": [
+        {
+          "utf8": "with a very expensive cake."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 420404,
+      "dDurationMs": 1570,
+      "segs": [
+        {
+          "utf8": "Then we carried it to"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 421974,
+      "dDurationMs": 3050,
+      "segs": [
+        {
+          "utf8": "a different pond, and\nit could barely tell a"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 425024,
+      "dDurationMs": 1700,
+      "segs": [
+        {
+          "utf8": "frog from a passing truck."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 427084,
+      "dDurationMs": 1510,
+      "segs": [
+        {
+          "utf8": "What had it learned?"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 428734,
+      "dDurationMs": 2050,
+      "segs": [
+        {
+          "utf8": "It had memorized the hum of"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 430784,
+      "dDurationMs": 1640,
+      "segs": [
+        {
+          "utf8": "one particular generator"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 434024,
+      "dDurationMs": 1890,
+      "segs": [
+        {
+          "utf8": "that happened to run whenever"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 435914,
+      "dDurationMs": 1780,
+      "segs": [
+        {
+          "utf8": "tree frogs were calling."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 438154,
+      "dDurationMs": 2200,
+      "segs": [
+        {
+          "utf8": "That failure is\ncalled overfitting."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 440354,
+      "dDurationMs": 2970,
+      "segs": [
+        {
+          "utf8": "The model is brilliant\non the examples it"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 443324,
+      "dDurationMs": 2410,
+      "segs": [
+        {
+          "utf8": "has seen and useless\neverywhere else."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 446164,
+      "dDurationMs": 2220,
+      "segs": [
+        {
+          "utf8": "The defense is\nboring and it works,"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 448884,
+      "dDurationMs": 2420,
+      "segs": [
+        {
+          "utf8": "which is to keep\nsome recordings in"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 451304,
+      "dDurationMs": 1130,
+      "segs": [
+        {
+          "utf8": "a locked drawer."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 452434,
+      "dDurationMs": 2800,
+      "segs": [
+        {
+          "utf8": "We call that drawer\nthe validation set."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 455234,
+      "dDurationMs": 3650,
+      "segs": [
+        {
+          "utf8": "The network never trains on\nthe validation set. It only"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 458884,
+      "dDurationMs": 1280,
+      "segs": [
+        {
+          "utf8": "gets graded on it."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 460554,
+      "dDurationMs": 4070,
+      "segs": [
+        {
+          "utf8": "When the training loss keeps\nfalling and the validation loss"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 464624,
+      "dDurationMs": 3000,
+      "segs": [
+        {
+          "utf8": "starts to climb, you are\nwatching overfitting"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 467624,
+      "dDurationMs": 1250,
+      "segs": [
+        {
+          "utf8": "happen in real time."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 468874,
+      "dDurationMs": 3900,
+      "segs": [
+        {
+          "utf8": "AUDIENCE: Should the drawer\nhold clips from the same pond?"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 472774,
+      "dDurationMs": 2380,
+      "segs": [
+        {
+          "utf8": "MINA TORVALD:\nWonderful question."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 475154,
+      "dDurationMs": 2360,
+      "segs": [
+        {
+          "utf8": "No, and that was\nexactly our mistake."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 477514,
+      "dDurationMs": 2280,
+      "segs": [
+        {
+          "utf8": "If two clips were\ncut from the same"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 479794,
+      "dDurationMs": 2580,
+      "segs": [
+        {
+          "utf8": "minute of tape, putting\none in each pile"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 482374,
+      "dDurationMs": 3270,
+      "segs": [
+        {
+          "utf8": "is a kind of cheating, even\nif nobody intended it."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 485644,
+      "dDurationMs": 2310,
+      "segs": [
+        {
+          "utf8": "Split by location,\nor by week, and"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 487954,
+      "dDurationMs": 1270,
+      "segs": [
+        {
+          "utf8": "never by coin flip."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 491134,
+      "dDurationMs": 3570,
+      "segs": [
+        {
+          "utf8": "There are a few other\nmedicines against overfitting."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 494864,
+      "dDurationMs": 2540,
+      "segs": [
+        {
+          "utf8": "More data is the\nbest one, and it's"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 497404,
+      "dDurationMs": 2120,
+      "segs": [
+        {
+          "utf8": "also the one that\nrequires boots."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 499524,
+      "dDurationMs": 2380,
+      "segs": [
+        {
+          "utf8": "The cheapest one\nis called dropout."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 501904,
+      "dDurationMs": 2230,
+      "segs": [
+        {
+          "utf8": "During training, you switch off"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 504134,
+      "dDurationMs": 2180,
+      "segs": [
+        {
+          "utf8": "a random quarter of the units at"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 506314,
+      "dDurationMs": 3020,
+      "segs": [
+        {
+          "utf8": "every step, so no single\nunit can become the"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 509334,
+      "dDurationMs": 1380,
+      "segs": [
+        {
+          "utf8": "hero of the story."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 510714,
+      "dDurationMs": 2560,
+      "segs": [
+        {
+          "utf8": "At test time, dropout\nis turned off"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 513274,
+      "dDurationMs": 2000,
+      "segs": [
+        {
+          "utf8": "and everybody comes to work."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 515274,
+      "dDurationMs": 3240,
+      "segs": [
+        {
+          "utf8": "You can also stretch the\ndata you already have."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 518514,
+      "dDurationMs": 1960,
+      "segs": [
+        {
+          "utf8": "Shift the spectrogram a little"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 520474,
+      "dDurationMs": 2240,
+      "segs": [
+        {
+          "utf8": "to the left, mix\nin some rain, or"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 522714,
+      "dDurationMs": 4080,
+      "segs": [
+        {
+          "utf8": "make the frog slightly quieter,\nand the label doesn't change."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 526794,
+      "dDurationMs": 1370,
+      "segs": [
+        {
+          "utf8": "A frog in the rain is"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 528164,
+      "dDurationMs": 910,
+      "segs": [
+        {
+          "utf8": "still a frog."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 529074,
+      "dDurationMs": 1390,
+      "segs": [
+        {
+          "utf8": "Just be careful with"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 530464,
+      "dDurationMs": 2491,
+      "segs": [
+        {
+          "utf8": "[INAUDIBLE]"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 532955,
+      "dDurationMs": 3260,
+      "segs": [
+        {
+          "utf8": "because flipping the\npicture upside down gives"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 536215,
+      "dDurationMs": 2090,
+      "segs": [
+        {
+          "utf8": "you an animal that\ndoesn't exist."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 539605,
+      "dDurationMs": 3300,
+      "segs": [
+        {
+          "utf8": "Let me show you my favorite\npart of the model."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 542905,
+      "dDurationMs": 2180,
+      "segs": [
+        {
+          "utf8": "Right before the\noutput, there's a"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 545085,
+      "dDurationMs": 3010,
+      "segs": [
+        {
+          "utf8": "layer with only sixteen\nnumbers, and we call"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 548095,
+      "dDurationMs": 1600,
+      "segs": [
+        {
+          "utf8": "that list an embedding."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 549695,
+      "dDurationMs": 3200,
+      "segs": [
+        {
+          "utf8": "You can think of an\nembedding as an address."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 552895,
+      "dDurationMs": 2480,
+      "segs": [
+        {
+          "utf8": "Sounds that resemble\neach other end"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 555375,
+      "dDurationMs": 2670,
+      "segs": [
+        {
+          "utf8": "up on the same street,\nand sounds that"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 558045,
+      "dDurationMs": 1920,
+      "segs": [
+        {
+          "utf8": "don't end up across town."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 560165,
+      "dDurationMs": 2540,
+      "segs": [
+        {
+          "utf8": "We never told the\nnetwork about streets."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 562885,
+      "dDurationMs": 2340,
+      "segs": [
+        {
+          "utf8": "It invented them\nbecause doing so"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 565225,
+      "dDurationMs": 1420,
+      "segs": [
+        {
+          "utf8": "made the loss smaller."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 566645,
+      "dDurationMs": 3160,
+      "segs": [
+        {
+          "utf8": "When Priya plotted 4,000\nembeddings on a wall,"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 569805,
+      "dDurationMs": 2320,
+      "segs": [
+        {
+          "utf8": "she found a tidy\nlittle cluster that"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 572125,
+      "dDurationMs": 2090,
+      "segs": [
+        {
+          "utf8": "matched none of our five labels."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 574215,
+      "dDurationMs": 2790,
+      "segs": [
+        {
+          "utf8": "She played the clips\none after another, and"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 577005,
+      "dDurationMs": 2240,
+      "segs": [
+        {
+          "utf8": "everybody in the\nroom went silent."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 579245,
+      "dDurationMs": 2860,
+      "segs": [
+        {
+          "utf8": "It was a toad that\nhadn't been recorded"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 582105,
+      "dDurationMs": 1970,
+      "segs": [
+        {
+          "utf8": "in that valley since 1987."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 584535,
+      "dDurationMs": 1820,
+      "segs": [
+        {
+          "utf8": "[APPLAUSE]"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 586355,
+      "dDurationMs": 1830,
+      "segs": [
+        {
+          "utf8": "Save that for Priya, she's"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 588185,
+      "dDurationMs": 1550,
+      "segs": [
+        {
+          "utf8": "sitting by the door."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 591535,
+      "dDurationMs": 1060,
+      "segs": [
+        {
+          "utf8": "Now I want to be"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 592595,
+      "dDurationMs": 2510,
+      "segs": [
+        {
+          "utf8": "honest about what\nthe model cannot do,"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 595405,
+      "dDurationMs": 3330,
+      "segs": [
+        {
+          "utf8": "because a tool that you\ntrust for the wrong reasons"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 599335,
+      "dDurationMs": 2970,
+      "segs": [
+        {
+          "utf8": "is more dangerous than\nhaving no tool at all,"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 602305,
+      "dDurationMs": 1760,
+      "segs": [
+        {
+          "utf8": "and the newspapers will not"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 604065,
+      "dDurationMs": 2750,
+      "segs": [
+        {
+          "utf8": "write that sentence\nfor you, so I am going"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 606815,
+      "dDurationMs": 2380,
+      "segs": [
+        {
+          "utf8": "to write it on the\nboard in large"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 609195,
+      "dDurationMs": 1020,
+      "segs": [
+        {
+          "utf8": "and ugly letters."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 610215,
+      "dDurationMs": 2310,
+      "segs": [
+        {
+          "utf8": "It doesn't know what a frog is."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 612525,
+      "dDurationMs": 2570,
+      "segs": [
+        {
+          "utf8": "It doesn't know\nthat ponds are wet."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 615095,
+      "dDurationMs": 2970,
+      "segs": [
+        {
+          "utf8": "If I hand it a recording\nof a violin, softmax"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 618065,
+      "dDurationMs": 2350,
+      "segs": [
+        {
+          "utf8": "will still divide one whole unit"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 620415,
+      "dDurationMs": 2790,
+      "segs": [
+        {
+          "utf8": "of belief among five\nfrogs and the wind."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 623405,
+      "dDurationMs": 2670,
+      "segs": [
+        {
+          "utf8": "AUDIENCE: Could you\nadd a sixth answer"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 626075,
+      "dDurationMs": 1560,
+      "segs": [
+        {
+          "utf8": "for everything else?"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 627635,
+      "dDurationMs": 1840,
+      "segs": [
+        {
+          "utf8": "MINA TORVALD: You could, and"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 629475,
+      "dDurationMs": 2580,
+      "segs": [
+        {
+          "utf8": "then you'd have to\ncollect examples of"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 632055,
+      "dDurationMs": 3570,
+      "segs": [
+        {
+          "utf8": "everything else, which is a\nrather long shopping list."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 635625,
+      "dDurationMs": 1088,
+      "segs": [
+        {
+          "utf8": "[LAUGHTER]"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 636713,
+      "dDurationMs": 2130,
+      "segs": [
+        {
+          "utf8": "A cheaper habit is to look at"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 638843,
+      "dDurationMs": 2820,
+      "segs": [
+        {
+          "utf8": "the embedding and ask\nwhether its address"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 641663,
+      "dDurationMs": 2150,
+      "segs": [
+        {
+          "utf8": "is far from every\nstreet we know."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 643813,
+      "dDurationMs": 2350,
+      "segs": [
+        {
+          "utf8": "If it is, the box\nsimply says, I'm"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 646163,
+      "dDurationMs": 1970,
+      "segs": [
+        {
+          "utf8": "not sure, and a human listens"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 648133,
+      "dDurationMs": 790,
+      "segs": [
+        {
+          "utf8": "to the clip."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 649503,
+      "dDurationMs": 3550,
+      "segs": [
+        {
+          "utf8": "That happens around forty\ntimes per night, which is a"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 653053,
+      "dDurationMs": 3610,
+      "segs": [
+        {
+          "utf8": "workload that two volunteers\ncan handle with coffee."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 658243,
+      "dDurationMs": 1980,
+      "segs": [
+        {
+          "utf8": "Let's put the whole recipe"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 660223,
+      "dDurationMs": 790,
+      "segs": [
+        {
+          "utf8": "on one slide."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 661173,
+      "dDurationMs": 3400,
+      "segs": [
+        {
+          "utf8": "Cut the audio into clips,\ndraw a spectrogram for"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 664573,
+      "dDurationMs": 2520,
+      "segs": [
+        {
+          "utf8": "each clip, and split\nthe clips by pond."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 667093,
+      "dDurationMs": 2190,
+      "segs": [
+        {
+          "utf8": "Start from random weights, and"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 669283,
+      "dDurationMs": 2720,
+      "segs": [
+        {
+          "utf8": "pick a learning rate\nand a batch size."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 672353,
+      "dDurationMs": 3720,
+      "segs": [
+        {
+          "utf8": "Run forward, measure the loss,\nrun backpropagation, take"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 676073,
+      "dDurationMs": 1960,
+      "segs": [
+        {
+          "utf8": "one step, and repeat until the"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 678033,
+      "dDurationMs": 2440,
+      "segs": [
+        {
+          "utf8": "validation set\ntells you to stop."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 680473,
+      "dDurationMs": 840,
+      "segs": [
+        {
+          "utf8": "That's it."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 681313,
+      "dDurationMs": 2620,
+      "segs": [
+        {
+          "utf8": "Nearly everything else\nin this course is"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 683933,
+      "dDurationMs": 3190,
+      "segs": [
+        {
+          "utf8": "a variation on those\nlines, with longer names"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 687123,
+      "dDurationMs": 2000,
+      "segs": [
+        {
+          "utf8": "and larger electricity bills."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 689123,
+      "dDurationMs": 3270,
+      "segs": [
+        {
+          "utf8": "For Thursday, please read\nchapter two and bring"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 692393,
+      "dDurationMs": 2920,
+      "segs": [
+        {
+          "utf8": "a recording of something\nthat annoys you."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 695313,
+      "dDurationMs": 2380,
+      "segs": [
+        {
+          "utf8": "A squeaky door is\nfine, a neighbor's"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 697693,
+      "dDurationMs": 1380,
+      "segs": [
+        {
+          "utf8": "drum kit is better."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 699073,
+      "dDurationMs": 2510,
+      "segs": [
+        {
+          "utf8": "We will train a\nneural network on all"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 701583,
+      "dDurationMs": 2190,
+      "segs": [
+        {
+          "utf8": "of your complaints and see which"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 703773,
+      "dDurationMs": 1900,
+      "segs": [
+        {
+          "utf8": "ones sit on the same street."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 705903,
+      "dDurationMs": 2330,
+      "segs": [
+        {
+          "utf8": "AUDIENCE: Does it\nhave to be loud?"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 708743,
+      "dDurationMs": 3270,
+      "segs": [
+        {
+          "utf8": "MINA TORVALD: No, the quiet\nones are usually worse."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 714613,
+      "dDurationMs": 2810,
+      "segs": [
+        {
+          "utf8": "One last thing before\nyou run to the bus."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 717763,
+      "dDurationMs": 700,
+      "segs": [
+        {
+          "utf8": "Mr."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 718463,
+      "dDurationMs": 3010,
+      "segs": [
+        {
+          "utf8": "Halloran has kindly\noffered to open the lab"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 721473,
+      "dDurationMs": 2510,
+      "segs": [
+        {
+          "utf8": "on Saturday, so if\nyour laptop is slow,"
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 723983,
+      "dDurationMs": 1770,
+      "segs": [
+        {
+          "utf8": "come and borrow one of ours."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 725753,
+      "dDurationMs": 2220,
+      "segs": [
+        {
+          "utf8": "Bring your own\nheadphones, though."
+        }
+      ],
+      "wpWinPosId": 2,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 727973,
+      "dDurationMs": 1980,
+      "segs": [
+        {
+          "utf8": "Thank you, and mind the puddle"
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    },
+    {
+      "tStartMs": 729953,
+      "dDurationMs": 1050,
+      "segs": [
+        {
+          "utf8": "by the stairs."
+        }
+      ],
+      "wpWinPosId": 1,
+      "wsWinStyleId": 1
+    }
+  ]
+}

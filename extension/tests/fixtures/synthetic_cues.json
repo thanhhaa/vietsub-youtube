@@ -1,0 +1,362 @@
+[
+ {
+  "start": 0.0,
+  "end": 6.02,
+  "en": "[DOOR CREAKING] [PAPERS SHUFFLING] [MICROPHONE TAP]",
+  "vi": "[TIẾNG CỬA CỌT KẸT] [TIẾNG LẬT GIẤY] [TIẾNG GÕ MICRO]"
+ },
+ {
+  "start": 13.208,
+  "end": 17.376,
+  "en": "MARA QUILL: Good morning, can the back row hear me?",
+  "vi": "MARA QUILL: Chào buổi sáng, hàng ghế cuối nghe rõ không?"
+ },
+ {
+  "start": 17.376,
+  "end": 21.464,
+  "en": "Weather forecasts have quietly become remarkably good.",
+  "vi": "Dự báo thời tiết đã âm thầm trở nên chính xác đáng kể."
+ },
+ {
+  "start": 21.464,
+  "end": 26.416,
+  "en": "My grandfather kept a barometer by the kitchen door, and for about 40",
+  "vi": "Ông tôi treo một chiếc barometer cạnh cửa bếp, và suốt khoảng 40"
+ },
+ {
+  "start": 26.416,
+  "end": 30.034,
+  "en": "winters he trusted it more than the radio.",
+  "vi": "mùa đông, ông tin nó hơn tin cái radio."
+ },
+ {
+  "start": 30.034,
+  "end": 34.469,
+  "en": "Who checked a forecast before leaving home this morning?",
+  "vi": "Sáng nay, ai đã xem dự báo trước khi ra khỏi nhà?"
+ },
+ {
+  "start": 34.469,
+  "end": 37.321,
+  "en": "Right, nearly every hand is up.",
+  "vi": "Đúng rồi, gần như cánh tay nào cũng giơ lên."
+ },
+ {
+  "start": 37.321,
+  "end": 41.141,
+  "en": "Forecasts now shape all sorts of decisions, from",
+  "vi": "Giờ đây dự báo chi phối đủ loại quyết định, từ"
+ },
+ {
+  "start": 41.141,
+  "end": 44.476,
+  "en": "harvest planning to 4-day flight schedules,",
+  "vi": "kế hoạch thu hoạch đến lịch bay 4 ngày,"
+ },
+ {
+  "start": 44.476,
+  "end": 51.357,
+  "en": "plus road salting, ferry crossings, outdoor concerts, school trips, wind farms, and even ice cream orders.",
+  "vi": "rồi rải muối trên đường, chuyến phà, hoà nhạc ngoài trời, dã ngoại của trường, điện gió, và cả đơn đặt kem."
+ },
+ {
+  "start": 51.357,
+  "end": 54.705,
+  "en": "A storm that surprised a whole harbor in 1950",
+  "vi": "Một cơn bão từng khiến cả bến cảng bất ngờ vào năm 1950"
+ },
+ {
+  "start": 54.705,
+  "end": 57.855,
+  "en": "would be spotted days ahead now.",
+  "vi": "thì ngày nay sẽ được phát hiện trước nhiều ngày."
+ },
+ {
+  "start": 57.855,
+  "end": 61.898,
+  "en": "By December, I'd like each of you to look at the",
+  "vi": "Đến tháng Mười hai, tôi muốn mỗi bạn nhìn lên"
+ },
+ {
+  "start": 61.898,
+  "end": 64.772,
+  "en": "sky and make a sensible guess.",
+  "vi": "bầu trời và đưa ra một phỏng đoán hợp lý."
+ },
+ {
+  "start": 64.772,
+  "end": 67.409,
+  "en": "What is a forecast, then?",
+  "vi": "Thế thì dự báo là gì?"
+ },
+ {
+  "start": 67.409,
+  "end": 70.487,
+  "en": "The first ingredient is a careful",
+  "vi": "Nguyên liệu đầu tiên là một bản ghi chép cẩn thận"
+ },
+ {
+  "start": 70.487,
+  "end": 74.267,
+  "en": "record of the air pressure at many stations.",
+  "vi": "về air pressure ở thật nhiều trạm đo."
+ },
+ {
+  "start": 74.267,
+  "end": 77.809,
+  "en": "Each station sends a tiny report every hour,",
+  "vi": "Mỗi trạm gửi một bản tin nhỏ xíu mỗi giờ,"
+ },
+ {
+  "start": 77.809,
+  "end": 81.681,
+  "en": "listing wind, humidity, cloud height, and temperature,",
+  "vi": "liệt kê gió, độ ẩm, độ cao mây và nhiệt độ,"
+ },
+ {
+  "start": 81.681,
+  "end": 84.303,
+  "en": "even on public holidays.",
+  "vi": "kể cả vào ngày lễ."
+ },
+ {
+  "start": 84.303,
+  "end": 86.97,
+  "en": "Those reports feed a map",
+  "vi": "Các bản tin ấy được đưa vào một tấm bản đồ"
+ },
+ {
+  "start": 86.97,
+  "end": 90.573,
+  "en": "that we will redraw by hand next Tuesday.",
+  "vi": "mà thứ Ba tới chúng ta sẽ tự tay vẽ lại."
+ },
+ {
+  "start": 90.573,
+  "end": 94.321,
+  "en": "The second ingredient, and people forget this one,",
+  "vi": "Nguyên liệu thứ hai, mà mọi người hay quên,"
+ },
+ {
+  "start": 94.321,
+  "end": 97.368,
+  "en": "is a numerical model of moving air.",
+  "vi": "là một numerical model về không khí chuyển động."
+ },
+ {
+  "start": 97.368,
+  "end": 101.104,
+  "en": "Picture the atmosphere as a stack of boxes,",
+  "vi": "Hãy hình dung khí quyển như một chồng hộp,"
+ },
+ {
+  "start": 101.104,
+  "end": 104.975,
+  "en": "where every box trades heat with its neighbors,",
+  "vi": "trong đó hộp nào cũng trao đổi nhiệt với các hộp bên cạnh,"
+ },
+ {
+  "start": 104.975,
+  "end": 107.389,
+  "en": "and a computer keeps score",
+  "vi": "còn máy tính thì ghi lại từng lượt"
+ },
+ {
+  "start": 107.389,
+  "end": 110.708,
+  "en": "of each trade, minute after simulated minute,",
+  "vi": "trao đổi đó, qua từng phút mô phỏng,"
+ },
+ {
+  "start": 110.708,
+  "end": 114.38,
+  "en": "until tomorrow's afternoon appears on the screen.",
+  "vi": "cho tới khi buổi chiều ngày mai hiện lên màn hình."
+ },
+ {
+  "start": 114.38,
+  "end": 118.966,
+  "en": "Observations plus a model: that's the recipe on my coffee mug.",
+  "vi": "Quan sát cộng với mô hình: đó là công thức in trên cốc cà phê của tôi."
+ },
+ {
+  "start": 118.966,
+  "end": 122.953,
+  "en": "We'll taste both ingredients before the term ends.",
+  "vi": "Chúng ta sẽ nếm thử cả hai nguyên liệu trước khi hết học kỳ."
+ },
+ {
+  "start": 122.953,
+  "end": 127.309,
+  "en": "I run this class like a small weather office, because",
+  "vi": "Tôi điều hành lớp này như một trạm thời tiết nhỏ, bởi vì"
+ },
+ {
+  "start": 127.309,
+  "end": 130.442,
+  "en": "watching clouds teaches patience,",
+  "vi": "ngắm mây thì dạy ta kiên nhẫn,"
+ },
+ {
+  "start": 130.442,
+  "end": 133.058,
+  "en": "writing code teaches precision,",
+  "vi": "viết code thì dạy ta chính xác,"
+ },
+ {
+  "start": 133.058,
+  "end": 135.856,
+  "en": "and a wet jacket teaches humility.",
+  "vi": "còn một chiếc áo khoác ướt thì dạy ta khiêm tốn."
+ },
+ {
+  "start": 135.856,
+  "end": 142.658,
+  "en": "Every Friday, two of you will stand at the window and describe the clouds, the wind on the flagpole, and",
+  "vi": "Mỗi thứ Sáu, hai bạn sẽ đứng bên cửa sổ và mô tả những đám mây, ngọn gió trên cột cờ, và"
+ },
+ {
+  "start": 142.658,
+  "end": 144.957,
+  "en": "the puddles near the gate,",
+  "vi": "mấy vũng nước gần cổng,"
+ },
+ {
+  "start": 144.957,
+  "end": 147.121,
+  "en": "then compare your notes",
+  "vi": "rồi so ghi chép của mình"
+ },
+ {
+  "start": 147.121,
+  "end": 149.959,
+  "en": "with the official bulletin.",
+  "vi": "với bản tin chính thức."
+ },
+ {
+  "start": 149.959,
+  "end": 153.601,
+  "en": "Oh, the projector has gone to sleep again.",
+  "vi": "Ồ, máy chiếu lại ngủ mất rồi."
+ },
+ {
+  "start": 153.601,
+  "end": 157.814,
+  "en": "Could somebody near the wall press the green button?",
+  "vi": "Bạn nào ngồi gần tường bấm giúp nút màu xanh lá được không?"
+ },
+ {
+  "start": 157.814,
+  "end": 160.077,
+  "en": "Lovely, thank you.",
+  "vi": "Tuyệt quá, cảm ơn bạn."
+ },
+ {
+  "start": 160.077,
+  "end": 163.173,
+  "en": "Your grade is 70% field notebook.",
+  "vi": "Điểm của các bạn gồm 70% là sổ tay thực địa."
+ },
+ {
+  "start": 163.173,
+  "end": 165.634,
+  "en": "You'll fill twelve pages.",
+  "vi": "Các bạn sẽ viết mười hai trang."
+ },
+ {
+  "start": 165.634,
+  "end": 169.567,
+  "en": "One page takes roughly 25 minutes if it isn't raining.",
+  "vi": "Một trang mất chừng 25 phút nếu trời không mưa."
+ },
+ {
+  "start": 169.567,
+  "end": 172.476,
+  "en": "Use a pencil, since ink runs, or,",
+  "vi": "Hãy dùng bút chì, vì mực dễ nhoè, hoặc,"
+ },
+ {
+  "start": 172.476,
+  "end": 179.822,
+  "en": "if you're stubborn like me, buy one of those waterproof pens that cost more than lunch and vanish within a week.",
+  "vi": "nếu bướng bỉnh như tôi, cứ mua loại bút chống nước đắt hơn cả bữa trưa và biến mất trong vòng một tuần."
+ },
+ {
+  "start": 179.822,
+  "end": 183.219,
+  "en": "The remaining 30% comes from a group forecast.",
+  "vi": "30% còn lại đến từ một bản dự báo làm theo nhóm."
+ },
+ {
+  "start": 183.219,
+  "end": 186.89,
+  "en": "Your group picks one town and predicts its rainfall",
+  "vi": "Nhóm của bạn chọn một thị trấn và dự đoán lượng mưa ở đó"
+ },
+ {
+  "start": 186.89,
+  "end": 189.108,
+  "en": "for ten days in a row.",
+  "vi": "trong mười ngày liên tiếp."
+ },
+ {
+  "start": 189.108,
+  "end": 191.495,
+  "en": "Please don't pick a desert.",
+  "vi": "Làm ơn đừng chọn sa mạc."
+ },
+ {
+  "start": 191.495,
+  "end": 195.403,
+  "en": "Somebody tried that once and wrote \"zero\" ten times.",
+  "vi": "Từng có người thử làm vậy và viết \"không\" mười lần."
+ },
+ {
+  "start": 195.403,
+  "end": 198.895,
+  "en": "On the last evening, we print every forecast",
+  "vi": "Vào buổi tối cuối cùng, chúng ta in mọi bản dự báo"
+ },
+ {
+  "start": 198.895,
+  "end": 201.935,
+  "en": "and pin it beside what truly happened.",
+  "vi": "rồi ghim cạnh những gì đã thật sự xảy ra."
+ },
+ {
+  "start": 201.935,
+  "end": 204.269,
+  "en": "Now, a quick show of hands--",
+  "vi": "Nào, giơ tay nhanh nhé--"
+ },
+ {
+  "start": 204.269,
+  "end": 207.088,
+  "en": "has anyone here ever launched",
+  "vi": "ở đây đã có ai từng thả"
+ },
+ {
+  "start": 207.088,
+  "end": 208.929,
+  "en": "a weather balloon,",
+  "vi": "một weather balloon,"
+ },
+ {
+  "start": 208.929,
+  "end": 211.812,
+  "en": "or chased one across a muddy field,",
+  "vi": "hoặc đuổi theo nó qua một cánh đồng lầy lội,"
+ },
+ {
+  "start": 211.812,
+  "end": 214.566,
+  "en": "maybe with a very confused dog?",
+  "vi": "có khi cùng một chú chó rất ngơ ngác chưa?"
+ },
+ {
+  "start": 214.566,
+  "end": 216.838,
+  "en": "Two of you, wonderful.",
+  "vi": "Hai bạn, tuyệt vời."
+ }
+]

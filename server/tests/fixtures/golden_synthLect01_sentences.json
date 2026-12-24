@@ -1,0 +1,836 @@
+[
+ {
+  "id": 1,
+  "start": 0.0,
+  "end": 6.292,
+  "text": "[CHAIRS SCRAPING] [PAPER SHUFFLING] [MIC TAPPING]"
+ },
+ {
+  "id": 2,
+  "start": 13.692,
+  "end": 16.882,
+  "text": "MINA TORVALD: Can the back row hear the frogs?"
+ },
+ {
+  "id": 3,
+  "start": 17.282,
+  "end": 22.672,
+  "text": "Good, because those frogs are going to keep us company for the entire afternoon."
+ },
+ {
+  "id": 4,
+  "start": 22.672,
+  "end": 29.212,
+  "text": "Last spring, my students hung twelve microphones around a marsh and left them running for nine weeks."
+ },
+ {
+  "id": 5,
+  "start": 29.572,
+  "end": 33.942,
+  "text": "They came back with muddy boots and about 18,000 hours of sound."
+ },
+ {
+  "id": 6,
+  "start": 34.522,
+  "end": 37.782,
+  "text": "Nobody on earth wants to listen to all of that."
+ },
+ {
+  "id": 7,
+  "start": 38.132,
+  "end": 46.602,
+  "text": "So today we'll build a small neural network that listens for us, and we'll do it slowly enough that every piece makes sense."
+ },
+ {
+  "id": 8,
+  "start": 46.602,
+  "end": 50.342,
+  "text": "There are three questions I'd like you to carry around."
+ },
+ {
+  "id": 9,
+  "start": 50.342,
+  "end": 51.312,
+  "text": "What goes in?"
+ },
+ {
+  "id": 10,
+  "start": 51.862,
+  "end": 52.742,
+  "text": "What comes out?"
+ },
+ {
+  "id": 11,
+  "start": 52.742,
+  "end": 56.112,
+  "text": "And how does the machine find out that it was wrong?"
+ },
+ {
+  "id": 12,
+  "start": 58.012,
+  "end": 59.902,
+  "text": "Let's begin with what goes in."
+ },
+ {
+  "id": 13,
+  "start": 60.072,
+  "end": 68.872,
+  "text": "A microphone gives you a list of numbers, 22,050 of them every second, and each number is just how far a thin membrane was pushed."
+ },
+ {
+  "id": 14,
+  "start": 68.872,
+  "end": 75.522,
+  "text": "You could feed that list straight into a neural network. In practice, small models struggle with it."
+ },
+ {
+  "id": 15,
+  "start": 75.522,
+  "end": 78.602,
+  "text": "Instead we draw a picture called a spectrogram."
+ },
+ {
+  "id": 16,
+  "start": 78.602,
+  "end": 86.362,
+  "text": "Time runs from left to right, pitch runs from bottom to top, and brightness tells you how loud that pitch was."
+ },
+ {
+  "id": 17,
+  "start": 86.362,
+  "end": 93.102,
+  "text": "On a spectrogram, a tree frog looks like a ladder and a bullfrog looks like a smudge near the floor."
+ },
+ {
+  "id": 18,
+  "start": 93.102,
+  "end": 95.302,
+  "text": "AUDIENCE: Is the picture in color?"
+ },
+ {
+  "id": 19,
+  "start": 95.472,
+  "end": 99.252,
+  "text": "MINA TORVALD: It can be, but the color is only decoration."
+ },
+ {
+  "id": 20,
+  "start": 99.682,
+  "end": 104.922,
+  "text": "Underneath, there is one value per cell, and our grid has 64 rows and 96 columns."
+ },
+ {
+  "id": 21,
+  "start": 105.202,
+  "end": 108.962,
+  "text": "That makes 6,144 inputs for a clip that lasts 1.5 seconds."
+ },
+ {
+  "id": 22,
+  "start": 108.962,
+  "end": 110.232,
+  "text": "Now, what comes out?"
+ },
+ {
+  "id": 23,
+  "start": 110.232,
+  "end": 116.692,
+  "text": "We want five scores, one for each species that lives in this marsh, plus one more for plain old wind."
+ },
+ {
+  "id": 24,
+  "start": 117.022,
+  "end": 122.522,
+  "text": "These raw scores are called logits, and they can be any size, positive or negative."
+ },
+ {
+  "id": 25,
+  "start": 122.522,
+  "end": 125.482,
+  "text": "A logit of seven means nothing by itself."
+ },
+ {
+  "id": 26,
+  "start": 125.932,
+  "end": 131.782,
+  "text": "To turn logits into something that behaves like a probability, we pass them through softmax."
+ },
+ {
+  "id": 27,
+  "start": 132.292,
+  "end": 137.342,
+  "text": "Softmax makes everything positive and forces the total to be exactly one."
+ },
+ {
+  "id": 28,
+  "start": 137.562,
+  "end": 142.474,
+  "text": "[LAUGHTER] Yes, I also wish my household budget worked that way."
+ },
+ {
+  "id": 29,
+  "start": 144.164,
+  "end": 147.704,
+  "text": "Between the input and the output, we stack layers."
+ },
+ {
+  "id": 30,
+  "start": 148.204,
+  "end": 155.054,
+  "text": "Each layer multiplies its input by a table of weights, adds a bias, and bends the answer a little."
+ },
+ {
+  "id": 31,
+  "start": 155.054,
+  "end": 157.774,
+  "text": "That bend matters more than it looks."
+ },
+ {
+  "id": 32,
+  "start": 158.124,
+  "end": 165.404,
+  "text": "Without it, ten layers would collapse into a single multiplication, and you'd have paid for nine layers of nothing."
+ },
+ {
+  "id": 33,
+  "start": 165.404,
+  "end": 170.664,
+  "text": "The most popular bend is called ReLU, and it's almost embarrassingly simple."
+ },
+ {
+  "id": 34,
+  "start": 171.094,
+  "end": 175.584,
+  "text": "If the number is negative, write zero. Otherwise leave it alone."
+ },
+ {
+  "id": 35,
+  "start": 175.584,
+  "end": 178.034,
+  "text": "AUDIENCE: Why not use something smooth?"
+ },
+ {
+  "id": 36,
+  "start": 178.034,
+  "end": 180.724,
+  "text": "MINA TORVALD: You can, and people do."
+ },
+ {
+  "id": 37,
+  "start": 181.194,
+  "end": 188.954,
+  "text": "Smooth bends cost a few more operations, and on a battery-powered box in a swamp, every operation drains the battery."
+ },
+ {
+  "id": 38,
+  "start": 188.954,
+  "end": 194.304,
+  "text": "Dr. Okafor, who runs the field station, measured this for us last month."
+ },
+ {
+  "id": 39,
+  "start": 194.304,
+  "end": 198.744,
+  "text": "Switching to ReLU saved approx. 11 percent of the charge per night."
+ },
+ {
+  "id": 40,
+  "start": 198.974,
+  "end": 199.674,
+  "text": "Okay."
+ },
+ {
+  "id": 41,
+  "start": 199.674,
+  "end": 202.594,
+  "text": "Here is the part where the learning happens."
+ },
+ {
+  "id": 42,
+  "start": 202.594,
+  "end": 209.904,
+  "text": "At the start, every weight is a random number, so the network guesses like a tourist reading a menu in the dark."
+ },
+ {
+  "id": 43,
+  "start": 209.904,
+  "end": 215.074,
+  "text": "We show it a clip of a tree frog and it answers, with great confidence, wind."
+ },
+ {
+  "id": 44,
+  "start": 215.074,
+  "end": 220.594,
+  "text": "We need a number that says how bad that answer was, and we call that number the loss."
+ },
+ {
+  "id": 45,
+  "start": 220.594,
+  "end": 225.774,
+  "text": "If the correct species got a probability near one, the loss is close to zero."
+ },
+ {
+  "id": 46,
+  "start": 225.774,
+  "end": 230.084,
+  "text": "If the correct species got almost nothing, the loss shoots up."
+ },
+ {
+  "id": 47,
+  "start": 230.084,
+  "end": 235.854,
+  "text": "A small loss is a quiet afternoon; a large loss is a phone call from your supervisor."
+ },
+ {
+  "id": 48,
+  "start": 238.154,
+  "end": 244.704,
+  "text": "Imagine standing on a hillside in thick fog, and you want to reach the lake at the bottom,"
+ },
+ {
+  "id": 49,
+  "start": 245.404,
+  "end": 254.884,
+  "text": "but you can only feel the slope right under your own shoes and you have no map, no phone, and no friendly dog that already knows the path home."
+ },
+ {
+  "id": 50,
+  "start": 254.884,
+  "end": 260.444,
+  "text": "You take a step in whichever direction goes down, and then you feel around again."
+ },
+ {
+  "id": 51,
+  "start": 260.444,
+  "end": 262.694,
+  "text": "That, honestly, is gradient descent."
+ },
+ {
+  "id": 52,
+  "start": 262.694,
+  "end": 269.414,
+  "text": "The hillside is the loss, your position is the full set of weights, and your shoes are the gradient."
+ },
+ {
+  "id": 53,
+  "start": 269.974,
+  "end": 274.324,
+  "text": "The length of your step has a name too. It's the learning rate."
+ },
+ {
+  "id": 54,
+  "start": 274.324,
+  "end": 278.484,
+  "text": "Take tiny steps and you'll still be on the hill at midnight."
+ },
+ {
+  "id": 55,
+  "start": 278.484,
+  "end": 283.544,
+  "text": "Take huge ones and you'll leap over the lake and land in somebody's barn."
+ },
+ {
+  "id": 56,
+  "start": 284.044,
+  "end": 289.274,
+  "text": "For our frogs, a learning rate of 0.003 behaved nicely, and 0.3 was a disaster."
+ },
+ {
+  "id": 57,
+  "start": 289.274,
+  "end": 291.184,
+  "text": "AUDIENCE: How did you pick it?"
+ },
+ {
+  "id": 58,
+  "start": 291.184,
+  "end": 294.604,
+  "text": "MINA TORVALD: I'd love to claim there was a theorem."
+ },
+ {
+  "id": 59,
+  "start": 294.604,
+  "end": 301.474,
+  "text": "We tried six values over lunch and kept the one that made the loss fall fastest without wobbling."
+ },
+ {
+  "id": 60,
+  "start": 302.974,
+  "end": 307.534,
+  "text": "Now, feeling the slope sounds easy when there are two directions."
+ },
+ {
+  "id": 61,
+  "start": 307.994,
+  "end": 315.324,
+  "text": "Our little model has 41,000 weights, so there are 41,000 directions, and we need the slope in each of them."
+ },
+ {
+  "id": 62,
+  "start": 315.324,
+  "end": 319.084,
+  "text": "The trick that makes this affordable is backpropagation."
+ },
+ {
+  "id": 63,
+  "start": 319.084,
+  "end": 329.854,
+  "text": "You run the clip forward once, remember what every layer produced, and then walk backward from the loss, asking each layer how much of the blame it deserves."
+ },
+ {
+  "id": 64,
+  "start": 330.164,
+  "end": 334.474,
+  "text": "The whole backward walk costs about the same as two forward ones."
+ },
+ {
+  "id": 65,
+  "start": 334.474,
+  "end": 338.904,
+  "text": "I find that slightly magical, even after fifteen years of teaching it."
+ },
+ {
+  "id": 66,
+  "start": 338.904,
+  "end": 344.424,
+  "text": "You will write backprop by hand once, in the second homework, and then never again."
+ },
+ {
+  "id": 67,
+  "start": 344.424,
+  "end": 345.744,
+  "text": "Please don't skip it."
+ },
+ {
+  "id": 68,
+  "start": 345.744,
+  "end": 355.934,
+  "text": "The students who skip it are the ones who write to me at two in the morning when their gradients turn into nonsense, e.g. a column full of infinities."
+ },
+ {
+  "id": 69,
+  "start": 357.334,
+  "end": 361.074,
+  "text": "We also don't look at all the clips before taking a step."
+ },
+ {
+  "id": 70,
+  "start": 361.074,
+  "end": 367.314,
+  "text": "That would be like reading the entire library before deciding what to have for breakfast."
+ },
+ {
+  "id": 71,
+  "start": 367.754,
+  "end": 372.004,
+  "text": "We grab a handful, estimate the slope from that handful, and step."
+ },
+ {
+  "id": 72,
+  "start": 372.204,
+  "end": 376.264,
+  "text": "The size of the handful is the batch size, and ours was 32."
+ },
+ {
+  "id": 73,
+  "start": 376.264,
+  "end": 382.784,
+  "text": "A bigger batch size gives you a steadier estimate, but each step takes longer and eats more memory."
+ },
+ {
+  "id": 74,
+  "start": 382.784,
+  "end": 391.974,
+  "text": "A smaller one is noisy, and sometimes the noise is useful, because it shakes you out of a shallow puddle that you mistook for the lake."
+ },
+ {
+  "id": 75,
+  "start": 392.254,
+  "end": 397.544,
+  "text": "When people say SGD, that's what they mean, gradient descent with noisy handfuls."
+ },
+ {
+  "id": 76,
+  "start": 397.544,
+  "end": 400.924,
+  "text": "One trip through every clip is called an epoch."
+ },
+ {
+  "id": 77,
+  "start": 400.924,
+  "end": 408.124,
+  "text": "We trained for twenty epochs, which took 47 minutes on a laptop that was older than some of you would like."
+ },
+ {
+  "id": 78,
+  "start": 410.124,
+  "end": 412.074,
+  "text": "So how do we know it worked?"
+ },
+ {
+  "id": 79,
+  "start": 412.344,
+  "end": 414.864,
+  "text": "Here's a story that I'm not proud of."
+ },
+ {
+  "id": 80,
+  "start": 414.864,
+  "end": 420.404,
+  "text": "Our first model scored 99.2 percent, and we celebrated with a very expensive cake."
+ },
+ {
+  "id": 81,
+  "start": 420.404,
+  "end": 426.724,
+  "text": "Then we carried it to a different pond, and it could barely tell a frog from a passing truck."
+ },
+ {
+  "id": 82,
+  "start": 427.084,
+  "end": 428.594,
+  "text": "What had it learned?"
+ },
+ {
+  "id": 83,
+  "start": 428.734,
+  "end": 432.424,
+  "text": "It had memorized the hum of one particular generator"
+ },
+ {
+  "id": 84,
+  "start": 434.024,
+  "end": 437.694,
+  "text": "that happened to run whenever tree frogs were calling."
+ },
+ {
+  "id": 85,
+  "start": 438.154,
+  "end": 440.354,
+  "text": "That failure is called overfitting."
+ },
+ {
+  "id": 86,
+  "start": 440.354,
+  "end": 445.734,
+  "text": "The model is brilliant on the examples it has seen and useless everywhere else."
+ },
+ {
+  "id": 87,
+  "start": 446.164,
+  "end": 452.434,
+  "text": "The defense is boring and it works, which is to keep some recordings in a locked drawer."
+ },
+ {
+  "id": 88,
+  "start": 452.434,
+  "end": 455.234,
+  "text": "We call that drawer the validation set."
+ },
+ {
+  "id": 89,
+  "start": 455.234,
+  "end": 460.164,
+  "text": "The network never trains on the validation set. It only gets graded on it."
+ },
+ {
+  "id": 90,
+  "start": 460.554,
+  "end": 468.874,
+  "text": "When the training loss keeps falling and the validation loss starts to climb, you are watching overfitting happen in real time."
+ },
+ {
+  "id": 91,
+  "start": 468.874,
+  "end": 472.774,
+  "text": "AUDIENCE: Should the drawer hold clips from the same pond?"
+ },
+ {
+  "id": 92,
+  "start": 472.774,
+  "end": 475.154,
+  "text": "MINA TORVALD: Wonderful question."
+ },
+ {
+  "id": 93,
+  "start": 475.154,
+  "end": 477.514,
+  "text": "No, and that was exactly our mistake."
+ },
+ {
+  "id": 94,
+  "start": 477.514,
+  "end": 485.644,
+  "text": "If two clips were cut from the same minute of tape, putting one in each pile is a kind of cheating, even if nobody intended it."
+ },
+ {
+  "id": 95,
+  "start": 485.644,
+  "end": 489.224,
+  "text": "Split by location, or by week, and never by coin flip."
+ },
+ {
+  "id": 96,
+  "start": 491.134,
+  "end": 494.704,
+  "text": "There are a few other medicines against overfitting."
+ },
+ {
+  "id": 97,
+  "start": 494.864,
+  "end": 499.524,
+  "text": "More data is the best one, and it's also the one that requires boots."
+ },
+ {
+  "id": 98,
+  "start": 499.524,
+  "end": 501.904,
+  "text": "The cheapest one is called dropout."
+ },
+ {
+  "id": 99,
+  "start": 501.904,
+  "end": 510.714,
+  "text": "During training, you switch off a random quarter of the units at every step, so no single unit can become the hero of the story."
+ },
+ {
+  "id": 100,
+  "start": 510.714,
+  "end": 515.274,
+  "text": "At test time, dropout is turned off and everybody comes to work."
+ },
+ {
+  "id": 101,
+  "start": 515.274,
+  "end": 518.514,
+  "text": "You can also stretch the data you already have."
+ },
+ {
+  "id": 102,
+  "start": 518.514,
+  "end": 526.794,
+  "text": "Shift the spectrogram a little to the left, mix in some rain, or make the frog slightly quieter, and the label doesn't change."
+ },
+ {
+  "id": 103,
+  "start": 526.794,
+  "end": 529.074,
+  "text": "A frog in the rain is still a frog."
+ },
+ {
+  "id": 104,
+  "start": 529.074,
+  "end": 538.305,
+  "text": "Just be careful with [INAUDIBLE] because flipping the picture upside down gives you an animal that doesn't exist."
+ },
+ {
+  "id": 105,
+  "start": 539.605,
+  "end": 542.905,
+  "text": "Let me show you my favorite part of the model."
+ },
+ {
+  "id": 106,
+  "start": 542.905,
+  "end": 549.695,
+  "text": "Right before the output, there's a layer with only sixteen numbers, and we call that list an embedding."
+ },
+ {
+  "id": 107,
+  "start": 549.695,
+  "end": 552.895,
+  "text": "You can think of an embedding as an address."
+ },
+ {
+  "id": 108,
+  "start": 552.895,
+  "end": 559.965,
+  "text": "Sounds that resemble each other end up on the same street, and sounds that don't end up across town."
+ },
+ {
+  "id": 109,
+  "start": 560.165,
+  "end": 562.705,
+  "text": "We never told the network about streets."
+ },
+ {
+  "id": 110,
+  "start": 562.885,
+  "end": 566.645,
+  "text": "It invented them because doing so made the loss smaller."
+ },
+ {
+  "id": 111,
+  "start": 566.645,
+  "end": 574.215,
+  "text": "When Priya plotted 4,000 embeddings on a wall, she found a tidy little cluster that matched none of our five labels."
+ },
+ {
+  "id": 112,
+  "start": 574.215,
+  "end": 579.245,
+  "text": "She played the clips one after another, and everybody in the room went silent."
+ },
+ {
+  "id": 113,
+  "start": 579.245,
+  "end": 584.075,
+  "text": "It was a toad that hadn't been recorded in that valley since 1987."
+ },
+ {
+  "id": 114,
+  "start": 584.535,
+  "end": 589.735,
+  "text": "[APPLAUSE] Save that for Priya, she's sitting by the door."
+ },
+ {
+  "id": 115,
+  "start": 591.535,
+  "end": 598.735,
+  "text": "Now I want to be honest about what the model cannot do, because a tool that you trust for the wrong reasons"
+ },
+ {
+  "id": 116,
+  "start": 599.335,
+  "end": 610.215,
+  "text": "is more dangerous than having no tool at all, and the newspapers will not write that sentence for you, so I am going to write it on the board in large and ugly letters."
+ },
+ {
+  "id": 117,
+  "start": 610.215,
+  "end": 612.525,
+  "text": "It doesn't know what a frog is."
+ },
+ {
+  "id": 118,
+  "start": 612.525,
+  "end": 615.095,
+  "text": "It doesn't know that ponds are wet."
+ },
+ {
+  "id": 119,
+  "start": 615.095,
+  "end": 623.205,
+  "text": "If I hand it a recording of a violin, softmax will still divide one whole unit of belief among five frogs and the wind."
+ },
+ {
+  "id": 120,
+  "start": 623.405,
+  "end": 627.635,
+  "text": "AUDIENCE: Could you add a sixth answer for everything else?"
+ },
+ {
+  "id": 121,
+  "start": 627.635,
+  "end": 635.625,
+  "text": "MINA TORVALD: You could, and then you'd have to collect examples of everything else, which is a rather long shopping list."
+ },
+ {
+  "id": 122,
+  "start": 635.625,
+  "end": 643.813,
+  "text": "[LAUGHTER] A cheaper habit is to look at the embedding and ask whether its address is far from every street we know."
+ },
+ {
+  "id": 123,
+  "start": 643.813,
+  "end": 648.923,
+  "text": "If it is, the box simply says, I'm not sure, and a human listens to the clip."
+ },
+ {
+  "id": 124,
+  "start": 649.503,
+  "end": 656.663,
+  "text": "That happens around forty times per night, which is a workload that two volunteers can handle with coffee."
+ },
+ {
+  "id": 125,
+  "start": 658.243,
+  "end": 661.013,
+  "text": "Let's put the whole recipe on one slide."
+ },
+ {
+  "id": 126,
+  "start": 661.173,
+  "end": 667.093,
+  "text": "Cut the audio into clips, draw a spectrogram for each clip, and split the clips by pond."
+ },
+ {
+  "id": 127,
+  "start": 667.093,
+  "end": 672.003,
+  "text": "Start from random weights, and pick a learning rate and a batch size."
+ },
+ {
+  "id": 128,
+  "start": 672.353,
+  "end": 680.473,
+  "text": "Run forward, measure the loss, run backpropagation, take one step, and repeat until the validation set tells you to stop."
+ },
+ {
+  "id": 129,
+  "start": 680.473,
+  "end": 681.313,
+  "text": "That's it."
+ },
+ {
+  "id": 130,
+  "start": 681.313,
+  "end": 689.123,
+  "text": "Nearly everything else in this course is a variation on those lines, with longer names and larger electricity bills."
+ },
+ {
+  "id": 131,
+  "start": 689.123,
+  "end": 695.313,
+  "text": "For Thursday, please read chapter two and bring a recording of something that annoys you."
+ },
+ {
+  "id": 132,
+  "start": 695.313,
+  "end": 699.073,
+  "text": "A squeaky door is fine, a neighbor's drum kit is better."
+ },
+ {
+  "id": 133,
+  "start": 699.073,
+  "end": 705.673,
+  "text": "We will train a neural network on all of your complaints and see which ones sit on the same street."
+ },
+ {
+  "id": 134,
+  "start": 705.903,
+  "end": 708.233,
+  "text": "AUDIENCE: Does it have to be loud?"
+ },
+ {
+  "id": 135,
+  "start": 708.743,
+  "end": 712.013,
+  "text": "MINA TORVALD: No, the quiet ones are usually worse."
+ },
+ {
+  "id": 136,
+  "start": 714.613,
+  "end": 717.423,
+  "text": "One last thing before you run to the bus."
+ },
+ {
+  "id": 137,
+  "start": 717.763,
+  "end": 725.753,
+  "text": "Mr. Halloran has kindly offered to open the lab on Saturday, so if your laptop is slow, come and borrow one of ours."
+ },
+ {
+  "id": 138,
+  "start": 725.753,
+  "end": 727.973,
+  "text": "Bring your own headphones, though."
+ },
+ {
+  "id": 139,
+  "start": 727.973,
+  "end": 731.003,
+  "text": "Thank you, and mind the puddle by the stairs."
+ }
+]

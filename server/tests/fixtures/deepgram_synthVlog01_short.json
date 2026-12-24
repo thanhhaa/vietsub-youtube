@@ -1,0 +1,729 @@
+{
+ "metadata": {
+  "request_id": "00000000-0000-4000-8000-synthvlog001",
+  "created": "2026-01-01T00:00:00.000Z",
+  "duration": 590.2745,
+  "channels": 1
+ },
+ "results": {
+  "channels": [
+   {
+    "alternatives": [
+     {
+      "transcript": "The bus was almost empty by then. But it's kinda funny how a quiet road wakes you up. Where most of my friends wanna sleep until the border, I count the bridges and the water towers we pass. Nobody asked me to keep a list. And every bridge, every single bridge, has a small blue number painted on its side, so the list is turning into a map of places we skipped right, so the bakery had closed. Which seat did you pick for the night? And I said, well, I took a window by the heater for about nine hours.",
+      "confidence": 0.99902344,
+      "words": [
+       {
+        "word": "the",
+        "start": 240.16499,
+        "end": 240.325,
+        "confidence": 1.0,
+        "punctuated_word": "The"
+       },
+       {
+        "word": "bus",
+        "start": 240.325,
+        "end": 240.565,
+        "confidence": 0.9980469,
+        "punctuated_word": "bus"
+       },
+       {
+        "word": "was",
+        "start": 240.565,
+        "end": 240.80499,
+        "confidence": 1.0,
+        "punctuated_word": "was"
+       },
+       {
+        "word": "almost",
+        "start": 240.80499,
+        "end": 241.125,
+        "confidence": 0.99609375,
+        "punctuated_word": "almost"
+       },
+       {
+        "word": "empty",
+        "start": 241.125,
+        "end": 241.36501,
+        "confidence": 1.0,
+        "punctuated_word": "empty"
+       },
+       {
+        "word": "by",
+        "start": 241.36501,
+        "end": 241.605,
+        "confidence": 0.9741211,
+        "punctuated_word": "by"
+       },
+       {
+        "word": "then",
+        "start": 241.605,
+        "end": 241.925,
+        "confidence": 0.99609375,
+        "punctuated_word": "then."
+       },
+       {
+        "word": "but",
+        "start": 242.405,
+        "end": 242.565,
+        "confidence": 1.0,
+        "punctuated_word": "But"
+       },
+       {
+        "word": "it's",
+        "start": 242.565,
+        "end": 242.80499,
+        "confidence": 0.99902344,
+        "punctuated_word": "it's"
+       },
+       {
+        "word": "kinda",
+        "start": 242.80499,
+        "end": 243.125,
+        "confidence": 0.6713867,
+        "punctuated_word": "kinda"
+       },
+       {
+        "word": "funny",
+        "start": 243.125,
+        "end": 243.44501,
+        "confidence": 0.9980469,
+        "punctuated_word": "funny"
+       },
+       {
+        "word": "how",
+        "start": 243.44501,
+        "end": 243.605,
+        "confidence": 1.0,
+        "punctuated_word": "how"
+       },
+       {
+        "word": "a",
+        "start": 243.685,
+        "end": 243.765,
+        "confidence": 1.0,
+        "punctuated_word": "a"
+       },
+       {
+        "word": "quiet",
+        "start": 243.845,
+        "end": 244.08501,
+        "confidence": 0.9741211,
+        "punctuated_word": "quiet"
+       },
+       {
+        "word": "road",
+        "start": 244.16499,
+        "end": 244.405,
+        "confidence": 0.9741211,
+        "punctuated_word": "road"
+       },
+       {
+        "word": "wakes",
+        "start": 244.485,
+        "end": 244.72501,
+        "confidence": 0.8483887,
+        "punctuated_word": "wakes"
+       },
+       {
+        "word": "you",
+        "start": 244.80499,
+        "end": 245.045,
+        "confidence": 0.9980469,
+        "punctuated_word": "you"
+       },
+       {
+        "word": "up",
+        "start": 245.125,
+        "end": 245.285,
+        "confidence": 1.0,
+        "punctuated_word": "up."
+       },
+       {
+        "word": "where",
+        "start": 245.605,
+        "end": 245.845,
+        "confidence": 0.99609375,
+        "punctuated_word": "Where"
+       },
+       {
+        "word": "most",
+        "start": 245.925,
+        "end": 246.16499,
+        "confidence": 1.0,
+        "punctuated_word": "most"
+       },
+       {
+        "word": "of",
+        "start": 246.16499,
+        "end": 246.325,
+        "confidence": 1.0,
+        "punctuated_word": "of"
+       },
+       {
+        "word": "my",
+        "start": 246.405,
+        "end": 246.565,
+        "confidence": 0.9741211,
+        "punctuated_word": "my"
+       },
+       {
+        "word": "friends",
+        "start": 246.565,
+        "end": 246.88499,
+        "confidence": 0.99609375,
+        "punctuated_word": "friends"
+       },
+       {
+        "word": "wanna",
+        "start": 246.965,
+        "end": 247.205,
+        "confidence": 0.9741211,
+        "punctuated_word": "wanna"
+       },
+       {
+        "word": "sleep",
+        "start": 247.205,
+        "end": 247.52499,
+        "confidence": 0.9741211,
+        "punctuated_word": "sleep"
+       },
+       {
+        "word": "until",
+        "start": 247.605,
+        "end": 247.925,
+        "confidence": 1.0,
+        "punctuated_word": "until"
+       },
+       {
+        "word": "the",
+        "start": 248.005,
+        "end": 248.16499,
+        "confidence": 1.0,
+        "punctuated_word": "the"
+       },
+       {
+        "word": "border",
+        "start": 248.16499,
+        "end": 248.485,
+        "confidence": 1.0,
+        "punctuated_word": "border,"
+       },
+       {
+        "word": "i",
+        "start": 248.72501,
+        "end": 248.80499,
+        "confidence": 0.99609375,
+        "punctuated_word": "I"
+       },
+       {
+        "word": "count",
+        "start": 248.965,
+        "end": 249.205,
+        "confidence": 0.9741211,
+        "punctuated_word": "count"
+       },
+       {
+        "word": "the",
+        "start": 249.205,
+        "end": 249.36501,
+        "confidence": 1.0,
+        "punctuated_word": "the"
+       },
+       {
+        "word": "bridges",
+        "start": 249.44501,
+        "end": 249.765,
+        "confidence": 0.99902344,
+        "punctuated_word": "bridges"
+       },
+       {
+        "word": "and",
+        "start": 249.765,
+        "end": 250.005,
+        "confidence": 0.9980469,
+        "punctuated_word": "and"
+       },
+       {
+        "word": "the",
+        "start": 250.005,
+        "end": 250.16499,
+        "confidence": 0.9741211,
+        "punctuated_word": "the"
+       },
+       {
+        "word": "water",
+        "start": 250.245,
+        "end": 250.485,
+        "confidence": 0.99902344,
+        "punctuated_word": "water"
+       },
+       {
+        "word": "towers",
+        "start": 250.485,
+        "end": 250.80499,
+        "confidence": 0.99609375,
+        "punctuated_word": "towers"
+       },
+       {
+        "word": "we",
+        "start": 250.88499,
+        "end": 251.045,
+        "confidence": 1.0,
+        "punctuated_word": "we"
+       },
+       {
+        "word": "pass",
+        "start": 251.045,
+        "end": 251.285,
+        "confidence": 0.99902344,
+        "punctuated_word": "pass."
+       },
+       {
+        "word": "nobody",
+        "start": 251.27,
+        "end": 252.005,
+        "confidence": 0.41210938,
+        "punctuated_word": "Nobody"
+       },
+       {
+        "word": "asked",
+        "start": 252.08501,
+        "end": 252.325,
+        "confidence": 0.8483887,
+        "punctuated_word": "asked"
+       },
+       {
+        "word": "me",
+        "start": 252.405,
+        "end": 252.565,
+        "confidence": 0.99609375,
+        "punctuated_word": "me"
+       },
+       {
+        "word": "to",
+        "start": 252.565,
+        "end": 252.72501,
+        "confidence": 0.99609375,
+        "punctuated_word": "to"
+       },
+       {
+        "word": "keep",
+        "start": 252.72501,
+        "end": 252.965,
+        "confidence": 1.0,
+        "punctuated_word": "keep"
+       },
+       {
+        "word": "a",
+        "start": 253.045,
+        "end": 253.205,
+        "confidence": 1.0,
+        "punctuated_word": "a"
+       },
+       {
+        "word": "list",
+        "start": 253.285,
+        "end": 253.52499,
+        "confidence": 1.0,
+        "punctuated_word": "list."
+       },
+       {
+        "word": "and",
+        "start": 253.925,
+        "end": 254.16499,
+        "confidence": 0.99902344,
+        "punctuated_word": "And"
+       },
+       {
+        "word": "every",
+        "start": 254.245,
+        "end": 254.565,
+        "confidence": 1.0,
+        "punctuated_word": "every"
+       },
+       {
+        "word": "bridge",
+        "start": 254.565,
+        "end": 254.965,
+        "confidence": 0.9980469,
+        "punctuated_word": "bridge,"
+       },
+       {
+        "word": "every",
+        "start": 255.125,
+        "end": 255.44501,
+        "confidence": 0.9980469,
+        "punctuated_word": "every"
+       },
+       {
+        "word": "single",
+        "start": 255.44501,
+        "end": 255.845,
+        "confidence": 0.8483887,
+        "punctuated_word": "single"
+       },
+       {
+        "word": "bridge",
+        "start": 255.925,
+        "end": 256.32501,
+        "confidence": 0.9980469,
+        "punctuated_word": "bridge,"
+       },
+       {
+        "word": "has",
+        "start": 256.48499,
+        "end": 256.72501,
+        "confidence": 0.99609375,
+        "punctuated_word": "has"
+       },
+       {
+        "word": "a",
+        "start": 256.72501,
+        "end": 256.88501,
+        "confidence": 1.0,
+        "punctuated_word": "a"
+       },
+       {
+        "word": "small",
+        "start": 256.965,
+        "end": 257.20499,
+        "confidence": 0.99609375,
+        "punctuated_word": "small"
+       },
+       {
+        "word": "blue",
+        "start": 257.36499,
+        "end": 257.60501,
+        "confidence": 0.8483887,
+        "punctuated_word": "blue"
+       },
+       {
+        "word": "number",
+        "start": 257.685,
+        "end": 258.005,
+        "confidence": 0.8483887,
+        "punctuated_word": "number"
+       },
+       {
+        "word": "painted",
+        "start": 258.005,
+        "end": 258.32501,
+        "confidence": 0.9980469,
+        "punctuated_word": "painted"
+       },
+       {
+        "word": "on",
+        "start": 258.32501,
+        "end": 258.48499,
+        "confidence": 1.0,
+        "punctuated_word": "on"
+       },
+       {
+        "word": "its",
+        "start": 258.565,
+        "end": 258.80499,
+        "confidence": 0.99609375,
+        "punctuated_word": "its"
+       },
+       {
+        "word": "side",
+        "start": 258.80499,
+        "end": 259.125,
+        "confidence": 0.8483887,
+        "punctuated_word": "side,"
+       },
+       {
+        "word": "so",
+        "start": 259.20499,
+        "end": 259.36499,
+        "confidence": 1.0,
+        "punctuated_word": "so"
+       },
+       {
+        "word": "the",
+        "start": 259.36499,
+        "end": 259.52499,
+        "confidence": 0.8483887,
+        "punctuated_word": "the"
+       },
+       {
+        "word": "list",
+        "start": 259.52499,
+        "end": 259.845,
+        "confidence": 0.9741211,
+        "punctuated_word": "list"
+       },
+       {
+        "word": "is",
+        "start": 259.92499,
+        "end": 260.08499,
+        "confidence": 0.99902344,
+        "punctuated_word": "is"
+       },
+       {
+        "word": "turning",
+        "start": 260.08499,
+        "end": 260.405,
+        "confidence": 1.0,
+        "punctuated_word": "turning"
+       },
+       {
+        "word": "into",
+        "start": 260.405,
+        "end": 260.64499,
+        "confidence": 0.9741211,
+        "punctuated_word": "into"
+       },
+       {
+        "word": "a",
+        "start": 260.64499,
+        "end": 260.72501,
+        "confidence": 0.99609375,
+        "punctuated_word": "a"
+       },
+       {
+        "word": "map",
+        "start": 260.72501,
+        "end": 260.965,
+        "confidence": 0.99902344,
+        "punctuated_word": "map"
+       },
+       {
+        "word": "of",
+        "start": 260.965,
+        "end": 261.125,
+        "confidence": 0.99902344,
+        "punctuated_word": "of"
+       },
+       {
+        "word": "places",
+        "start": 261.125,
+        "end": 261.36499,
+        "confidence": 0.9741211,
+        "punctuated_word": "places"
+       },
+       {
+        "word": "we",
+        "start": 261.36499,
+        "end": 261.52499,
+        "confidence": 0.99902344,
+        "punctuated_word": "we"
+       },
+       {
+        "word": "skipped",
+        "start": 261.60501,
+        "end": 261.92499,
+        "confidence": 0.9741211,
+        "punctuated_word": "skipped"
+       },
+       {
+        "word": "right",
+        "start": 312.08499,
+        "end": 312.405,
+        "confidence": 1.0,
+        "punctuated_word": "right,"
+       },
+       {
+        "word": "so",
+        "start": 312.64499,
+        "end": 312.72501,
+        "confidence": 0.9980469,
+        "punctuated_word": "so"
+       },
+       {
+        "word": "the",
+        "start": 312.72501,
+        "end": 312.88501,
+        "confidence": 0.8483887,
+        "punctuated_word": "the"
+       },
+       {
+        "word": "bakery",
+        "start": 312.88501,
+        "end": 313.20499,
+        "confidence": 1.0,
+        "punctuated_word": "bakery"
+       },
+       {
+        "word": "had",
+        "start": 313.20499,
+        "end": 313.36499,
+        "confidence": 0.9980469,
+        "punctuated_word": "had"
+       },
+       {
+        "word": "closed",
+        "start": 313.36499,
+        "end": 313.685,
+        "confidence": 1.0,
+        "punctuated_word": "closed."
+       },
+       {
+        "word": "which",
+        "start": 314.08499,
+        "end": 314.32501,
+        "confidence": 0.9980469,
+        "punctuated_word": "Which"
+       },
+       {
+        "word": "seat",
+        "start": 314.32501,
+        "end": 314.565,
+        "confidence": 0.99902344,
+        "punctuated_word": "seat"
+       },
+       {
+        "word": "did",
+        "start": 314.64499,
+        "end": 314.80499,
+        "confidence": 0.99902344,
+        "punctuated_word": "did"
+       },
+       {
+        "word": "you",
+        "start": 314.88501,
+        "end": 315.04501,
+        "confidence": 0.99609375,
+        "punctuated_word": "you"
+       },
+       {
+        "word": "pick",
+        "start": 315.125,
+        "end": 315.36499,
+        "confidence": 0.99902344,
+        "punctuated_word": "pick"
+       },
+       {
+        "word": "for",
+        "start": 315.36499,
+        "end": 315.52499,
+        "confidence": 1.0,
+        "punctuated_word": "for"
+       },
+       {
+        "word": "the",
+        "start": 315.52499,
+        "end": 315.685,
+        "confidence": 0.99609375,
+        "punctuated_word": "the"
+       },
+       {
+        "word": "night",
+        "start": 315.76501,
+        "end": 316.005,
+        "confidence": 1.0,
+        "punctuated_word": "night?"
+       },
+       {
+        "word": "and",
+        "start": 316.32501,
+        "end": 316.565,
+        "confidence": 1.0,
+        "punctuated_word": "And"
+       },
+       {
+        "word": "i",
+        "start": 316.565,
+        "end": 316.64499,
+        "confidence": 0.99902344,
+        "punctuated_word": "I"
+       },
+       {
+        "word": "said",
+        "start": 316.64499,
+        "end": 316.88501,
+        "confidence": 1.0,
+        "punctuated_word": "said,"
+       },
+       {
+        "word": "well",
+        "start": 316.965,
+        "end": 317.20499,
+        "confidence": 0.9980469,
+        "punctuated_word": "well,"
+       },
+       {
+        "word": "i",
+        "start": 317.36499,
+        "end": 317.44501,
+        "confidence": 1.0,
+        "punctuated_word": "I"
+       },
+       {
+        "word": "took",
+        "start": 317.52499,
+        "end": 317.76501,
+        "confidence": 0.9980469,
+        "punctuated_word": "took"
+       },
+       {
+        "word": "a",
+        "start": 317.76501,
+        "end": 317.845,
+        "confidence": 0.9980469,
+        "punctuated_word": "a"
+       },
+       {
+        "word": "window",
+        "start": 317.92499,
+        "end": 318.245,
+        "confidence": 1.0,
+        "punctuated_word": "window"
+       },
+       {
+        "word": "by",
+        "start": 318.32501,
+        "end": 318.405,
+        "confidence": 1.0,
+        "punctuated_word": "by"
+       },
+       {
+        "word": "the",
+        "start": 318.48499,
+        "end": 318.64499,
+        "confidence": 0.99609375,
+        "punctuated_word": "the"
+       },
+       {
+        "word": "heater",
+        "start": 318.64499,
+        "end": 318.88501,
+        "confidence": 0.99902344,
+        "punctuated_word": "heater"
+       },
+       {
+        "word": "for",
+        "start": 318.965,
+        "end": 319.125,
+        "confidence": 0.99609375,
+        "punctuated_word": "for"
+       },
+       {
+        "word": "about",
+        "start": 319.125,
+        "end": 319.36499,
+        "confidence": 0.8483887,
+        "punctuated_word": "about"
+       },
+       {
+        "word": "nine",
+        "start": 319.44501,
+        "end": 319.685,
+        "confidence": 1.0,
+        "punctuated_word": "nine"
+       },
+       {
+        "word": "hours",
+        "start": 319.685,
+        "end": 319.92499,
+        "confidence": 0.9741211,
+        "punctuated_word": "hours."
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

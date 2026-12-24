@@ -192,15 +192,15 @@ def test_split_inner_on_estimated_segments_matches_old_flow() -> None:
     assert build_sentences(split_segments(segs)) == out
 
 
-def test_manual_subs_real_fixture_byte_identical(tmp_path) -> None:  # type: ignore[no-untyped-def]
-    """Hồi quy: phụ đề tác giả thật ra `sentences.json` giống hệt bản tạo bằng code trước D71."""
+def test_manual_subs_fixture_byte_identical(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """Hồi quy: phụ đề tác giả (tự dựng) ra `sentences.json` giống hệt bản golden đã commit."""
     from pathlib import Path
 
     from vietsub.cache import atomic_write_json
     from vietsub.fetch import parse_json3
 
     fixtures = Path(__file__).parent / "fixtures"
-    segs = parse_json3((fixtures / "manual_6FkRvTtUc-o.json3").read_text(encoding="utf-8"))
+    segs = parse_json3((fixtures / "manual_synthLect01.json3").read_text(encoding="utf-8"))
     atomic_write_json(tmp_path / "sentences.json", build_sentences(segs))
-    golden = (fixtures / "golden_6FkRvTtUc-o_sentences.json").read_bytes()
+    golden = (fixtures / "golden_synthLect01_sentences.json").read_bytes()
     assert (tmp_path / "sentences.json").read_bytes() == golden

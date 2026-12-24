@@ -1,0 +1,739 @@
+{
+ "id": "synthetic-transcript-0001",
+ "status": "completed",
+ "audio_duration": 591,
+ "speech_model_used": "assemblyai-stt-3-7",
+ "language_code": "en_us",
+ "disfluencies": true,
+ "text": "the bus was almost empty by then. But it's kind of funny how a quiet road wakes you up. Where most of my friends want to sleep until the border, I count the bridges and the water towers we pass. Nobody asked me to keep a list. And every bridge, every single bridge- has a small blue number painted on its side, so the list is turning into a map of places we skipped right, so the bakery had closed. Um, which seat did you pick for the night? And I said, well, I took a window by the heater for about 9 hours.",
+ "words": [
+  {
+   "text": "the",
+   "start": 240149,
+   "end": 240358,
+   "confidence": 0.97351606,
+   "speaker": null
+  },
+  {
+   "text": "bus",
+   "start": 240358,
+   "end": 240552,
+   "confidence": 0.90564005,
+   "speaker": null
+  },
+  {
+   "text": "was",
+   "start": 240574,
+   "end": 240745,
+   "confidence": 0.96662698,
+   "speaker": null
+  },
+  {
+   "text": "almost",
+   "start": 240745,
+   "end": 241072,
+   "confidence": 0.96598933,
+   "speaker": null
+  },
+  {
+   "text": "empty",
+   "start": 241117,
+   "end": 241428,
+   "confidence": 0.91333799,
+   "speaker": null
+  },
+  {
+   "text": "by",
+   "start": 241450,
+   "end": 241600,
+   "confidence": 0.94746674,
+   "speaker": null
+  },
+  {
+   "text": "then.",
+   "start": 241600,
+   "end": 241852,
+   "confidence": 0.91635898,
+   "speaker": null
+  },
+  {
+   "text": "But",
+   "start": 242347,
+   "end": 242553,
+   "confidence": 0.98949198,
+   "speaker": null
+  },
+  {
+   "text": "it's",
+   "start": 242598,
+   "end": 242859,
+   "confidence": 0.96546448,
+   "speaker": null
+  },
+  {
+   "text": "kind",
+   "start": 242948,
+   "end": 243193,
+   "confidence": 0.90188843,
+   "speaker": null
+  },
+  {
+   "text": "of",
+   "start": 243193,
+   "end": 243351,
+   "confidence": 0.9751165,
+   "speaker": null
+  },
+  {
+   "text": "funny",
+   "start": 243373,
+   "end": 243659,
+   "confidence": 0.94130748,
+   "speaker": null
+  },
+  {
+   "text": "how",
+   "start": 243748,
+   "end": 243952,
+   "confidence": 0.90971776,
+   "speaker": null
+  },
+  {
+   "text": "a",
+   "start": 243996,
+   "end": 244110,
+   "confidence": 0.93896462,
+   "speaker": null
+  },
+  {
+   "text": "quiet",
+   "start": 244110,
+   "end": 244370,
+   "confidence": 0.94151241,
+   "speaker": null
+  },
+  {
+   "text": "road",
+   "start": 244415,
+   "end": 244669,
+   "confidence": 0.99529822,
+   "speaker": null
+  },
+  {
+   "text": "wakes",
+   "start": 244713,
+   "end": 245002,
+   "confidence": 0.90693475,
+   "speaker": null
+  },
+  {
+   "text": "you",
+   "start": 245002,
+   "end": 245207,
+   "confidence": 0.9214363,
+   "speaker": null
+  },
+  {
+   "text": "up.",
+   "start": 245229,
+   "end": 245403,
+   "confidence": 0.97743791,
+   "speaker": null
+  },
+  {
+   "text": "Where",
+   "start": 245662,
+   "end": 245968,
+   "confidence": 0.95615137,
+   "speaker": null
+  },
+  {
+   "text": "most",
+   "start": 245990,
+   "end": 246222,
+   "confidence": 0.91437467,
+   "speaker": null
+  },
+  {
+   "text": "of",
+   "start": 246222,
+   "end": 246378,
+   "confidence": 0.9429681,
+   "speaker": null
+  },
+  {
+   "text": "my",
+   "start": 246467,
+   "end": 246639,
+   "confidence": 0.96122555,
+   "speaker": null
+  },
+  {
+   "text": "friends",
+   "start": 246639,
+   "end": 247005,
+   "confidence": 0.93238435,
+   "speaker": null
+  },
+  {
+   "text": "want",
+   "start": 247005,
+   "end": 247245,
+   "confidence": 0.97517426,
+   "speaker": null
+  },
+  {
+   "text": "to",
+   "start": 247267,
+   "end": 247418,
+   "confidence": 0.91291344,
+   "speaker": null
+  },
+  {
+   "text": "sleep",
+   "start": 247418,
+   "end": 247654,
+   "confidence": 0.98880596,
+   "speaker": null
+  },
+  {
+   "text": "until",
+   "start": 247743,
+   "end": 247990,
+   "confidence": 0.95758391,
+   "speaker": null
+  },
+  {
+   "text": "the",
+   "start": 248079,
+   "end": 248281,
+   "confidence": 0.90742225,
+   "speaker": null
+  },
+  {
+   "text": "border,",
+   "start": 248304,
+   "end": 248679,
+   "confidence": 0.95341013,
+   "speaker": null
+  },
+  {
+   "text": "I",
+   "start": 248854,
+   "end": 248966,
+   "confidence": 0.99870148,
+   "speaker": null
+  },
+  {
+   "text": "count",
+   "start": 249055,
+   "end": 249302,
+   "confidence": 0.93636245,
+   "speaker": null
+  },
+  {
+   "text": "the",
+   "start": 249391,
+   "end": 249561,
+   "confidence": 0.90786436,
+   "speaker": null
+  },
+  {
+   "text": "bridges",
+   "start": 249561,
+   "end": 249853,
+   "confidence": 0.93592688,
+   "speaker": null
+  },
+  {
+   "text": "and",
+   "start": 249875,
+   "end": 250072,
+   "confidence": 0.90739264,
+   "speaker": null
+  },
+  {
+   "text": "the",
+   "start": 250161,
+   "end": 250361,
+   "confidence": 0.90494056,
+   "speaker": null
+  },
+  {
+   "text": "water",
+   "start": 250384,
+   "end": 250645,
+   "confidence": 0.97759052,
+   "speaker": null
+  },
+  {
+   "text": "towers",
+   "start": 250690,
+   "end": 250979,
+   "confidence": 0.99339449,
+   "speaker": null
+  },
+  {
+   "text": "we",
+   "start": 251023,
+   "end": 251164,
+   "confidence": 0.93248091,
+   "speaker": null
+  },
+  {
+   "text": "pass.",
+   "start": 251208,
+   "end": 251488,
+   "confidence": 0.99610706,
+   "speaker": null
+  },
+  {
+   "text": "Nobody",
+   "start": 252044,
+   "end": 252313,
+   "confidence": 0.94983103,
+   "speaker": null
+  },
+  {
+   "text": "asked",
+   "start": 252358,
+   "end": 252608,
+   "confidence": 0.93170682,
+   "speaker": null
+  },
+  {
+   "text": "me",
+   "start": 252608,
+   "end": 252777,
+   "confidence": 0.96500879,
+   "speaker": null
+  },
+  {
+   "text": "to",
+   "start": 252822,
+   "end": 252975,
+   "confidence": 0.99642053,
+   "speaker": null
+  },
+  {
+   "text": "keep",
+   "start": 253020,
+   "end": 253273,
+   "confidence": 0.96266563,
+   "speaker": null
+  },
+  {
+   "text": "a",
+   "start": 253362,
+   "end": 253478,
+   "confidence": 0.96048812,
+   "speaker": null
+  },
+  {
+   "text": "list.",
+   "start": 253500,
+   "end": 253789,
+   "confidence": 0.95020328,
+   "speaker": null
+  },
+  {
+   "text": "And",
+   "start": 254162,
+   "end": 254335,
+   "confidence": 0.90210028,
+   "speaker": null
+  },
+  {
+   "text": "every",
+   "start": 254357,
+   "end": 254625,
+   "confidence": 0.98570727,
+   "speaker": null
+  },
+  {
+   "text": "bridge,",
+   "start": 254625,
+   "end": 254917,
+   "confidence": 0.94551024,
+   "speaker": null
+  },
+  {
+   "text": "every",
+   "start": 255118,
+   "end": 255369,
+   "confidence": 0.97298369,
+   "speaker": null
+  },
+  {
+   "text": "single",
+   "start": 255391,
+   "end": 255670,
+   "confidence": 0.95947401,
+   "speaker": null
+  },
+  {
+   "text": "bridge-",
+   "start": 255759,
+   "end": 256102,
+   "confidence": 0.9520727,
+   "speaker": null
+  },
+  {
+   "text": "has",
+   "start": 256369,
+   "end": 256550,
+   "confidence": 0.93361416,
+   "speaker": null
+  },
+  {
+   "text": "a",
+   "start": 256595,
+   "end": 256719,
+   "confidence": 0.90681775,
+   "speaker": null
+  },
+  {
+   "text": "small",
+   "start": 256763,
+   "end": 257045,
+   "confidence": 0.94260186,
+   "speaker": null
+  },
+  {
+   "text": "blue",
+   "start": 257067,
+   "end": 257307,
+   "confidence": 0.9541981,
+   "speaker": null
+  },
+  {
+   "text": "number",
+   "start": 257352,
+   "end": 257662,
+   "confidence": 0.98582402,
+   "speaker": null
+  },
+  {
+   "text": "painted",
+   "start": 257706,
+   "end": 258055,
+   "confidence": 0.91389313,
+   "speaker": null
+  },
+  {
+   "text": "on",
+   "start": 258100,
+   "end": 258249,
+   "confidence": 0.9765714,
+   "speaker": null
+  },
+  {
+   "text": "its",
+   "start": 258249,
+   "end": 258468,
+   "confidence": 0.92326327,
+   "speaker": null
+  },
+  {
+   "text": "side,",
+   "start": 258557,
+   "end": 258818,
+   "confidence": 0.97747136,
+   "speaker": null
+  },
+  {
+   "text": "so",
+   "start": 259030,
+   "end": 259179,
+   "confidence": 0.98012843,
+   "speaker": null
+  },
+  {
+   "text": "the",
+   "start": 259224,
+   "end": 259442,
+   "confidence": 0.90040553,
+   "speaker": null
+  },
+  {
+   "text": "list",
+   "start": 259442,
+   "end": 259705,
+   "confidence": 0.99979886,
+   "speaker": null
+  },
+  {
+   "text": "is",
+   "start": 259728,
+   "end": 259885,
+   "confidence": 0.97049099,
+   "speaker": null
+  },
+  {
+   "text": "turning",
+   "start": 259974,
+   "end": 260318,
+   "confidence": 0.94682213,
+   "speaker": null
+  },
+  {
+   "text": "into",
+   "start": 260318,
+   "end": 260529,
+   "confidence": 0.95601708,
+   "speaker": null
+  },
+  {
+   "text": "a",
+   "start": 260618,
+   "end": 260739,
+   "confidence": 0.93755519,
+   "speaker": null
+  },
+  {
+   "text": "map",
+   "start": 260739,
+   "end": 260943,
+   "confidence": 0.94176375,
+   "speaker": null
+  },
+  {
+   "text": "of",
+   "start": 260965,
+   "end": 261116,
+   "confidence": 0.90870608,
+   "speaker": null
+  },
+  {
+   "text": "places",
+   "start": 261161,
+   "end": 261507,
+   "confidence": 0.96035942,
+   "speaker": null
+  },
+  {
+   "text": "we",
+   "start": 261507,
+   "end": 261677,
+   "confidence": 0.97972304,
+   "speaker": null
+  },
+  {
+   "text": "skipped",
+   "start": 261677,
+   "end": 262080,
+   "confidence": 0.94117827,
+   "speaker": null
+  },
+  {
+   "text": "right,",
+   "start": 312610,
+   "end": 312868,
+   "confidence": 0.94194086,
+   "speaker": null
+  },
+  {
+   "text": "so",
+   "start": 312988,
+   "end": 313129,
+   "confidence": 0.99113048,
+   "speaker": null
+  },
+  {
+   "text": "the",
+   "start": 313129,
+   "end": 313315,
+   "confidence": 0.93570591,
+   "speaker": null
+  },
+  {
+   "text": "bakery",
+   "start": 313315,
+   "end": 313576,
+   "confidence": 0.90727465,
+   "speaker": null
+  },
+  {
+   "text": "had",
+   "start": 313576,
+   "end": 313766,
+   "confidence": 0.93570659,
+   "speaker": null
+  },
+  {
+   "text": "closed.",
+   "start": 313766,
+   "end": 314025,
+   "confidence": 0.96485056,
+   "speaker": null
+  },
+  {
+   "text": "Um,",
+   "start": 314360,
+   "end": 314512,
+   "confidence": 0.93900273,
+   "speaker": null
+  },
+  {
+   "text": "which",
+   "start": 314623,
+   "end": 314857,
+   "confidence": 0.96886661,
+   "speaker": null
+  },
+  {
+   "text": "seat",
+   "start": 314935,
+   "end": 315118,
+   "confidence": 0.98285393,
+   "speaker": null
+  },
+  {
+   "text": "did",
+   "start": 315118,
+   "end": 315295,
+   "confidence": 0.96613624,
+   "speaker": null
+  },
+  {
+   "text": "you",
+   "start": 315373,
+   "end": 315565,
+   "confidence": 0.96638288,
+   "speaker": null
+  },
+  {
+   "text": "pick",
+   "start": 315643,
+   "end": 315853,
+   "confidence": 0.97442428,
+   "speaker": null
+  },
+  {
+   "text": "for",
+   "start": 315853,
+   "end": 316046,
+   "confidence": 0.9910062,
+   "speaker": null
+  },
+  {
+   "text": "the",
+   "start": 316046,
+   "end": 316220,
+   "confidence": 0.90106297,
+   "speaker": null
+  },
+  {
+   "text": "night?",
+   "start": 316220,
+   "end": 316474,
+   "confidence": 0.90282662,
+   "speaker": null
+  },
+  {
+   "text": "And",
+   "start": 316730,
+   "end": 316883,
+   "confidence": 0.98531053,
+   "speaker": null
+  },
+  {
+   "text": "I",
+   "start": 316903,
+   "end": 317007,
+   "confidence": 0.98983376,
+   "speaker": null
+  },
+  {
+   "text": "said,",
+   "start": 317007,
+   "end": 317216,
+   "confidence": 0.906407,
+   "speaker": null
+  },
+  {
+   "text": "well,",
+   "start": 317398,
+   "end": 317614,
+   "confidence": 0.91974334,
+   "speaker": null
+  },
+  {
+   "text": "I",
+   "start": 317727,
+   "end": 317833,
+   "confidence": 0.94942316,
+   "speaker": null
+  },
+  {
+   "text": "took",
+   "start": 317911,
+   "end": 318090,
+   "confidence": 0.90543688,
+   "speaker": null
+  },
+  {
+   "text": "a",
+   "start": 318090,
+   "end": 318193,
+   "confidence": 0.9625944,
+   "speaker": null
+  },
+  {
+   "text": "window",
+   "start": 318271,
+   "end": 318538,
+   "confidence": 0.91940764,
+   "speaker": null
+  },
+  {
+   "text": "by",
+   "start": 318558,
+   "end": 318694,
+   "confidence": 0.96610937,
+   "speaker": null
+  },
+  {
+   "text": "the",
+   "start": 318733,
+   "end": 318898,
+   "confidence": 0.90694045,
+   "speaker": null
+  },
+  {
+   "text": "heater",
+   "start": 318898,
+   "end": 319198,
+   "confidence": 0.95028508,
+   "speaker": null
+  },
+  {
+   "text": "for",
+   "start": 319198,
+   "end": 319350,
+   "confidence": 0.94336852,
+   "speaker": null
+  },
+  {
+   "text": "about",
+   "start": 319370,
+   "end": 319611,
+   "confidence": 0.91008438,
+   "speaker": null
+  },
+  {
+   "text": "9",
+   "start": 319631,
+   "end": 319737,
+   "confidence": 0.95423317,
+   "speaker": null
+  },
+  {
+   "text": "hours.",
+   "start": 319757,
+   "end": 320040,
+   "confidence": 0.94864059,
+   "speaker": null
+  }
+ ]
+}

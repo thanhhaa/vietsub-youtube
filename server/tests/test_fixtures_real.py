@@ -1,4 +1,4 @@
-"""Test trên phụ đề tác giả thật của task 1.4 (không gọi mạng)."""
+"""Test trên phụ đề tự dựng theo cấu trúc phụ đề YouTube thật (không gọi mạng)."""
 
 from __future__ import annotations
 
@@ -14,32 +14,32 @@ def no_transcribe(video_id: str, title: str | None) -> list:
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
-JSON3 = FIXTURES / "manual_6FkRvTtUc-o.json3"
-VTT = FIXTURES / "manual_6FkRvTtUc-o.vtt"
-LANG = "en-j3PyPqV-e1s"
+JSON3 = FIXTURES / "manual_synthLect01.json3"
+VTT = FIXTURES / "manual_synthLect01.vtt"
+LANG = "en-synth-Trk01"
 
 
-def test_parse_real_json3_and_vtt_agree() -> None:
+def test_parse_json3_and_vtt_agree() -> None:
     a = parse_json3(JSON3.read_text(encoding="utf-8"))
     b = parse_vtt(VTT.read_text(encoding="utf-8"))
-    assert len(a) == len(b) == 1342
+    assert len(a) == len(b) == 294
     assert [s.text for s in a] == [s.text for s in b]
     assert all(abs(x.start - y.start) < 0.002 and abs(x.end - y.end) < 0.002 for x, y in zip(a, b))
-    assert a[3].text == "SARA BEERY: So why are we all here?"
+    assert a[3].text == "MINA TORVALD: Can the back row hear the frogs?"
     assert all(s.text and "\n" not in s.text for s in a)
     assert all(s.end >= s.start for s in a)
     assert all(a[i].start <= a[i + 1].start for i in range(len(a) - 1))
-    assert a[-1].end < 3652  # trong thời lượng video 3651 s (+ làm tròn)
+    assert a[-1].end < 732  # trong thời lượng video 731 s (+ làm tròn)
 
 
-def test_real_variant_selected_by_en_star_rule() -> None:
+def test_variant_selected_by_en_star_rule() -> None:
     assert choose_subtitle_lang([LANG], ["en", "en-US", "en-GB"]) == LANG
 
 
-def test_fetch_real_fixture_via_fake_source() -> None:
+def test_fetch_manual_fixture_via_fake_source() -> None:
     class Source:
         def extract_info(self, video_id: str) -> dict[str, Any]:
-            return {"title": "Lec 01. Introduction to Deep Learning", "duration": 3651,
+            return {"title": "Synthetic: a small network that listens to frogs", "duration": 731,
                     "subtitles": {LANG: [{"ext": "vtt", "url": "v"}, {"ext": "json3", "url": "j"}]},
                     "automatic_captions": {"en": [{"ext": "json3", "url": "auto"}]}}
 
@@ -47,12 +47,12 @@ def test_fetch_real_fixture_via_fake_source() -> None:
             assert url == "j"
             return JSON3.read_text(encoding="utf-8")
 
-    result = fetch_transcript(Source(), "6FkRvTtUc-o", priority=["en", "en-US", "en-GB"], allow_auto_captions=False, transcribe=no_transcribe)
+    result = fetch_transcript(Source(), "synthLect01", priority=["en", "en-US", "en-GB"], allow_auto_captions=False, transcribe=no_transcribe)
     assert (result.source, result.source_lang) == ("manual_subs", LANG)
-    assert len(result.segments) == 1342
+    assert len(result.segments) == 294
 
 
-def test_real_fixture_sentences_within_limits() -> None:
+def test_manual_fixture_sentences_within_limits() -> None:
     segs = parse_json3(JSON3.read_text(encoding="utf-8"))
     sents = build_sentences(segs, silence_gap_seconds=1.2, max_words=40, max_seconds=15)
     assert all(len(s.text.split()) <= 40 for s in sents)
@@ -98,15 +98,15 @@ def fake_transcribe(calls: list[str]):
 
 def test_auto_only_fixture_option_off_transcribes() -> None:
     calls: list[str] = []
-    src = FixtureSource("info_zjkBMFhNj_g.json", "auto_zjkBMFhNj_g.json3")
-    r = fetch_transcript(src, "zjkBMFhNj_g", priority=["en"], allow_auto_captions=False,
+    src = FixtureSource("info_synthAuto01.json", "auto_synthAuto01.json3")
+    r = fetch_transcript(src, "synthAuto01", priority=["en"], allow_auto_captions=False,
                          transcribe=fake_transcribe(calls))
-    assert r.source == "transcribed" and calls == ["zjkBMFhNj_g"] and src.fetched == []
+    assert r.source == "transcribed" and calls == ["synthAuto01"] and src.fetched == []
 
 
 def test_auto_only_fixture_option_on_uses_auto_captions() -> None:
-    src = FixtureSource("info_zjkBMFhNj_g.json", "auto_zjkBMFhNj_g.json3")
-    r = fetch_transcript(src, "zjkBMFhNj_g", priority=["en"], allow_auto_captions=True,
+    src = FixtureSource("info_synthAuto01.json", "auto_synthAuto01.json3")
+    r = fetch_transcript(src, "synthAuto01", priority=["en"], allow_auto_captions=True,
                          transcribe=no_transcribe)
     assert (r.source, r.source_lang) == ("auto_captions", "en-orig")
     assert src.fetched == ["fixture://en-orig.json3"]

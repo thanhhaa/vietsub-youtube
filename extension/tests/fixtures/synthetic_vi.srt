@@ -1,0 +1,273 @@
+1
+00:00:00,000 --> 00:00:06,020
+[TIẾNG CỬA CỌT KẸT] [TIẾNG LẬT GIẤY]
+[TIẾNG GÕ MICRO]
+
+2
+00:00:13,208 --> 00:00:17,376
+MARA QUILL: Chào buổi sáng, hàng ghế cuối
+nghe rõ không?
+
+3
+00:00:17,376 --> 00:00:21,464
+Dự báo thời tiết đã âm thầm trở nên chính
+xác đáng kể.
+
+4
+00:00:21,464 --> 00:00:26,416
+Ông tôi treo một chiếc barometer cạnh cửa
+bếp, và suốt khoảng 40
+
+5
+00:00:26,416 --> 00:00:30,034
+mùa đông, ông tin nó hơn tin cái radio.
+
+6
+00:00:30,034 --> 00:00:34,469
+Sáng nay, ai đã xem dự báo trước khi ra
+khỏi nhà?
+
+7
+00:00:34,469 --> 00:00:37,321
+Đúng rồi, gần như cánh tay nào cũng giơ
+lên.
+
+8
+00:00:37,321 --> 00:00:41,141
+Giờ đây dự báo chi phối đủ loại quyết
+định, từ
+
+9
+00:00:41,141 --> 00:00:44,476
+kế hoạch thu hoạch đến lịch bay 4 ngày,
+
+10
+00:00:44,476 --> 00:00:51,357
+rồi rải muối trên đường, chuyến phà, hoà
+nhạc ngoài trời, dã ngoại của trường, điện
+gió, và cả đơn đặt kem.
+
+11
+00:00:51,357 --> 00:00:54,705
+Một cơn bão từng khiến cả bến cảng bất ngờ
+vào năm 1950
+
+12
+00:00:54,705 --> 00:00:57,855
+thì ngày nay sẽ được phát hiện trước nhiều
+ngày.
+
+13
+00:00:57,855 --> 00:01:01,898
+Đến tháng Mười hai, tôi muốn mỗi bạn nhìn
+lên
+
+14
+00:01:01,898 --> 00:01:04,772
+bầu trời và đưa ra một phỏng đoán hợp lý.
+
+15
+00:01:04,772 --> 00:01:07,409
+Thế thì dự báo là gì?
+
+16
+00:01:07,409 --> 00:01:10,487
+Nguyên liệu đầu tiên là một bản ghi chép
+cẩn thận
+
+17
+00:01:10,487 --> 00:01:14,267
+về air pressure ở thật nhiều trạm đo.
+
+18
+00:01:14,267 --> 00:01:17,809
+Mỗi trạm gửi một bản tin nhỏ xíu mỗi giờ,
+
+19
+00:01:17,809 --> 00:01:21,681
+liệt kê gió, độ ẩm, độ cao mây và nhiệt
+độ,
+
+20
+00:01:21,681 --> 00:01:24,303
+kể cả vào ngày lễ.
+
+21
+00:01:24,303 --> 00:01:26,970
+Các bản tin ấy được đưa vào một tấm bản đồ
+
+22
+00:01:26,970 --> 00:01:30,573
+mà thứ Ba tới chúng ta sẽ tự tay vẽ lại.
+
+23
+00:01:30,573 --> 00:01:34,321
+Nguyên liệu thứ hai, mà mọi người hay
+quên,
+
+24
+00:01:34,321 --> 00:01:37,368
+là một numerical model về không khí chuyển
+động.
+
+25
+00:01:37,368 --> 00:01:41,104
+Hãy hình dung khí quyển như một chồng hộp,
+
+26
+00:01:41,104 --> 00:01:44,975
+trong đó hộp nào cũng trao đổi nhiệt với
+các hộp bên cạnh,
+
+27
+00:01:44,975 --> 00:01:47,389
+còn máy tính thì ghi lại từng lượt
+
+28
+00:01:47,389 --> 00:01:50,708
+trao đổi đó, qua từng phút mô phỏng,
+
+29
+00:01:50,708 --> 00:01:54,380
+cho tới khi buổi chiều ngày mai hiện lên
+màn hình.
+
+30
+00:01:54,380 --> 00:01:58,966
+Quan sát cộng với mô hình: đó là công thức
+in trên cốc cà phê của tôi.
+
+31
+00:01:58,966 --> 00:02:02,953
+Chúng ta sẽ nếm thử cả hai nguyên liệu
+trước khi hết học kỳ.
+
+32
+00:02:02,953 --> 00:02:07,309
+Tôi điều hành lớp này như một trạm thời
+tiết nhỏ, bởi vì
+
+33
+00:02:07,309 --> 00:02:10,442
+ngắm mây thì dạy ta kiên nhẫn,
+
+34
+00:02:10,442 --> 00:02:13,058
+viết code thì dạy ta chính xác,
+
+35
+00:02:13,058 --> 00:02:15,856
+còn một chiếc áo khoác ướt thì dạy ta
+khiêm tốn.
+
+36
+00:02:15,856 --> 00:02:22,658
+Mỗi thứ Sáu, hai bạn sẽ đứng bên cửa sổ và
+mô tả những đám mây, ngọn gió trên cột cờ,
+và
+
+37
+00:02:22,658 --> 00:02:24,957
+mấy vũng nước gần cổng,
+
+38
+00:02:24,957 --> 00:02:27,121
+rồi so ghi chép của mình
+
+39
+00:02:27,121 --> 00:02:29,959
+với bản tin chính thức.
+
+40
+00:02:29,959 --> 00:02:33,601
+Ồ, máy chiếu lại ngủ mất rồi.
+
+41
+00:02:33,601 --> 00:02:37,814
+Bạn nào ngồi gần tường bấm giúp nút màu
+xanh lá được không?
+
+42
+00:02:37,814 --> 00:02:40,077
+Tuyệt quá, cảm ơn bạn.
+
+43
+00:02:40,077 --> 00:02:43,173
+Điểm của các bạn gồm 70% là sổ tay thực
+địa.
+
+44
+00:02:43,173 --> 00:02:45,634
+Các bạn sẽ viết mười hai trang.
+
+45
+00:02:45,634 --> 00:02:49,567
+Một trang mất chừng 25 phút nếu trời không
+mưa.
+
+46
+00:02:49,567 --> 00:02:52,476
+Hãy dùng bút chì, vì mực dễ nhoè, hoặc,
+
+47
+00:02:52,476 --> 00:02:59,822
+nếu bướng bỉnh như tôi, cứ mua loại bút
+chống nước đắt hơn cả bữa trưa và biến mất
+trong vòng một tuần.
+
+48
+00:02:59,822 --> 00:03:03,219
+30% còn lại đến từ một bản dự báo làm theo
+nhóm.
+
+49
+00:03:03,219 --> 00:03:06,890
+Nhóm của bạn chọn một thị trấn và dự đoán
+lượng mưa ở đó
+
+50
+00:03:06,890 --> 00:03:09,108
+trong mười ngày liên tiếp.
+
+51
+00:03:09,108 --> 00:03:11,495
+Làm ơn đừng chọn sa mạc.
+
+52
+00:03:11,495 --> 00:03:15,403
+Từng có người thử làm vậy và viết "không"
+mười lần.
+
+53
+00:03:15,403 --> 00:03:18,895
+Vào buổi tối cuối cùng, chúng ta in mọi
+bản dự báo
+
+54
+00:03:18,895 --> 00:03:21,935
+rồi ghim cạnh những gì đã thật sự xảy ra.
+
+55
+00:03:21,935 --> 00:03:24,269
+Nào, giơ tay nhanh nhé--
+
+56
+00:03:24,269 --> 00:03:27,088
+ở đây đã có ai từng thả
+
+57
+00:03:27,088 --> 00:03:28,929
+một weather balloon,
+
+58
+00:03:28,929 --> 00:03:31,812
+hoặc đuổi theo nó qua một cánh đồng lầy
+lội,
+
+59
+00:03:31,812 --> 00:03:34,566
+có khi cùng một chú chó rất ngơ ngác chưa?
+
+60
+00:03:34,566 --> 00:03:36,838
+Hai bạn, tuyệt vời.
