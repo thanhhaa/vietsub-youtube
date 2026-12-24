@@ -48,7 +48,7 @@ Unit test không gọi mạng thật: OpenAI và ffmpeg được mock tại ranh
 - [x] 4.2 Nối lớp căn thời gian vào `Pipeline._step_sentences` (bám khoảng lặng chỉ cho nhánh transcription không có từ) và tăng `STEP_VERSIONS["sentences"]`.
   Xác minh bằng test hồi quy trên fixture thật:
   - `manual_6FkRvTtUc-o` cho ra `sentences.json` giống hệt bản tạo bằng code trước thay đổi (lưu bản cũ làm fixture trước khi sửa);
-  - với `source.json` của 29RNfxge9ws (bản không có từ, chép thành fixture) và khoảng lặng giả theo số đo ở design, "I didn't need tickets." là một câu riêng, không câu nào trong đoạn 377–398s kết thúc mà không có dấu câu, và ranh giới trước "And I thought" bám vào khoảng lặng 384.61–385.08s.
+  - với `source.json` của 29RNfxge9ws (bản không có từ, chép thành fixture) và khoảng lặng giả theo số đo ở design, câu ngắn ở 6:27 là một câu riêng, không câu nào trong đoạn 377–398s kết thúc mà không có dấu câu, và ranh giới trước câu bắt đầu ở khoảng 384s bám vào khoảng lặng 384.61–385.08s.
 
 ## 5. Thời gian cue (D72, D73)
 

@@ -107,21 +107,21 @@ def test_wrap() -> None:
     assert wrap("x" * 50, 42) == ["x" * 50]
 
 
-REAL_TR = Path(__file__).resolve().parents[2] / "docs" / "eval" / "6FkRvTtUc-o-translation-r4.json"
-REAL_GL = Path(__file__).resolve().parents[2] / "docs" / "eval" / "6FkRvTtUc-o-glossary-r4.json"
+FIXTURES = Path(__file__).parent / "fixtures"
+LECTURE_TR = FIXTURES / "translation_synthLect01.json"
+LECTURE_TERMS = FIXTURES / "terms_synthLect01.json"
 
 
-@pytest.mark.skipif(not REAL_TR.exists(), reason="thiếu bản dịch thật vòng 4")
-def test_invariants_on_real_lecture() -> None:
-    segs = parse_json3((Path(__file__).parent / "fixtures" / "manual_6FkRvTtUc-o.json3").read_text(encoding="utf-8"))
+def test_invariants_on_full_lecture() -> None:
+    segs = parse_json3((FIXTURES / "manual_synthLect01.json3").read_text(encoding="utf-8"))
     sentences = build_sentences(segs)
-    tr = {int(k): v for k, v in json.loads(REAL_TR.read_text(encoding="utf-8")).items()}
-    assert len(tr) == len(sentences) == 623
+    tr = {int(k): v for k, v in json.loads(LECTURE_TR.read_text(encoding="utf-8")).items()}
+    assert len(tr) == len(sentences) == 139
     glossary = [KeepTerm(en=t["en"], aliases=t.get("aliases", []))
-                for t in json.loads(REAL_GL.read_text(encoding="utf-8"))["terms"]]
+                for t in json.loads(LECTURE_TERMS.read_text(encoding="utf-8"))["terms"]]
     cues = build_cues(sentences, tr, glossary, LAYOUT)
     check_invariants(sentences, tr, cues, glossary)
-    assert 623 < len(cues) < 3 * 623
+    assert 139 < len(cues) < 3 * 139
 
 
 def test_wrap_keeps_terms_on_one_line() -> None:
@@ -221,13 +221,13 @@ def _no_overlap(cues: list[Cue]) -> None:
 
 
 def test_no_overlap_on_all_fixtures() -> None:
-    """Kiểm trên fixture thật: phụ đề tác giả và transcript 29RNfxge9ws (không có từ), cộng một
+    """Kiểm trên fixture tự dựng: phụ đề tác giả và transcript synthVlog01 (không có từ), cộng một
     bản có từ giả lập từ chính transcript đó."""
     fixtures = Path(__file__).parent / "fixtures"
-    manual = build_sentences(parse_json3((fixtures / "manual_6FkRvTtUc-o.json3").read_text(encoding="utf-8")))
+    manual = build_sentences(parse_json3((fixtures / "manual_synthLect01.json3").read_text(encoding="utf-8")))
     from vietsub.models import Segment
 
-    raw = json.loads((fixtures / "transcribed_29RNfxge9ws_source.json").read_text(encoding="utf-8"))
+    raw = json.loads((fixtures / "transcribed_synthVlog01_source.json").read_text(encoding="utf-8"))
     segs = [Segment.model_validate(x) for x in raw]
     transcribed = build_sentences(segs, split_inner=True)
     from vietsub.align import estimate_words

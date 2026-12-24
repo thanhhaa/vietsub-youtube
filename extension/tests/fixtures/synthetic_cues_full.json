@@ -1,0 +1,372 @@
+{
+  "video_id": "synthLect02",
+  "glossary": [
+    {
+      "en": "cold front",
+      "vi": "ranh giới nơi khối khí lạnh chui xuống dưới và hất khối khí ấm lên",
+      "aliases": [],
+      "source": "override"
+    },
+    {
+      "en": "isobar",
+      "vi": "đường cong trên bản đồ đi qua những nơi có khí áp như nhau",
+      "aliases": [],
+      "source": "llm"
+    },
+    {
+      "en": "low-pressure system",
+      "vi": "vùng khí áp thấp hơn xung quanh, hay kéo theo mây và mưa",
+      "aliases": [
+        "LPS",
+        "low"
+      ],
+      "source": "override"
+    },
+    {
+      "en": "jet stream",
+      "vi": "dòng gió hẹp thổi rất nhanh ở trên cao, đẩy các hệ thống thời tiết đi",
+      "aliases": [],
+      "source": "llm"
+    },
+    {
+      "en": "dew point",
+      "vi": "nhiệt độ mà tại đó hơi nước bắt đầu đọng thành giọt",
+      "aliases": [],
+      "source": "llm"
+    },
+    {
+      "en": "radar echo",
+      "vi": "tín hiệu radar dội lại từ hạt mưa",
+      "aliases": [
+        "echo"
+      ],
+      "source": "llm"
+    },
+    {
+      "en": "ensemble forecast",
+      "vi": "nhiều lần chạy mô hình với điểm xuất phát hơi khác nhau để xem kết quả tản ra sao",
+      "aliases": [
+        "ensemble"
+      ],
+      "source": "override"
+    },
+    {
+      "en": "wind shear",
+      "vi": "sự thay đổi hướng hoặc tốc độ gió theo độ cao",
+      "aliases": [],
+      "source": "llm"
+    },
+    {
+      "en": "station model",
+      "vi": "cụm ký hiệu nhỏ tóm tắt số đo của một trạm",
+      "aliases": [],
+      "source": "llm"
+    },
+    {
+      "en": "WMO",
+      "vi": "Tổ chức Khí tượng Thế giới",
+      "aliases": [],
+      "source": "llm"
+    },
+    {
+      "en": "bulletin",
+      "vi": "bản tin thời tiết phát theo giờ cố định",
+      "aliases": [
+        "weather bulletin"
+      ],
+      "source": "override"
+    }
+  ],
+  "cues": [
+    {
+      "id": 1,
+      "start": 0.0,
+      "end": 6.24,
+      "en": "[CHAIRS SCRAPING] [BELL RINGING]",
+      "vi": "[TIẾNG KÉO GHẾ] [TIẾNG CHUÔNG REO]",
+      "terms": []
+    },
+    {
+      "id": 2,
+      "start": 12.655,
+      "end": 15.013,
+      "en": "MARA QUILL: Alright,",
+      "vi": "MARA QUILL: Nào,",
+      "terms": []
+    },
+    {
+      "id": 3,
+      "start": 15.013,
+      "end": 19.208,
+      "en": "session two is about reading a map full of isobars.",
+      "vi": "buổi thứ hai nói về cách đọc một tấm bản đồ đầy isobar.",
+      "terms": [
+        "isobar"
+      ]
+    },
+    {
+      "id": 4,
+      "start": 19.208,
+      "end": 23.672,
+      "en": "By lunchtime, you'll find a cold front without any help.",
+      "vi": "Đến giờ ăn trưa, các bạn sẽ tự tìm được một cold front.",
+      "terms": [
+        "cold front"
+      ]
+    },
+    {
+      "id": 5,
+      "start": 23.672,
+      "end": 28.632,
+      "en": "Some of you grew up sailing, so parts of today may feel familiar,",
+      "vi": "Vài bạn lớn lên cùng thuyền buồm nên có phần hôm nay sẽ thấy quen,",
+      "terms": []
+    },
+    {
+      "id": 6,
+      "start": 28.632,
+      "end": 30.439,
+      "en": "yet I promise",
+      "vi": "nhưng tôi hứa",
+      "terms": []
+    },
+    {
+      "id": 7,
+      "start": 30.439,
+      "end": 33.525,
+      "en": "the way a low-pressure system spins",
+      "vi": "cách một low-pressure system xoay",
+      "terms": [
+        "low-pressure system"
+      ]
+    },
+    {
+      "id": 8,
+      "start": 33.525,
+      "end": 35.131,
+      "en": "still surprises",
+      "vi": "vẫn khiến",
+      "terms": []
+    },
+    {
+      "id": 9,
+      "start": 35.131,
+      "end": 36.985,
+      "en": "old sailors.",
+      "vi": "các thuỷ thủ già ngạc nhiên.",
+      "terms": []
+    },
+    {
+      "id": 10,
+      "start": 36.985,
+      "end": 41.051,
+      "en": "This map was drawn at 6 a.m. by a very sleepy student.",
+      "vi": "Tấm bản đồ này do một sinh viên rất buồn ngủ vẽ lúc 6 giờ sáng.",
+      "terms": []
+    },
+    {
+      "id": 11,
+      "start": 41.051,
+      "end": 45.195,
+      "en": "Find the tightest cluster of isobars, near the coast.",
+      "vi": "Hãy tìm chỗ các isobar dày nhất, ở gần bờ biển.",
+      "terms": [
+        "isobar"
+      ]
+    },
+    {
+      "id": 12,
+      "start": 45.195,
+      "end": 49.5,
+      "en": "Tight lines mean strong wind, and the jet stream above",
+      "vi": "Đường sít nhau nghĩa là gió mạnh, còn jet stream phía trên",
+      "terms": [
+        "jet stream"
+      ]
+    },
+    {
+      "id": 13,
+      "start": 49.5,
+      "end": 54.006,
+      "en": "drags the whole pattern east, roughly 900 kilometers a day.",
+      "vi": "kéo cả hình thế này về phía đông, chừng 900 kilômét mỗi ngày.",
+      "terms": []
+    },
+    {
+      "id": 14,
+      "start": 54.006,
+      "end": 58.156,
+      "en": "Next to each town there's a little station model.",
+      "vi": "Cạnh mỗi thị trấn có một station model nho nhỏ.",
+      "terms": [
+        "station model"
+      ]
+    },
+    {
+      "id": 15,
+      "start": 58.156,
+      "end": 62.988,
+      "en": "It shows the temperature, the dew point, and a flag for the wind.",
+      "vi": "Nó cho biết nhiệt độ, dew point và một lá cờ chỉ gió.",
+      "terms": [
+        "dew point"
+      ]
+    },
+    {
+      "id": 16,
+      "start": 62.988,
+      "end": 66.801,
+      "en": "When those two numbers meet, grab an umbrella.",
+      "vi": "Khi hai con số đó gặp nhau, hãy vớ lấy cái ô.",
+      "terms": []
+    },
+    {
+      "id": 17,
+      "start": 66.801,
+      "end": 71.003,
+      "en": "Our bulletin calls this-- excuse me-- a soggy handshake.",
+      "vi": "Bulletin của lớp gọi đây là-- xin lỗi-- một cái bắt tay sũng nước.",
+      "terms": [
+        "bulletin"
+      ]
+    },
+    {
+      "id": 18,
+      "start": 71.003,
+      "end": 75.197,
+      "en": "Let's walk along the cold front, across the isobars, and",
+      "vi": "Ta hãy đi dọc theo cold front, cắt qua các isobar, và",
+      "terms": [
+        "cold front",
+        "isobar"
+      ]
+    },
+    {
+      "id": 19,
+      "start": 75.197,
+      "end": 79.268,
+      "en": "watch how the wind turns once you step across the line,",
+      "vi": "để ý gió đổi hướng ra sao khi bạn bước qua vạch,",
+      "terms": []
+    },
+    {
+      "id": 20,
+      "start": 79.268,
+      "end": 81.439,
+      "en": "like a revolving door.",
+      "vi": "giống như một cánh cửa xoay.",
+      "terms": []
+    },
+    {
+      "id": 21,
+      "start": 81.439,
+      "end": 85.601,
+      "en": "Behind the front, the air is dry and smells of pine.",
+      "vi": "Phía sau front, không khí khô và thoảng mùi thông.",
+      "terms": []
+    },
+    {
+      "id": 22,
+      "start": 85.601,
+      "end": 89.029,
+      "en": "Ahead of it, everyone's laundry is still damp.",
+      "vi": "Phía trước nó, quần áo phơi của ai cũng còn ẩm.",
+      "terms": []
+    },
+    {
+      "id": 23,
+      "start": 89.029,
+      "end": 93.074,
+      "en": "Here is yesterday's radar echo, shaped like a boomerang.",
+      "vi": "Đây là radar echo hôm qua, có hình như chiếc boomerang.",
+      "terms": [
+        "radar echo"
+      ]
+    },
+    {
+      "id": 24,
+      "start": 93.074,
+      "end": 97.659,
+      "en": "We ran an ensemble forecast with 20 members, and 17 brought rain.",
+      "vi": "Chúng tôi chạy một ensemble forecast gồm 20 thành viên, và 17 cho ra mưa.",
+      "terms": [
+        "ensemble forecast"
+      ]
+    },
+    {
+      "id": 25,
+      "start": 97.659,
+      "end": 100.044,
+      "en": "The other three disagreed.",
+      "vi": "Ba thành viên còn lại thì không đồng ý.",
+      "terms": []
+    },
+    {
+      "id": 26,
+      "start": 100.044,
+      "end": 103.885,
+      "en": "That disagreement is useful, so don't throw it away.",
+      "vi": "Sự bất đồng ấy có ích, nên đừng vứt nó đi.",
+      "terms": []
+    },
+    {
+      "id": 27,
+      "start": 103.885,
+      "end": 107.513,
+      "en": "Write \"85% chance\" and explain what you mean.",
+      "vi": "Hãy viết \"khả năng 85%\" và giải thích ý của bạn.",
+      "terms": []
+    },
+    {
+      "id": 28,
+      "start": 107.513,
+      "end": 110.322,
+      "en": "If a farmer calls you at midnight,",
+      "vi": "Nếu một bác nông dân gọi cho bạn lúc nửa đêm,",
+      "terms": []
+    },
+    {
+      "id": 29,
+      "start": 110.322,
+      "end": 113.251,
+      "en": "tell her about the wind shear first,",
+      "vi": "hãy kể cho bác ấy về wind shear trước,",
+      "terms": [
+        "wind shear"
+      ]
+    },
+    {
+      "id": 30,
+      "start": 113.251,
+      "end": 116.698,
+      "en": "and only then about the pretty clouds.",
+      "vi": "rồi mới tới những đám mây đẹp.",
+      "terms": []
+    }
+  ],
+  "meta": {
+    "model": "gpt-5.4-mini",
+    "source": "manual_subs",
+    "source_lang": "en-synthTrack1",
+    "title": "Session 02. Reading a Weather Map",
+    "duration": 3127.0,
+    "pipeline_version": 2,
+    "review_open": 14,
+    "warnings": [
+      {
+        "type": "english_word",
+        "id": 13,
+        "terms": null,
+        "ratio": null,
+        "words": [
+          "front"
+        ],
+        "actions": [
+          "translate"
+        ],
+        "label": null
+      }
+    ],
+    "glossary_warnings": []
+  }
+}

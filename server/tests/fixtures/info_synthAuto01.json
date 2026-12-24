@@ -1,0 +1,28 @@
+{
+ "id": "synthAuto01",
+ "title": "Synthetic: evening talk about bread",
+ "duration": 333,
+ "subtitles": {},
+ "automatic_captions": {
+  "en-orig": [
+   {
+    "ext": "json3",
+    "url": "fixture://en-orig.json3"
+   },
+   {
+    "ext": "vtt",
+    "url": "fixture://en-orig.vtt"
+   }
+  ],
+  "en": [
+   {
+    "ext": "json3",
+    "url": "fixture://en.json3"
+   },
+   {
+    "ext": "vtt",
+    "url": "fixture://en.vtt"
+   }
+  ]
+ }
+}

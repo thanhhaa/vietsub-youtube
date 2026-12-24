@@ -1,0 +1,1217 @@
+{
+ "job": {
+  "id": "synthRevJob00001",
+  "created_on": "2026-01-01T00:00:00.00Z",
+  "completed_on": "2026-01-01T00:00:20.00Z",
+  "name": "part_00.ogg",
+  "status": "transcribed",
+  "duration_seconds": 590.27,
+  "step_number": 5,
+  "step_count": 5,
+  "type": "async",
+  "strict_custom_vocabulary": false,
+  "language": "en",
+  "verbatim": true,
+  "transcriber": "machine"
+ },
+ "transcript": {
+  "monologues": [
+   {
+    "speaker": 0,
+    "elements": [
+     {
+      "type": "text",
+      "value": "The",
+      "ts": 240.185,
+      "end_ts": 240.349,
+      "confidence": 0.97
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "bus",
+      "ts": 240.46,
+      "end_ts": 240.618,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "was",
+      "ts": 240.729,
+      "end_ts": 240.905,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "almost",
+      "ts": 241.016,
+      "end_ts": 241.267,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "empty",
+      "ts": 241.287,
+      "end_ts": 241.579,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "by",
+      "ts": 241.644,
+      "end_ts": 241.774,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "then",
+      "ts": 241.794,
+      "end_ts": 242.024,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": "."
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "But",
+      "ts": 242.521,
+      "end_ts": 242.701,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "it's",
+      "ts": 242.811,
+      "end_ts": 243.027,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "kinda",
+      "ts": 243.047,
+      "end_ts": 243.28,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "funny",
+      "ts": 243.3,
+      "end_ts": 243.589,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "how",
+      "ts": 243.7,
+      "end_ts": 243.872,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "a",
+      "ts": 243.892,
+      "end_ts": 243.993,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "quiet",
+      "ts": 244.013,
+      "end_ts": 244.241,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "road",
+      "ts": 244.351,
+      "end_ts": 244.537,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "wakes",
+      "ts": 244.557,
+      "end_ts": 244.842,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "you",
+      "ts": 244.884,
+      "end_ts": 245.061,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "up",
+      "ts": 245.126,
+      "end_ts": 245.315,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": ","
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "where",
+      "ts": 245.605,
+      "end_ts": 245.852,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "most",
+      "ts": 245.963,
+      "end_ts": 246.176,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "of",
+      "ts": 246.196,
+      "end_ts": 246.348,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "my",
+      "ts": 246.368,
+      "end_ts": 246.49,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "friends",
+      "ts": 246.555,
+      "end_ts": 246.856,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "wanna",
+      "ts": 246.922,
+      "end_ts": 247.203,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "sleep",
+      "ts": 247.245,
+      "end_ts": 247.495,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "until",
+      "ts": 247.56,
+      "end_ts": 247.823,
+      "confidence": 0.97
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "the",
+      "ts": 247.934,
+      "end_ts": 248.116,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "border",
+      "ts": 248.227,
+      "end_ts": 248.53,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": ","
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "I",
+      "ts": 248.721,
+      "end_ts": 248.827,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "count",
+      "ts": 248.847,
+      "end_ts": 249.134,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "the",
+      "ts": 249.245,
+      "end_ts": 249.431,
+      "confidence": 0.97
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "bridges",
+      "ts": 249.451,
+      "end_ts": 249.811,
+      "confidence": 0.97
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "and",
+      "ts": 249.854,
+      "end_ts": 250.056,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "the",
+      "ts": 250.166,
+      "end_ts": 250.348,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "water",
+      "ts": 250.368,
+      "end_ts": 250.636,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "towers",
+      "ts": 250.747,
+      "end_ts": 251.018,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "we",
+      "ts": 251.038,
+      "end_ts": 251.162,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "pass",
+      "ts": 251.227,
+      "end_ts": 251.448,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": "."
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "Nobody",
+      "ts": 251.971,
+      "end_ts": 252.258,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "asked",
+      "ts": 252.278,
+      "end_ts": 252.493,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "me",
+      "ts": 252.558,
+      "end_ts": 252.706,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "to",
+      "ts": 252.726,
+      "end_ts": 252.848,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "keep",
+      "ts": 252.959,
+      "end_ts": 253.194,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "a",
+      "ts": 253.26,
+      "end_ts": 253.362,
+      "confidence": 0.97
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "list",
+      "ts": 253.405,
+      "end_ts": 253.666,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": "."
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "And",
+      "ts": 254.228,
+      "end_ts": 254.394,
+      "confidence": 0.97
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "every",
+      "ts": 254.414,
+      "end_ts": 254.714,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "bridge",
+      "ts": 254.757,
+      "end_ts": 255.032,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": ","
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "every",
+      "ts": 255.184,
+      "end_ts": 255.444,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "single",
+      "ts": 255.464,
+      "end_ts": 255.809,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "bridge",
+      "ts": 255.852,
+      "end_ts": 256.201,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": ","
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "has",
+      "ts": 256.361,
+      "end_ts": 256.515,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "a",
+      "ts": 256.557,
+      "end_ts": 256.653,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "small",
+      "ts": 256.673,
+      "end_ts": 256.964,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "blue",
+      "ts": 257.029,
+      "end_ts": 257.238,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "number",
+      "ts": 257.348,
+      "end_ts": 257.633,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "painted",
+      "ts": 257.743,
+      "end_ts": 258.101,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "on",
+      "ts": 258.121,
+      "end_ts": 258.263,
+      "confidence": 0.97
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "its",
+      "ts": 258.374,
+      "end_ts": 258.54,
+      "confidence": 0.97
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "side",
+      "ts": 258.56,
+      "end_ts": 258.854,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": ","
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "so",
+      "ts": 259.062,
+      "end_ts": 259.192,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "the",
+      "ts": 259.235,
+      "end_ts": 259.415,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "list",
+      "ts": 259.435,
+      "end_ts": 259.672,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "is",
+      "ts": 259.783,
+      "end_ts": 259.915,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "turning",
+      "ts": 259.98,
+      "end_ts": 260.33,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "into",
+      "ts": 260.35,
+      "end_ts": 260.536,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "a",
+      "ts": 260.579,
+      "end_ts": 260.677,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "map",
+      "ts": 260.72,
+      "end_ts": 260.903,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "of",
+      "ts": 260.946,
+      "end_ts": 261.092,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "places",
+      "ts": 261.112,
+      "end_ts": 261.418,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "we",
+      "ts": 261.438,
+      "end_ts": 261.592,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "skipped",
+      "ts": 261.635,
+      "end_ts": 261.986,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": " "
+     }
+    ]
+   },
+   {
+    "speaker": 0,
+    "elements": [
+     {
+      "type": "text",
+      "value": "right",
+      "ts": 312.007,
+      "end_ts": 312.324,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": ","
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "\"Oh",
+      "ts": 312.496,
+      "end_ts": 312.745,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": ","
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "so",
+      "ts": 312.927,
+      "end_ts": 313.074,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "the",
+      "ts": 313.147,
+      "end_ts": 313.361,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "bakery",
+      "ts": 313.407,
+      "end_ts": 313.793,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "had",
+      "ts": 313.813,
+      "end_ts": 314.006,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "closed",
+      "ts": 314.132,
+      "end_ts": 314.507,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": "."
+     }
+    ]
+   },
+   {
+    "speaker": 0,
+    "elements": [
+     {
+      "type": "text",
+      "value": "Um",
+      "ts": 314.767,
+      "end_ts": 314.909,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": ","
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "which",
+      "ts": 315.12,
+      "end_ts": 315.34,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "seat",
+      "ts": 315.432,
+      "end_ts": 315.575,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "did",
+      "ts": 315.631,
+      "end_ts": 315.779,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "you",
+      "ts": 315.799,
+      "end_ts": 315.943,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "pick",
+      "ts": 315.963,
+      "end_ts": 316.11,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "for",
+      "ts": 316.166,
+      "end_ts": 316.318,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "the",
+      "ts": 316.374,
+      "end_ts": 316.513,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "night?\"",
+      "ts": 316.605,
+      "end_ts": 316.844,
+      "confidence": 0.97
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "And",
+      "ts": 316.864,
+      "end_ts": 316.997,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "I",
+      "ts": 317.017,
+      "end_ts": 317.098,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "said",
+      "ts": 317.154,
+      "end_ts": 317.33,
+      "confidence": 0.97
+     },
+     {
+      "type": "punct",
+      "value": ","
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "\"Well",
+      "ts": 317.548,
+      "end_ts": 317.749,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": ","
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "I",
+      "ts": 317.943,
+      "end_ts": 318.012,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "took",
+      "ts": 318.032,
+      "end_ts": 318.227,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "a",
+      "ts": 318.247,
+      "end_ts": 318.317,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "window",
+      "ts": 318.337,
+      "end_ts": 318.607,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "by",
+      "ts": 318.627,
+      "end_ts": 318.743,
+      "confidence": 0.62
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "the",
+      "ts": 318.781,
+      "end_ts": 318.91,
+      "confidence": 0.99
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "heater",
+      "ts": 318.93,
+      "end_ts": 319.165,
+      "confidence": 0.85
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "for",
+      "ts": 319.185,
+      "end_ts": 319.309,
+      "confidence": 0.93
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "about",
+      "ts": 319.329,
+      "end_ts": 319.561,
+      "confidence": 0.98
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "nine",
+      "ts": 319.617,
+      "end_ts": 319.774,
+      "confidence": 0.97
+     },
+     {
+      "type": "punct",
+      "value": " "
+     },
+     {
+      "type": "text",
+      "value": "hours.\"",
+      "ts": 319.812,
+      "end_ts": 320.067,
+      "confidence": 0.99
+     }
+    ]
+   }
+  ]
+ }
+}

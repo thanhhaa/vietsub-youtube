@@ -1,39 +1,42 @@
 # Fixtures
 
-Dữ liệu thật lấy bằng yt-dlp, dùng cho unit test parse và ghép câu. Không chứa key hay dữ liệu cá nhân.
+**Mọi file ở đây là dữ liệu tự dựng.** Câu chữ, bản dịch, thời gian và ID (video, request, transcript) đều do dự án
+tự viết; không file nào chứa lời thoại hay phụ đề của video thật. Các ID `synthLect01`, `synthAuto01`, `synthVlog01`,
+`noSubsVid01` không trỏ tới video nào. Cấu trúc JSON/VTT theo đúng dạng YouTube và các dịch vụ transcription trả về.
+Không chứa key hay dữ liệu cá nhân.
 
-| File | Video | Biến thể phụ đề | Loại | Ngày lấy |
-|---|---|---|---|---|
-| `manual_6FkRvTtUc-o.json3` | [Lec 01. Introduction to Deep Learning](https://www.youtube.com/watch?v=6FkRvTtUc-o) — MIT OpenCourseWare, 1:00:51 | `en-j3PyPqV-e1s` | phụ đề tác giả (`subtitles`), json3 | 2026-11-11 |
-| `manual_6FkRvTtUc-o.vtt` | như trên | `en-j3PyPqV-e1s` | phụ đề tác giả, vtt | 2026-11-11 |
-| `auto_zjkBMFhNj_g.json3` | [[1hr Talk] Intro to Large Language Models](https://www.youtube.com/watch?v=zjkBMFhNj_g) — Andrej Karpathy, 59:48 | `en-orig` | phụ đề tự sinh (`automatic_captions`), json3, **cắt còn 10 phút đầu** (564/3408 event) | 2026-11-11 |
-| `info_no_subs.json` | **TỰ DỰNG, không phải video thật** — ID `noSubsVid01` không tồn tại | — | metadata với `subtitles` và `automatic_captions` đều rỗng | 2026-11-11 |
-| `info_zjkBMFhNj_g.json` | như trên | — | metadata rút gọn: `subtitles` rỗng, `automatic_captions` có `en-orig`/`en` (url thay bằng `fixture://…`) | 2026-11-11 |
+| File | Nội dung | Ca được phủ |
+|---|---|---|
+| `manual_synthLect01.json3`, `.vtt` | Phụ đề tác giả của một bài giảng 12 phút (294 mảnh → 139 câu); hai file cùng text và thời gian | xuống dòng trong seg; `wpWinPosId` 1/2; tag âm thanh ở đầu rồi khoảng lặng dài; `[LAUGHTER]`, `[INAUDIBLE]`; nhãn người nói; mảnh chứa cuối câu này và đầu câu kia; câu quá 40 từ bị ngắt ở khoảng trống dài nhất; khoảng lặng > 1,2 s giữa câu; viết tắt (`Dr.`, `Mr.`, `approx.`, `e.g.`) ở cuối mảnh; số thập phân; thuật ngữ lặp lại |
+| `golden_synthLect01_source.json`, `golden_synthLect01_sentences.json` | Kết quả parse và ghép câu của bài giảng | hồi quy giống hệt từng byte; đọc rồi ghi lại không đổi |
+| `translation_synthLect01.json` | Bản dịch tiếng Việt, khoá là `id` câu trong golden | chia cue trên cả bài: câu ngắn một cue, câu dài nhiều cue, câu EN một từ mà bản dịch dài (cue thiếu phần EN) |
+| `terms_synthLect01.json` | Danh sách thuật ngữ giữ nguyên, có `aliases` | không ngắt cue giữa thuật ngữ; so khớp số nhiều và alias (`SGD`, `backprop`) |
+| `auto_synthAuto01.json3` | Phụ đề tự sinh, 308 event | event đầu không có `segs`; event chồng thời gian (cuộn 2 dòng); event `aAppend` chỉ có `"\n"`; `tOffsetMs`, `acAsrConf`; chữ thường, không dấu câu; từ đệm "um", "uh"; khoảng lặng thật; dòng một từ |
+| `info_synthAuto01.json` | Metadata: `subtitles` rỗng, `automatic_captions` có `en-orig`/`en` (url `fixture://…`) | chỉ có phụ đề tự sinh |
+| `info_no_subs.json` | Metadata: `subtitles` và `automatic_captions` đều rỗng | luôn đi nhánh transcription |
+| `transcribed_synthVlog01_source.json` | Transcript kiểu Whisper, 63 mảnh, không có thời gian từ | ranh giới câu nằm giữa mảnh; câu ngắn vắt qua hai mảnh; câu một từ; mốc ước lượng 384,1 s |
+| `silences_synthVlog01_370_400.json` | Khoảng lặng 370–400 s, dạng kết quả ffmpeg `silencedetect` | bám ranh giới câu vào giữa khoảng lặng 384,604–385,081 s |
+| `deepgram_synthVlog01_short.json` | Phản hồi Deepgram nova-3, giây | "kinda", "wanna"; `punctuated_word`; hai đoạn cách nhau 50 s; một từ có `start` lùi trước `end` của từ trước |
+| `revai_synthVlog01_short.json` | Phản hồi Rev.ai machine (verbatim), giây | "kinda", "wanna"; từ đệm "Um,"; phần tử `punct` tách riêng; dấu nháy dính vào từ; ba monologue |
+| `assemblyai_synthVlog01_short.json` | Phản hồi AssemblyAI stt-3-7, mili giây | "kind of", "want to"; từ đệm "Um," đúng một lần; số viết "9"; dấu "-" cuối từ |
+| `legacy_meta_glossary.json` | `meta.json` dạng cũ có glossary | đọc cache cũ |
+| `word_forms_cases.json` | Cặp từ và dạng gốc | dùng chung cho test dạng từ |
 
-Ghi chú (task 1.4):
-- Video chỉ có một track phụ đề tác giả, YouTube đặt tên `en-j3PyPqV-e1s` (dạng `en-<id>`), không có
-  `en`/`en-US`/`en-GB` → được chọn theo quy tắc "biến thể `en-*` đầu tiên theo chữ cái" (design D2).
-  `automatic_captions` có `en`, `en-orig` (không dùng).
-- 1342 mảnh; json3 và vtt cho cùng text và thời gian. Ghép theo D4 (mặc định) → 623 câu, ~9.9k từ.
-- Có tag âm thanh (`[SQUEAKING]`, `[RUSTLING]`) và nhãn người nói (`SARA BEERY: ...`).
-- Lệnh lấy lại:
-  `uv run yt-dlp --skip-download --no-playlist --write-subs --sub-langs "en-j3PyPqV-e1s" --sub-format json3 -o 6FkRvTtUc-o "https://www.youtube.com/watch?v=6FkRvTtUc-o"`
+## Sinh lại golden
 
-Ghi chú (task 6.2) — phụ đề tự sinh khác phụ đề tác giả:
-- Event chồng thời gian (hiển thị cuộn 2 dòng): `end` của mảnh k vượt `start` của mảnh k+1 ở hầu hết mảnh;
-  xen kẽ event `aAppend` chỉ chứa `"\n"`. Mỗi `seg` có `tOffsetMs` (thời điểm từng từ) và `acAsrConf`.
-- Không có dấu câu, chữ thường, có từ đệm ("um") → ghép câu chỉ còn dựa vào giới hạn độ dài.
-- Lệnh lấy lại (rồi cắt event có `tStartMs < 600000`):
-  `uv run yt-dlp --skip-download --no-playlist --write-auto-subs --sub-langs "en-orig" --sub-format json3 -o auto_zjkBMFhNj_g "https://www.youtube.com/watch?v=zjkBMFhNj_g"`
+Chỉ sinh lại khi cố ý đổi `manual_synthLect01.json3` hoặc quy tắc parse/ghép câu; xem kỹ diff trước khi commit. Số câu
+đổi thì phải sửa `translation_synthLect01.json` theo. Chạy trong `server/`:
 
-Ghi chú `info_no_subs.json` (task 6.2): không tìm được video thật nào không có cả phụ đề tự sinh (đã thử ~16 video,
-gồm `knb0zqjDeNE` — có phụ đề tự sinh). Với pipeline, trường hợp này chỉ khác ở hai trường phụ đề
-rỗng → luôn đi nhánh transcription, kể cả khi `allow_auto_captions` bật; nên fixture tự dựng là đủ cho việc chọn nguồn.
+```bash
+uv run --frozen python - <<'PY'
+from pathlib import Path
+from vietsub.cache import atomic_write_json
+from vietsub.fetch import parse_json3
+from vietsub.segment import build_sentences
 
-## Dịch vụ transcription (add-transcribe-providers)
-
-`deepgram_29RNfxge9ws_short.json`, `revai_29RNfxge9ws_short.json`, `assemblyai_29RNfxge9ws_short.json`: phản hồi
-thật của Deepgram nova-3, Rev.ai machine (verbatim) và AssemblyAI stt-3-7 cho 29RNfxge9ws, lấy từ benchmark
-2026-11-26 (`~/.vietsub/benchmark-asr-2026-11-26/`) và cắt còn các từ bắt đầu trong 240–262 s và 312–320 s. Đoạn này
-có "kinda", "wanna" (Deepgram, Rev.ai) và từ đệm "Um," (Rev.ai, AssemblyAI). Trường thời lượng giữ nguyên giá trị
-gốc của cả video.
+d = Path("tests/fixtures")
+segs = parse_json3((d / "manual_synthLect01.json3").read_text(encoding="utf-8"))
+atomic_write_json(d / "golden_synthLect01_source.json", segs)
+atomic_write_json(d / "golden_synthLect01_sentences.json", build_sentences(segs))
+PY
+```

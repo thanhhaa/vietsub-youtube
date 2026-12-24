@@ -182,19 +182,19 @@ test("STAGE_LABELS dùng chung từ cues.js", () => {
 // ---------------------------------------------------------------- 2.2 parseSrt (D41)
 
 const FIX = path.join(__dirname, "fixtures");
-// pipeline_*.srt: 60 cue đầu của video 6FkRvTtUc-o (MIT OCW), sinh bằng server/vietsub/srt.py
-// (`to_srt`, có xuống dòng theo `wrap`); pipeline_cues.json là cue gốc tương ứng.
-const pipelineCues = JSON.parse(fs.readFileSync(path.join(FIX, "pipeline_cues.json"), "utf8"));
+// synthetic_*: dữ liệu tự viết, không lấy từ video nào. synthetic_{en,vi}.srt sinh từ 60 cue của synthetic_cues.json
+// bằng server/vietsub/srt.py (`to_srt`, có xuống dòng theo `wrap`); synthetic_cues_full.json theo dạng cues.json cũ.
+const syntheticCues = JSON.parse(fs.readFileSync(path.join(FIX, "synthetic_cues.json"), "utf8"));
 
-test("parseSrt: file do pipeline xuất ra — đủ cue, đúng thời gian và nội dung", () => {
+test("parseSrt: file do to_srt của pipeline sinh ra — đủ cue, đúng thời gian và nội dung", () => {
   for (const lang of ["en", "vi"]) {
-    const { cues, skipped } = parseSrt(fs.readFileSync(path.join(FIX, `pipeline_${lang}.srt`), "utf8"));
+    const { cues, skipped } = parseSrt(fs.readFileSync(path.join(FIX, `synthetic_${lang}.srt`), "utf8"));
     assert.equal(skipped, 0);
-    assert.equal(cues.length, pipelineCues.length);
+    assert.equal(cues.length, syntheticCues.length);
     cues.forEach((c, i) => {
-      assert.equal(c.start, pipelineCues[i].start);
-      assert.equal(c.end, pipelineCues[i].end);
-      assert.equal(c.text, pipelineCues[i][lang].replace(/\s+/g, " ").trim());
+      assert.equal(c.start, syntheticCues[i].start);
+      assert.equal(c.end, syntheticCues[i].end);
+      assert.equal(c.text, syntheticCues[i][lang].replace(/\s+/g, " ").trim());
     });
   }
 });
@@ -249,11 +249,11 @@ function assertTimeline(cues) {
 }
 
 test("mergeTracks: hai file cùng thời gian → đúng các cue gốc", () => {
-  const en = parseSrt(fs.readFileSync(path.join(FIX, "pipeline_en.srt"), "utf8")).cues;
-  const vi = parseSrt(fs.readFileSync(path.join(FIX, "pipeline_vi.srt"), "utf8")).cues;
+  const en = parseSrt(fs.readFileSync(path.join(FIX, "synthetic_en.srt"), "utf8")).cues;
+  const vi = parseSrt(fs.readFileSync(path.join(FIX, "synthetic_vi.srt"), "utf8")).cues;
   const merged = mergeTracks(en, vi);
   const norm = (t) => t.replace(/\s+/g, " ").trim();
-  assert.deepEqual(strip(merged), pipelineCues.map((c) => ({ ...c, en: norm(c.en), vi: norm(c.vi) })));
+  assert.deepEqual(strip(merged), syntheticCues.map((c) => ({ ...c, en: norm(c.en), vi: norm(c.vi) })));
   assertTimeline(merged);
 });
 
@@ -368,7 +368,7 @@ test("planSrtApply: nháp có cả hai → bỏ qua bản đang lưu", () => {
 
 // ---------------------------------------------------------------- parseCuesJson (D47)
 
-const FULL_TEXT = fs.readFileSync(path.join(FIX, "pipeline_cues_full.json"), "utf8");
+const FULL_TEXT = fs.readFileSync(path.join(FIX, "synthetic_cues_full.json"), "utf8");
 const FULL = JSON.parse(FULL_TEXT);
 const VID = FULL.video_id;
 const cuesJson = (over) => JSON.stringify({ video_id: VID, cues: [], meta: {}, ...over });
@@ -633,14 +633,14 @@ test("sentenceStarts: lát cắt mergeTracks cùng chữ EN không bị tách", 
   assert.deepEqual(sentenceStarts(merged), [0, 2]);
 });
 
-test("sentenceStarts: fixture pipeline_en.srt + pipeline_vi.srt", () => {
-  const en = parseSrt(fs.readFileSync(path.join(FIX, "pipeline_en.srt"), "utf8")).cues;
-  const vi = parseSrt(fs.readFileSync(path.join(FIX, "pipeline_vi.srt"), "utf8")).cues;
+test("sentenceStarts: fixture synthetic_en.srt + synthetic_vi.srt", () => {
+  const en = parseSrt(fs.readFileSync(path.join(FIX, "synthetic_en.srt"), "utf8")).cues;
+  const vi = parseSrt(fs.readFileSync(path.join(FIX, "synthetic_vi.srt"), "utf8")).cues;
   const merged = mergeTracks(en, vi);
   const starts = sentenceStarts(merged);
-  // [SQUEAKING]… (0–5,9 s) rồi lặng tới 13,18 s → câu mới; "Machine learning … about 13" + "years ago, … works." là một câu
+  // [DOOR CREAKING]… (0–6 s) rồi lặng tới 13,2 s → câu mới; "My grandfather … about 40" + "winters … radio." là một câu
   assert.deepEqual(starts.slice(0, 5), [0, 1, 2, 3, 5]);
-  assert.equal(merged[3].en.endsWith("about 13"), true);
+  assert.equal(merged[3].en.endsWith("about 40"), true);
   for (let i = 1; i < merged.length; i += 1) {
     const prev = merged[i - 1].en.replace(/[\s"'”’)\]]+$/, "");
     const expected = /[.?!…]$/.test(prev) || merged[i].start - merged[i - 1].end >= 2;
@@ -685,7 +685,7 @@ test("sentenceTarget: scenario \"Câu dài chia nhiều cue\" — ở cue thứ 
 });
 
 test("sentenceTarget: scenario \"Đã vào câu quá 3 giây\" (D137) — ngưỡng 3 s tính từ đầu câu, không phải đầu cue", () => {
-  // câu dài 12 s gồm 5 cue, như câu 1:24–1:36 của 29RNfxge9ws
+  // câu dài 12 s gồm 5 cue, từ 1:24 tới 1:36
   const long = [
     c4(77.081, 84.202, "But the road up there looks … long.", "", { sid: 14 }),
     c4(84.382, 86.802, "All these grey clouds", "", { sid: 15 }),

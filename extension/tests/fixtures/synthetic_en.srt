@@ -1,0 +1,271 @@
+1
+00:00:00,000 --> 00:00:06,020
+[DOOR CREAKING] [PAPERS SHUFFLING]
+[MICROPHONE TAP]
+
+2
+00:00:13,208 --> 00:00:17,376
+MARA QUILL: Good morning, can the back row
+hear me?
+
+3
+00:00:17,376 --> 00:00:21,464
+Weather forecasts have quietly become
+remarkably good.
+
+4
+00:00:21,464 --> 00:00:26,416
+My grandfather kept a barometer by the
+kitchen door, and for about 40
+
+5
+00:00:26,416 --> 00:00:30,034
+winters he trusted it more than the radio.
+
+6
+00:00:30,034 --> 00:00:34,469
+Who checked a forecast before leaving home
+this morning?
+
+7
+00:00:34,469 --> 00:00:37,321
+Right, nearly every hand is up.
+
+8
+00:00:37,321 --> 00:00:41,141
+Forecasts now shape all sorts of
+decisions, from
+
+9
+00:00:41,141 --> 00:00:44,476
+harvest planning to 4-day flight
+schedules,
+
+10
+00:00:44,476 --> 00:00:51,357
+plus road salting, ferry crossings,
+outdoor concerts, school trips, wind
+farms, and even ice cream orders.
+
+11
+00:00:51,357 --> 00:00:54,705
+A storm that surprised a whole harbor in
+1950
+
+12
+00:00:54,705 --> 00:00:57,855
+would be spotted days ahead now.
+
+13
+00:00:57,855 --> 00:01:01,898
+By December, I'd like each of you to look
+at the
+
+14
+00:01:01,898 --> 00:01:04,772
+sky and make a sensible guess.
+
+15
+00:01:04,772 --> 00:01:07,409
+What is a forecast, then?
+
+16
+00:01:07,409 --> 00:01:10,487
+The first ingredient is a careful
+
+17
+00:01:10,487 --> 00:01:14,267
+record of the air pressure at many
+stations.
+
+18
+00:01:14,267 --> 00:01:17,809
+Each station sends a tiny report every
+hour,
+
+19
+00:01:17,809 --> 00:01:21,681
+listing wind, humidity, cloud height, and
+temperature,
+
+20
+00:01:21,681 --> 00:01:24,303
+even on public holidays.
+
+21
+00:01:24,303 --> 00:01:26,970
+Those reports feed a map
+
+22
+00:01:26,970 --> 00:01:30,573
+that we will redraw by hand next Tuesday.
+
+23
+00:01:30,573 --> 00:01:34,321
+The second ingredient, and people forget
+this one,
+
+24
+00:01:34,321 --> 00:01:37,368
+is a numerical model of moving air.
+
+25
+00:01:37,368 --> 00:01:41,104
+Picture the atmosphere as a stack of
+boxes,
+
+26
+00:01:41,104 --> 00:01:44,975
+where every box trades heat with its
+neighbors,
+
+27
+00:01:44,975 --> 00:01:47,389
+and a computer keeps score
+
+28
+00:01:47,389 --> 00:01:50,708
+of each trade, minute after simulated
+minute,
+
+29
+00:01:50,708 --> 00:01:54,380
+until tomorrow's afternoon appears on the
+screen.
+
+30
+00:01:54,380 --> 00:01:58,966
+Observations plus a model: that's the
+recipe on my coffee mug.
+
+31
+00:01:58,966 --> 00:02:02,953
+We'll taste both ingredients before the
+term ends.
+
+32
+00:02:02,953 --> 00:02:07,309
+I run this class like a small weather
+office, because
+
+33
+00:02:07,309 --> 00:02:10,442
+watching clouds teaches patience,
+
+34
+00:02:10,442 --> 00:02:13,058
+writing code teaches precision,
+
+35
+00:02:13,058 --> 00:02:15,856
+and a wet jacket teaches humility.
+
+36
+00:02:15,856 --> 00:02:22,658
+Every Friday, two of you will stand at the
+window and describe the clouds, the wind
+on the flagpole, and
+
+37
+00:02:22,658 --> 00:02:24,957
+the puddles near the gate,
+
+38
+00:02:24,957 --> 00:02:27,121
+then compare your notes
+
+39
+00:02:27,121 --> 00:02:29,959
+with the official bulletin.
+
+40
+00:02:29,959 --> 00:02:33,601
+Oh, the projector has gone to sleep again.
+
+41
+00:02:33,601 --> 00:02:37,814
+Could somebody near the wall press the
+green button?
+
+42
+00:02:37,814 --> 00:02:40,077
+Lovely, thank you.
+
+43
+00:02:40,077 --> 00:02:43,173
+Your grade is 70% field notebook.
+
+44
+00:02:43,173 --> 00:02:45,634
+You'll fill twelve pages.
+
+45
+00:02:45,634 --> 00:02:49,567
+One page takes roughly 25 minutes if it
+isn't raining.
+
+46
+00:02:49,567 --> 00:02:52,476
+Use a pencil, since ink runs, or,
+
+47
+00:02:52,476 --> 00:02:59,822
+if you're stubborn like me, buy one of
+those waterproof pens that cost more than
+lunch and vanish within a week.
+
+48
+00:02:59,822 --> 00:03:03,219
+The remaining 30% comes from a group
+forecast.
+
+49
+00:03:03,219 --> 00:03:06,890
+Your group picks one town and predicts its
+rainfall
+
+50
+00:03:06,890 --> 00:03:09,108
+for ten days in a row.
+
+51
+00:03:09,108 --> 00:03:11,495
+Please don't pick a desert.
+
+52
+00:03:11,495 --> 00:03:15,403
+Somebody tried that once and wrote "zero"
+ten times.
+
+53
+00:03:15,403 --> 00:03:18,895
+On the last evening, we print every
+forecast
+
+54
+00:03:18,895 --> 00:03:21,935
+and pin it beside what truly happened.
+
+55
+00:03:21,935 --> 00:03:24,269
+Now, a quick show of hands--
+
+56
+00:03:24,269 --> 00:03:27,088
+has anyone here ever launched
+
+57
+00:03:27,088 --> 00:03:28,929
+a weather balloon,
+
+58
+00:03:28,929 --> 00:03:31,812
+or chased one across a muddy field,
+
+59
+00:03:31,812 --> 00:03:34,566
+maybe with a very confused dog?
+
+60
+00:03:34,566 --> 00:03:36,838
+Two of you, wonderful.

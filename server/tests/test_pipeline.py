@@ -646,17 +646,17 @@ def test_sentences_version_bump_reruns_from_sentences_without_transcription(
 # --- align-cue-timing 4.2: lớp căn thời gian trong bước sentences --------------------------
 
 FIXTURES = Path(__file__).parent / "fixtures"
-REAL_VID = "29RNfxge9ws"
+TRANSCRIBED_VID = "synthVlog01"
 
 
 def _seed_transcribed_cache(settings: Settings, with_audio: bool) -> None:
-    """Cache 29RNfxge9ws chép lời trước D69 (không có từ): source.json khớp khoá, chưa có bước sau."""
+    """Cache synthVlog01 (transcript tự dựng) như chép lời trước D69 (không có từ): source.json khớp khoá, chưa có bước sau."""
     from vietsub.cache import StepKeys, VideoCache
     from vietsub.models import Meta
 
-    cache = VideoCache(settings.cache_dir, REAL_VID)
+    cache = VideoCache(settings.cache_dir, TRANSCRIBED_VID)
     cache.dir.mkdir(parents=True)
-    cache.step_path("source").write_bytes((FIXTURES / "transcribed_29RNfxge9ws_source.json").read_bytes())
+    cache.step_path("source").write_bytes((FIXTURES / "transcribed_synthVlog01_source.json").read_bytes())
     if with_audio:
         (cache.path("audio")).mkdir()
         (cache.path("audio") / "full.ogg").write_bytes(b"o")
@@ -665,23 +665,23 @@ def _seed_transcribed_cache(settings: Settings, with_audio: bool) -> None:
     cache.save_meta(meta)
 
 
-def _real_silences() -> list[tuple[float, float]]:
-    data = json.loads((FIXTURES / "silences_29RNfxge9ws_370_400.json").read_text(encoding="utf-8"))
+def _fixture_silences() -> list[tuple[float, float]]:
+    data = json.loads((FIXTURES / "silences_synthVlog01_370_400.json").read_text(encoding="utf-8"))
     return [(s, e) for s, e in data["silences"]]
 
 
-def _real_run(settings: Settings, tools: Any) -> list[dict]:
-    run_pipeline(settings, REAL_VID, llm=FakeLLM(Responder()), source=ExplodingClient("yt"),  # type: ignore[arg-type]
+def _fixture_run(settings: Settings, tools: Any) -> list[dict]:
+    run_pipeline(settings, TRANSCRIBED_VID, llm=FakeLLM(Responder()), source=ExplodingClient("yt"),  # type: ignore[arg-type]
                  transcriber=ExplodingClient("transcriber"), audio_tools=tools)  # type: ignore[arg-type]
-    return json.loads((settings.cache_dir / REAL_VID / "sentences.json").read_text(encoding="utf-8"))
+    return json.loads((settings.cache_dir / TRANSCRIBED_VID / "sentences.json").read_text(encoding="utf-8"))
 
 
-def test_real_29RNfxge9ws_sentences_snap_to_silence(settings: Settings) -> None:
+def test_transcribed_fixture_sentences_snap_to_silence(settings: Settings) -> None:
     from tests.test_transcribe import FakeTools
 
     _seed_transcribed_cache(settings, with_audio=True)
-    tools = FakeTools([900.0], silences=_real_silences())
-    sents = _real_run(settings, tools)
+    tools = FakeTools([900.0], silences=_fixture_silences())
+    sents = _fixture_run(settings, tools)
     texts = [s["text"] for s in sents]
     assert "I didn't need tickets." in texts
     window = [s for s in sents if s["start"] >= 377 and s["end"] <= 398]
@@ -691,20 +691,20 @@ def test_real_29RNfxge9ws_sentences_snap_to_silence(settings: Settings) -> None:
     assert sents[i - 1]["end"] == sents[i]["start"]
     assert all("words" not in s for s in sents)  # không có từ thật → không ghi `words`
     assert tools.normalized == 0 and tools.splits == 0
-    assert (settings.cache_dir / REAL_VID / "audio" / "silences.json").exists()
+    assert (settings.cache_dir / TRANSCRIBED_VID / "audio" / "silences.json").exists()
 
 
-def test_real_29RNfxge9ws_without_audio_keeps_estimate(settings: Settings) -> None:
+def test_transcribed_fixture_without_audio_keeps_estimate(settings: Settings) -> None:
     """Scenario "Audio không còn trong cache": ước lượng theo tỉ lệ ký tự, không tải lại audio."""
     from tests.test_transcribe import FakeTools
 
     _seed_transcribed_cache(settings, with_audio=False)
-    tools = FakeTools([900.0], silences=_real_silences())
-    sents = _real_run(settings, tools)
+    tools = FakeTools([900.0], silences=_fixture_silences())
+    sents = _fixture_run(settings, tools)
     s = next(x for x in sents if x["text"].startswith("And I thought") and x["start"] > 380)
     assert s["start"] == pytest.approx(384.1, abs=0.1)
     assert "I didn't need tickets." in [x["text"] for x in sents]
-    assert not (settings.cache_dir / REAL_VID / "audio").exists()
+    assert not (settings.cache_dir / TRANSCRIBED_VID / "audio").exists()
 
 
 # --- add-cloud-dashboard 4.1: đồng bộ sau lần lưu meta cuối (D88) -----------------------
@@ -786,7 +786,7 @@ def _deepgram_provider(http: Any) -> Any:
 def _deepgram_http() -> Any:
     from tests.test_asr_providers import DG, FakeHttp, fixture, ok
 
-    return FakeHttp({DG: [ok(fixture("deepgram_29RNfxge9ws_short.json"))]})
+    return FakeHttp({DG: [ok(fixture("deepgram_synthVlog01_short.json"))]})
 
 
 def _no_others(**providers: Any) -> dict[str, Any]:
@@ -855,10 +855,10 @@ def test_old_whisper_video_not_retranscribed(settings_factory: SettingsFactory) 
     settings = settings_factory(deepgram_api_key="dg", revai_access_token="rev",
                                 assemblyai_api_key="aai")
     _seed_transcribed_cache(settings, with_audio=True)
-    cache = VideoCache(settings.cache_dir, REAL_VID)
+    cache = VideoCache(settings.cache_dir, TRANSCRIBED_VID)
     assert cache.stale_from(settings) == "sentences"  # chỉ thiếu các bước sau, `source` vẫn khớp
     exploding = {name: ExplodingClient(name) for name in ("deepgram", "revai", "assemblyai", "whisper")}
-    result = run_pipeline(settings, REAL_VID, llm=FakeLLM(Responder()), source=ExplodingClient("yt"),  # type: ignore[arg-type]
+    result = run_pipeline(settings, TRANSCRIBED_VID, llm=FakeLLM(Responder()), source=ExplodingClient("yt"),  # type: ignore[arg-type]
                           audio_tools=FakeTools([900.0], silences=[]),
                           transcribe_providers=exploding)  # type: ignore[arg-type]
     assert all(c.calls == 0 for c in exploding.values())
@@ -872,12 +872,12 @@ def test_force_source_retranscribes_old_video_with_deepgram(settings: Settings) 
     from vietsub.cache import VideoCache
 
     _seed_transcribed_cache(settings, with_audio=True)
-    audio = VideoCache(settings.cache_dir, REAL_VID).path("audio")
+    audio = VideoCache(settings.cache_dir, TRANSCRIBED_VID).path("audio")
     for name in ("part_00.ogg", "part_00.json", "manifest.json", "deepgram.json"):
         (audio / name).write_text("{}", encoding="utf-8")  # kết quả cũ phải bị bỏ
     http = _deepgram_http()
     tools = FakeTools([900.0], silences=[])
-    result = run_pipeline(settings, REAL_VID, llm=FakeLLM(Responder()), source=AutoOnlySource(5),
+    result = run_pipeline(settings, TRANSCRIBED_VID, llm=FakeLLM(Responder()), source=AutoOnlySource(5),
                           audio_tools=tools, force="source",
                           transcribe_providers=_no_others(deepgram=_deepgram_provider(http)))
     assert result.meta.transcriber == "deepgram/nova-3" and len(http.calls) == 1

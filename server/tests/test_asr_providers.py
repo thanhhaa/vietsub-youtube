@@ -1,7 +1,7 @@
 """add-transcribe-providers 4.1–4.3: client Deepgram, Rev.ai, AssemblyAI (D97, D99, D100, D105).
 
 Không gọi mạng thật: `FakeHttp` thay `http_request`, trả phản hồi theo hàng đợi cho từng
-(method, url). Phản hồi thành công lấy từ fixture cắt ngắn của benchmark 2026-11-26 (29RNfxge9ws).
+(method, url). Phản hồi thành công lấy từ fixture tự dựng theo cấu trúc phản hồi thật (synthVlog01).
 """
 
 from __future__ import annotations
@@ -90,7 +90,7 @@ DG = ("POST", "https://api.deepgram.com/v1/listen")
 
 
 def test_deepgram_success_keeps_contractions_and_caches(audio: Path) -> None:
-    http = FakeHttp({DG: [ok(fixture("deepgram_29RNfxge9ws_short.json"))]})
+    http = FakeHttp({DG: [ok(fixture("deepgram_synthVlog01_short.json"))]})
     result = make(DeepgramProvider, http).transcribe(audio / "full.ogg", ctx(audio))
     assert result.name == "deepgram/nova-3"
     assert result.billed_seconds == pytest.approx(590.2745)
@@ -136,7 +136,7 @@ def test_deepgram_transient_then_success(audio: Path) -> None:
     waits: list[float] = []
     http = FakeHttp({DG: [TransientError("quá thời gian chờ 99 s"),
                           err(429, {"err_code": "TOO_MANY_REQUESTS"}, {"Retry-After": "30"}),
-                          ok(fixture("deepgram_29RNfxge9ws_short.json"))]})
+                          ok(fixture("deepgram_synthVlog01_short.json"))]})
     make(DeepgramProvider, http, waits).transcribe(audio / "full.ogg", ctx(audio))
     assert http.count(*DG) == 3 and waits == [5, 30]
 
@@ -165,7 +165,7 @@ REV_JOB = ("GET", f"{REV}/jobs/J1")
 
 
 def rev_fixture() -> dict[str, Any]:
-    return fixture("revai_29RNfxge9ws_short.json")
+    return fixture("revai_synthVlog01_short.json")
 
 
 def rev_job(status: str, **extra: Any) -> HttpResponse:
@@ -284,7 +284,7 @@ def aai_routes(*states: HttpResponse) -> dict[tuple[str, str], list[Item]]:
 
 
 def aai_done() -> HttpResponse:
-    return ok({**fixture("assemblyai_29RNfxge9ws_short.json"), "id": "T1"})
+    return ok({**fixture("assemblyai_synthVlog01_short.json"), "id": "T1"})
 
 
 def test_assemblyai_upload_submit_poll_and_parse(audio: Path) -> None:
@@ -295,7 +295,7 @@ def test_assemblyai_upload_submit_poll_and_parse(audio: Path) -> None:
     words = [w for s in result.segments for w in s.words or []]
     assert 240 <= words[0].start < 263  # ms → s
     assert all(w.text.lower().strip(",.") not in {"um", "uh"} for w in words)
-    raw = [w["text"] for w in fixture("assemblyai_29RNfxge9ws_short.json")["words"]]
+    raw = [w["text"] for w in fixture("assemblyai_synthVlog01_short.json")["words"]]
     assert "Um," in raw and len(words) == len(raw) - 1  # fixture có đúng một từ đệm
     assert waits == [3.0]
     upload, submit = http.calls[0], http.calls[1]

@@ -87,11 +87,11 @@ _FIX = _Path(__file__).parent / "fixtures"
 
 
 def test_cache_without_words_is_byte_identical(tmp_path: _Path) -> None:
-    """Đọc rồi ghi lại source.json/sentences.json của fixture thật → giống hệt từng byte."""
+    """Đọc rồi ghi lại source.json/sentences.json của fixture → giống hệt từng byte."""
     import json
 
-    for name, model in [("golden_6FkRvTtUc-o_source.json", _Seg),
-                        ("golden_6FkRvTtUc-o_sentences.json", _Sent)]:
+    for name, model in [("golden_synthLect01_source.json", _Seg),
+                        ("golden_synthLect01_sentences.json", _Sent)]:
         original = (_FIX / name).read_bytes()
         items = [model.model_validate(x) for x in json.loads(original)]
         _write(tmp_path / name, items)

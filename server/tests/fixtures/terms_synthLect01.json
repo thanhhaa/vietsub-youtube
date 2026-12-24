@@ -1,0 +1,82 @@
+{
+ "terms": [
+  {
+   "en": "neural network",
+   "aliases": []
+  },
+  {
+   "en": "spectrogram",
+   "aliases": []
+  },
+  {
+   "en": "logit",
+   "aliases": []
+  },
+  {
+   "en": "softmax",
+   "aliases": []
+  },
+  {
+   "en": "bias",
+   "aliases": []
+  },
+  {
+   "en": "ReLU",
+   "aliases": [
+    "rectified linear unit"
+   ]
+  },
+  {
+   "en": "loss",
+   "aliases": []
+  },
+  {
+   "en": "gradient",
+   "aliases": []
+  },
+  {
+   "en": "gradient descent",
+   "aliases": [
+    "SGD"
+   ]
+  },
+  {
+   "en": "learning rate",
+   "aliases": [
+    "LR"
+   ]
+  },
+  {
+   "en": "backpropagation",
+   "aliases": [
+    "backprop"
+   ]
+  },
+  {
+   "en": "batch size",
+   "aliases": []
+  },
+  {
+   "en": "epoch",
+   "aliases": []
+  },
+  {
+   "en": "overfitting",
+   "aliases": []
+  },
+  {
+   "en": "validation set",
+   "aliases": [
+    "validation loss"
+   ]
+  },
+  {
+   "en": "dropout",
+   "aliases": []
+  },
+  {
+   "en": "embedding",
+   "aliases": []
+  }
+ ]
+}
