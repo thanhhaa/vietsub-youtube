@@ -57,6 +57,9 @@ Thứ tự: sao lưu ra ngoài repo → thay trên nhánh này, test xanh, merge
 thay chuỗi) → quét lại → người bảo trì xoá và tạo lại repo cùng tên, vẫn private → push → các worktree chuyển sang lịch sử mới.
 `refs/pull/*`, nội dung PR #1–#6 và log Actions cũ mất theo repo cũ. Viết lại, xoá repo và push cần người bảo trì đồng ý riêng ngay
 trước khi chạy, và phiên `add-voice-sub` phải dừng, không có commit chưa chuyển.
+
+Bổ sung 2026-12-25, sau review độc lập: bỏ thêm hai câu trích ngắn còn sót và vài chi tiết cá nhân trong tài liệu, cả ở lịch
+sử. Vì vậy cây file của `main` mới khác `85252f2` ở 12 dòng tài liệu; mã chạy và test không đổi.
 - *Phương án khác:* giữ phần MIT kèm ghi công. Hợp lệ, nhưng repo có hai giấy phép và phần đó cấm thương mại. Bị loại.
 - *Phương án khác:* chỉ thay ở `main`. Bản cũ vẫn đọc được trong lịch sử và `refs/pull/*`. Bị loại.
 
@@ -92,11 +95,17 @@ VirtualBox trên macOS 26 của máy này.
 - *Phương án khác:* máy Windows mượn hoặc VM Windows trên cloud theo giờ. Dùng khi VirtualBox không chạy được.
 - *Phương án khác:* chỉ dựa vào CI. CI không kiểm popup và Chrome thật.
 
+### D163. Server local chỉ nhận `Host` loopback
+Trang web lạ có thể trỏ tên miền của nó về `127.0.0.1` (DNS rebinding); khi đó CORS không chặn vì trình duyệt coi là cùng origin.
+Middleware từ chối (400) mọi `Host` ngoài `127.0.0.1`, `localhost`, `[::1]`, áp dụng cho mọi đường dẫn, chạy trước CORS.
+- *Phương án khác:* bắt buộc `Origin` hoặc `X-Vietsub-Extension` ở mọi endpoint. Chặt hơn nhưng hỏng trang `/dashboard`. Bị loại.
+
 ## Risks / Trade-offs
 
 - [Công khai không đảo ngược được] → D145; báo cáo trước, người bảo trì tự bấm.
 - [Dữ liệu tự dựng không có hết điểm lạ của dữ liệu thật] → giữ các ca liệt kê ở D146; so độ phủ dòng trước và sau khi thay.
 - [Viết lại lịch sử làm mất việc của change khác] → sao lưu `git bundle` và patch của từng worktree trước khi chạy.
+- [Dịch vụ ngoài trả 302 làm `urllib` gửi header chứa key sang host khác] → không đi theo chuyển hướng (task 2.9).
 - [Badge bị hiểu là chứng nhận an toàn] → yêu cầu "Trình bày kết quả trung thực".
 - [Điểm Scorecard ban đầu thấp trông xấu] → gắn badge sau khi sửa mục hợp lý; giải thích mục không áp dụng cho dự án một người.
 - [PR từ người lạ chạy mã trong CI] → yêu cầu duyệt lần chạy của người đóng góp ngoài; CI không có secret; không dùng `pull_request_target`.
