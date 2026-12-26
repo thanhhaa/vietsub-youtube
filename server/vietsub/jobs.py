@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from vietsub.cache import VideoCache
 from vietsub.config import Settings
 from vietsub.key_store import KeyStore, redact, resolved_settings
+from vietsub.llm import openai_error_message
 from vietsub.models import JobKind, JobStatus
 
 log = logging.getLogger(__name__)
@@ -210,7 +211,8 @@ class JobManager:
             snapshot = job_settings(self.settings, self.key_store)
         except Exception:  # noqa: BLE001 — kho key lỗi vẫn phải làm sạch theo mẫu
             snapshot = self.settings
-        return redact(str(exc), snapshot)
+        # `PipelineError` đã tự đổi; job dịch lại câu ném thẳng lỗi của SDK
+        return redact(openai_error_message(exc) or str(exc), snapshot)
 
     async def _work(self) -> None:
         while True:

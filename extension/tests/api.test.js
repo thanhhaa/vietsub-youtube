@@ -84,7 +84,7 @@ test("getSubs: quá thời gian chờ → unreachable", async () => {
   const hang = (_url, init) =>
     new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted"))));
   const c = createClient({ fetch: hang, getServerUrl: async () => DEFAULT_SERVER_URL, timeoutMs: 20 });
-  await assert.rejects(c.getSubs(VID), (e) => e.kind === "unreachable");
+  await assert.rejects(c.getSubs(VID), (e) => e.kind === "unreachable" && e.code === "timeout");
 });
 
 test("getSubs: server lỗi 500 → http, không coi là not_found", async () => {
@@ -248,7 +248,7 @@ test("409 → lỗi http có status", async () => {
   });
 });
 
-test("tra từ chờ 25 giây, kiểm tra key 20 giây, các message khác 5 giây", async () => {
+test("giọng đọc chờ 45 giây, tra từ 25 giây, kiểm tra key 20 giây, các message khác 5 giây", async () => {
   const seen = [];
   const realSetTimeout = global.setTimeout;
   global.setTimeout = (fn, ms) => (seen.push(ms), realSetTimeout(fn, 2 ** 30));
@@ -257,15 +257,17 @@ test("tra từ chờ 25 giây, kiểm tra key 20 giây, các message khác 5 gi�
       "POST /lookup": () => jsonResponse(200, {}),
       "POST /keys/openai/verify": () => jsonResponse(200, {}),
       [`GET /subs/${VID}/review`]: () => jsonResponse(200, {}),
+      [`POST /subs/${VID}/voice`]: () => jsonResponse(200, {}),
     });
     const c = client(fetch);
+    await c.getVoice(VID, 12);
     await c.lookup({ text: "loss", sentence: "We minimize the loss.", src: "en", tgt: "vi" });
     await c.verifyKey("openai");
     await c.getReview(VID);
   } finally {
     global.setTimeout = realSetTimeout;
   }
-  assert.deepEqual(seen, [25000, 20000, 5000]);
+  assert.deepEqual(seen, [45000, 25000, 20000, 5000]);
 });
 
 // --- improve-extension-ux 4.1: nguồn đọc "file" (D42) ----------------------------------------
@@ -500,4 +502,41 @@ test("Mọi request tới server kèm X-Vietsub-Extension khi biết ID extensio
   const plain = fakeFetch({ "GET /health": () => jsonResponse(200, { ok: true }) });
   await client(plain).health();
   assert.equal(plain.calls[0].headers, undefined);
+});
+
+// --- add-voice-sub 3.1: giọng đọc của một câu (D154, D161) ------------------------------------------
+
+test("getVoice: chỉ gửi ID video và số thứ tự câu tới server local, trả nguyên phản hồi", async () => {
+  const voice = { sid: 12, mime: "audio/ogg", audio: "QUJD", cached: false, usage: { chars: 9, cost_usd: 0.00027 } };
+  const fetch = fakeFetch({ [`POST /subs/${VID}/voice`]: () => jsonResponse(200, voice) });
+  const msg = { type: "getVoice", videoId: VID, sid: 12, text: "chữ của câu", key: "test-google-SECRET123" };
+  assert.deepEqual(await handleMessage(client(fetch, "http://localhost:9000"), msg), { ok: true, result: voice });
+  assert.deepEqual(fetch.calls.map((x) => [x.url, x.key, x.body]), [
+    [`http://localhost:9000/subs/${VID}/voice`, `POST /subs/${VID}/voice`, { sid: 12 }],
+  ]);
+});
+
+test("getVoice: sid hoặc ID video sai → invalid, không gọi fetch", async () => {
+  const fetch = fakeFetch({});
+  const bad = [undefined, null, "12", 1.5, -1, NaN, Infinity, true, [12]].map((sid) => ({ type: "getVoice", videoId: VID, sid }));
+  for (const msg of [...bad, { type: "getVoice", videoId: "../jobs", sid: 1 }, { type: "getVoice", sid: 1 }]) {
+    const res = await handleMessage(client(fetch), msg);
+    assert.equal(res.ok, false, String(msg.sid));
+    assert.equal(res.error.kind, "invalid", String(msg.sid));
+  }
+  assert.equal(fetch.calls.length, 0);
+});
+
+test("getVoice: lỗi của server giữ mã `code` và HTTP status; 404 không có mã; mất server → unreachable", async () => {
+  const route = `POST /subs/${VID}/voice`;
+  const send = async (fetch) => (await handleMessage(client(fetch), { type: "getVoice", videoId: VID, sid: 12 })).error;
+  for (const [status, code] of [[400, "no_key"], [502, "api_disabled"], [429, "rate_limit"], [504, "timeout"], [403, "extension_id_missing"]]) {
+    assert.deepEqual(await send(fakeFetch({ [route]: () => jsonResponse(status, { error: code, message: "lý do" }) })),
+      { kind: "http", message: "lý do", status, serverUrl: DEFAULT_SERVER_URL, code });
+  }
+  assert.deepEqual(await send(fakeFetch({ [route]: () => jsonResponse(404, { detail: "Phụ đề không có câu 12" }) })),
+    { kind: "http", message: "Phụ đề không có câu 12", status: 404, serverUrl: DEFAULT_SERVER_URL });
+  const down = await send(networkDown);
+  assert.equal(down.kind, "unreachable");
+  assert.equal(down.code, undefined); // chỉ hết giờ mới có mã `timeout`
 });

@@ -5,7 +5,7 @@ và nói chuyện đời thường) rồi hiển thị đè lên player YouTube.
 phát âm và lưu vào **glossary của bạn**; khung thuật ngữ trên video nhắc lại các từ đó mỗi khi chúng xuất hiện.
 
 > Dự án cá nhân, chạy trên máy của chính người dùng. Không có server công cộng; bạn tự dùng API key của mình (OpenAI,
-> và tuỳ chọn Deepgram, Rev.ai, AssemblyAI) và tự trả chi phí gọi API.
+> và tuỳ chọn Deepgram, Rev.ai, AssemblyAI, Google Cloud) và tự trả chi phí gọi API.
 
 ## Giới thiệu
 
@@ -20,6 +20,8 @@ ngắt câu sai. Vietsub làm khác:
   giọng Anh, từ loại (vd. `Habit /ˈhæb.ɪt/ (n): Thói quen`), nút phát âm bằng giọng có sẵn trên máy.
 - **Glossary của bạn** lưu trong trình duyệt, dùng chung cho mọi video. Khung thuật ngữ phía trên phụ đề hiện các từ
   đã lưu ở mọi lần chúng xuất hiện.
+- **Voice sub**: nghe bản dịch tiếng Việt đọc theo từng câu, khớp thời gian video, để theo dõi khi không nhìn màn hình
+  (xem [Voice sub](#voice-sub)).
 - **Kiểm tra bản dịch** bằng code ($0, không gọi model): phát hiện từ tiếng Anh sót lại, chữ ngôn ngữ khác, mất nhãn
   người nói, độ dài bất thường… rồi dịch lại từng câu ngay trên trang video. Thao tác tốn phí luôn cần bấm **Accept**.
 - **Video không có phụ đề**: tải audio và chép lời qua API (Deepgram, Rev.ai, AssemblyAI hoặc OpenAI Whisper, tự
@@ -30,7 +32,7 @@ ngắt câu sai. Vietsub làm khác:
 | Thư mục | Vai trò | Công nghệ |
 |---|---|---|
 | [`server/`](server/README.md) | Pipeline lấy transcript → ghép câu → tóm tắt và danh sách thuật ngữ → dịch → chia cue; tra từ; kho key của hệ điều hành; CLI `vietsub`; API local tại `127.0.0.1:8765`; dashboard | Python 3.11+, uv, FastAPI, yt-dlp, OpenAI SDK, keyring, cryptography |
-| [`extension/`](extension/README.md) | Chrome extension: phụ đề song ngữ trên player, tra từ và glossary của bạn, khung thuật ngữ, bảng Kiểm tra bản dịch, hộp phụ đề nổi, nhập key, nạp file `.srt`/`cues.json` khi không có server | Manifest V3, JavaScript thuần (không framework, không bundler) |
+| [`extension/`](extension/README.md) | Chrome extension: phụ đề song ngữ trên player, tra từ và glossary của bạn, khung thuật ngữ, bảng Kiểm tra bản dịch, hộp phụ đề nổi, Voice sub, nhập key, nạp file `.srt`/`cues.json` khi không có server | Manifest V3, JavaScript thuần (không framework, không bundler) |
 | [`cloud/`](cloud/README.md) | (Tuỳ chọn) Worker chỉ đọc trên Cloudflare, xem dashboard và tải phụ đề từ mọi nơi | Cloudflare Workers, R2, Access |
 | `openspec/` | Spec và lịch sử thay đổi (proposal, design, tasks) theo quy trình [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Markdown |
 | `docs/` | Hướng dẫn API key, thiết lập cloud, ghi chú đánh giá chất lượng dịch | Markdown |
@@ -61,7 +63,8 @@ YouTube ──yt-dlp──▶ server (local) ──OpenAI / ASR API──▶ ~/.
   `server/.env`.
 - Google Chrome 116+ (hộp phụ đề nổi cần Document Picture-in-Picture).
 - OpenAI API key có bật billing (dịch, tra từ). Tuỳ chọn: key Deepgram, Rev.ai hoặc AssemblyAI để chép lời video không
-  có phụ đề.
+  có phụ đề; key Google Cloud (`GOOGLE_TTS_API_KEY`), cần cho Voice sub (cách tạo:
+  [`docs/api-key.md`](docs/api-key.md#7-key-google-cloud-cho-voice-sub)).
 - Node.js ≥ 22.12, chỉ khi chạy test extension hoặc dùng phần `cloud/`.
 
 ### 1. Server
@@ -129,6 +132,21 @@ Test extension:
 cd extension && node --test
 ```
 
+### Voice sub
+
+Trên video đã dịch, bấm nút **Voice sub** ở thanh điều khiển player để nghe bản dịch tiếng Việt; bấm lần nữa để tắt. Mở
+video mới thì Voice sub luôn tắt.
+
+- **Cần key Google Cloud**, nhập ở tab **Dịch vụ AI** hoặc đặt `GOOGLE_TTS_API_KEY` trong `server/.env`; cách tạo:
+  [`docs/api-key.md`](docs/api-key.md#7-key-google-cloud-cho-voice-sub).
+- **Chi phí:** 30 USD mỗi 1 triệu ký tự, 1 triệu ký tự đầu mỗi tháng miễn phí. Video 10 phút khoảng 0,30 USD, 60–80 phút khoảng
+  1,65–1,96 USD, gấp 3–10 lần chi phí dịch. Chỉ tạo giọng cho phần đang nghe; nghe lại không tốn thêm.
+- **Chữ của các câu được đọc được gửi tới Google Cloud** Text-to-Speech.
+- Tiếng gốc nhỏ lại trong lúc đọc (chỉnh trong popup), và video có thể tự dừng ngắn để chờ đọc xong câu dài.
+- Không dùng được với phụ đề nạp tay (`.srt`, `cues.json`).
+
+Chi tiết: [`extension/README.md`](extension/README.md#voice-sub).
+
 ### 3. Cloud dashboard (tuỳ chọn)
 
 Đồng bộ phụ đề lên Cloudflare R2 và xem dashboard qua Worker được bảo vệ bằng Cloudflare Access. Hướng dẫn từ đầu:
@@ -157,8 +175,8 @@ tiêu cho key. Máy không có kho nào ở trên thì server không lưu key (k
   trong `~/.vietsub/python`.
 - **`server/.env` là file chữ thường** trên đĩa: dễ lọt vào backup hay bị commit nhầm. Nếu dùng thì giữ quyền `600`.
 - **Extension không lưu key** và không bao giờ nhận lại key: popup mã hoá key bằng public key của server trước khi
-  gửi, server chỉ trả dạng che (6 ký tự đầu + `****`). Endpoint key và tra từ chỉ nhận request từ đúng extension có
-  ID trong `VIETSUB_EXTENSION_ID`.
+  gửi, server chỉ trả dạng che (6 ký tự đầu + `****`). Endpoint key, tra từ và Voice sub chỉ nhận request từ đúng
+  extension có ID trong `VIETSUB_EXTENSION_ID`.
 - **Biện pháp chính vẫn là giới hạn thiệt hại:** dùng key riêng cho dự án, đặt giới hạn chi tiêu ở trang của từng dịch
   vụ, thu hồi key ngay khi nghi lộ.
 
@@ -183,7 +201,7 @@ Prompt dịch, test, spec và ghi chú đánh giá có trích vài câu ngắn t
   video. Vietsub được viết cho mục đích học tập cá nhân; đừng phát hành lại phụ đề hay audio của video người khác khi
   chưa được phép.
 - Gọi API tốn phí theo tài khoản của bạn: dịch và chép lời tính theo video, mỗi lần tra từ là một request ngắn (rất
-  nhỏ nhưng không phải $0). Nên tạo key riêng cho dự án và đặt giới hạn chi tiêu.
+  nhỏ nhưng không phải $0), Voice sub tính theo số ký tự được đọc. Nên tạo key riêng cho dự án và đặt giới hạn chi tiêu.
 - Bố cục bảng Kiểm tra bản dịch và popup được tham khảo cách trình bày của extension
   [Subtitle Overlay](https://kuiperbelt.site/subtitle-overlay/) (Seonghwan Oh). Vietsub không sao chép mã nguồn, hình ảnh
   hay tài nguyên của extension đó và không liên kết với tác giả của nó.

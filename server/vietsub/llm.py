@@ -48,6 +48,29 @@ def usage_from_response(usage: Any) -> Usage:
     )
 
 
+def openai_error_message(exc: BaseException) -> str | None:
+    """Lỗi của SDK OpenAI trong job → câu tiếng Việt nêu việc cần làm (fix-job-failure-handling D167).
+
+    Loại khác → `None`, người gọi giữ chữ gốc. Câu cố định nên không lẫn phần key mà OpenAI in trong lỗi 401.
+    """
+    import openai
+
+    from vietsub.lookup import classify_error
+
+    if isinstance(exc, openai.AuthenticationError):
+        return ("OpenAI từ chối key (key sai, hết hạn hoặc đã bị thu hồi). Tạo key mới rồi nhập ở tab \"Dịch vụ AI\" trong "
+                "popup, hoặc sửa OPENAI_API_KEY trong server/.env và khởi động lại server. Sau đó chạy lại: phần đã xong "
+                "được dùng tiếp.")
+    code = classify_error(exc)
+    if code == "quota":
+        return "Tài khoản OpenAI hết credit hoặc vượt hạn mức chi tiêu. Nạp thêm hoặc nâng hạn mức rồi chạy lại."
+    if code == "rate_limit":
+        return "OpenAI đang giới hạn tốc độ. Chờ vài phút rồi chạy lại."
+    if code == "timeout":
+        return "Không kết nối được OpenAI hoặc OpenAI không trả lời kịp. Kiểm tra mạng rồi chạy lại."
+    return None
+
+
 class OpenAILLM:
     """Cài đặt thật dùng Responses API của SDK `openai` (design D8)."""
 

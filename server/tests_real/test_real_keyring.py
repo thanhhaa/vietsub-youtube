@@ -45,6 +45,7 @@ KEYS = {
     "deepgram": "dg-fake-0123456789abcdef",
     "revai": "rv-fake-9876543210",
     "assemblyai": "aai-fake-5555666677",
+    "google": "google-fake-1212343456",
 }
 assert len(KEYS["openai"]) == 200
 
@@ -118,8 +119,9 @@ def test_backend_is_the_one_expected_for_this_os() -> None:
 
 
 @with_store
-def test_save_read_delete_four_providers(real_store: OsKeyStore, open_client: Opener) -> None:
+def test_save_read_delete_five_providers(real_store: OsKeyStore, open_client: Opener) -> None:
     """Scenario "Lưu và đọc lại trên từng hệ điều hành"."""
+    assert tuple(KEYS) == ks.PROVIDERS
     client = open_client(real_store)
     for provider, key in KEYS.items():
         resp = put(client, provider, key)
@@ -128,7 +130,7 @@ def test_save_read_delete_four_providers(real_store: OsKeyStore, open_client: Op
     assert stored(fresh(real_store)) == KEYS
 
     listing = open_client(fresh(real_store)).get("/keys", headers=ORIGIN).json()
-    assert [r["source"] for r in listing["keys"]] == ["keychain"] * 4
+    assert [r["source"] for r in listing["keys"]] == ["keychain"] * 5
     assert all(r["updated_at"] for r in listing["keys"])
     assert listing["key_store"] == {"label": real_store.label, "available": True}
 

@@ -143,3 +143,10 @@ Hệ thống SHALL trả về cho một video đã dịch danh sách vấn đề
 #### Scenario: Cache cũ có glossary
 - **WHEN** cache của video có `glossary_llm.json` và cảnh báo thiếu thuật ngữ từ phiên bản trước
 - **THEN** danh sách kiểm tra không có nhóm glossary và không có vấn đề "thiếu thuật ngữ"
+
+### Requirement: Không dịch lại từng câu khi bản dịch thiếu câu
+Khi bản dịch của video chưa có đủ mọi câu (lần làm mới trước bị lỗi), yêu cầu dịch lại từng câu SHALL kết thúc với lỗi hướng dẫn làm mới phụ đề trước. Phụ đề đang dùng MUST NOT đổi và MUST NOT có lần gọi dịch vụ trả phí nào.
+
+#### Scenario: Bản dịch đang trống
+- **WHEN** video có phụ đề nhưng bản dịch trong cache trống, và người dùng dịch lại câu 5 trong bảng Kiểm tra
+- **THEN** job lỗi với hướng dẫn làm mới phụ đề, phụ đề giữ nguyên và mô hình không được gọi

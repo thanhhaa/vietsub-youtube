@@ -38,6 +38,7 @@ ENV_FIELDS: dict[str, str] = {
     "deepgram": "deepgram_api_key",
     "revai": "revai_access_token",
     "assemblyai": "assemblyai_api_key",
+    "google": "google_tts_api_key",
 }
 # Tên biến trong `server/.env`, để thông báo lỗi chỉ đúng chỗ.
 ENV_NAMES: dict[str, str] = {
@@ -45,6 +46,7 @@ ENV_NAMES: dict[str, str] = {
     "deepgram": "DEEPGRAM_API_KEY",
     "revai": "REVAI_ACCESS_TOKEN",
     "assemblyai": "ASSEMBLYAI_API_KEY",
+    "google": "GOOGLE_TTS_API_KEY",
 }
 
 MASK_PREFIX = 6
@@ -430,8 +432,9 @@ def missing_key_message(provider: str) -> str:
             f"hoặc đặt {ENV_NAMES[provider]} trong server/.env.")
 
 
-# Dạng key hay gặp trong thông báo lỗi của SDK (OpenAI in một phần key khi key sai).
-_KEYLIKE = re.compile(r"\b(sk-[A-Za-z0-9_\-*]{4,}|[A-Za-z0-9]{32,})")
+# Dạng key hay gặp trong thông báo lỗi của SDK (OpenAI in một phần key khi key sai). Key Google (`AIza…`) có thể
+# chứa `-` và `_` nên cần mẫu riêng.
+_KEYLIKE = re.compile(r"\b(sk-[A-Za-z0-9_\-*]{4,}|AIza[A-Za-z0-9_\-*]{4,}|[A-Za-z0-9]{32,})")
 
 
 def redact(text: str, settings: Settings | None = None) -> str:

@@ -43,11 +43,12 @@ tuỳ chọn, ví dụ:
 | `VIETSUB_TRANSLATE_MODEL` | `gpt-5.4-mini` | model dịch và tạo tóm tắt chủ đề + danh sách thuật ngữ giữ nguyên |
 | `VIETSUB_TRANSCRIBE_MODEL` | `whisper-1` | model của dịch vụ `whisper` (cần timestamp, xem design D2) |
 | `DEEPGRAM_API_KEY`, `REVAI_ACCESS_TOKEN`, `ASSEMBLYAI_API_KEY` | (trống) | key của Deepgram, Rev.ai, AssemblyAI (không có tiền tố `VIETSUB_`, như `OPENAI_API_KEY`). Trống hoặc chỉ có khoảng trắng = chưa cấu hình |
+| `GOOGLE_TTS_API_KEY` | (trống) | key Google Cloud, **cần cho Voice sub** (không có tiền tố `VIETSUB_`). Trống hoặc chỉ có khoảng trắng = chưa cấu hình. Cách tạo và giới hạn key: [`docs/api-key.md`](../docs/api-key.md#7-key-google-cloud-cho-voice-sub) |
 | `VIETSUB_TRANSCRIBE_PROVIDERS` | `deepgram,revai,assemblyai,whisper` | thứ tự thử dịch vụ transcription, phân tách bằng dấu phẩy. Để trống = mặc định; tên lạ hoặc trùng → lỗi khi khởi động |
 | `VIETSUB_TRANSCRIBE_MAX_ATTEMPTS` | `5` | số lần gọi tối đa một request khi gặp lỗi tạm thời (chờ 5 s, 15 s, 45 s, 135 s giữa các lần) |
 | `VIETSUB_TRANSCRIBE_TIMEOUT_SECONDS` | `600` | thời gian chờ tối đa của mỗi request tới dịch vụ transcription |
 | `VIETSUB_ALLOW_AUTO_CAPTIONS` | `false` | cho phép dùng phụ đề tự sinh của YouTube thay vì transcription |
-| `VIETSUB_EXTENSION_ID` | (trống) | ID của extension (xem ở `chrome://extensions`). **Cần cho tab "Dịch vụ AI" và tra từ**: endpoint `/keys*` và `/lookup` chỉ nhận request từ đúng extension này, trống thì luôn 403 (`vietsub serve` cảnh báo). Phụ đề và bảng Kiểm tra không cần biến này. Cài lại extension từ thư mục khác thì ID đổi, phải sửa lại |
+| `VIETSUB_EXTENSION_ID` | (trống) | ID của extension (xem ở `chrome://extensions`). **Cần cho tab "Dịch vụ AI", tra từ và Voice sub**: endpoint `/keys*`, `/lookup` và `/subs/{id}/voice` chỉ nhận request từ đúng extension này, trống thì luôn 403 (`vietsub serve` cảnh báo). Phụ đề và bảng Kiểm tra không cần biến này. Cài lại extension từ thư mục khác thì ID đổi, phải sửa lại |
 | `VIETSUB_COST_WARN_USD` | `2.0` | in cảnh báo khi chi phí một video vượt ngưỡng (không chặn) |
 | `VIETSUB_EXPORT_DIR` | `~/Documents/Vietsub` | thư mục xuất: mỗi lần dịch xong / dịch lại câu, server ghi `en.srt`, `vi.srt`, `cues.json` vào `<thư mục>/<video_id>/` để mang sang máy khác mà không phải mở `~/.vietsub` (thư mục ẩn). Đặt trong Google Drive/OneDrive để máy kia có sẵn file. Để trống (`VIETSUB_EXPORT_DIR=`) để tắt |
 | `VIETSUB_R2_ACCOUNT_ID`, `VIETSUB_R2_ACCESS_KEY_ID`, `VIETSUB_R2_SECRET_ACCESS_KEY`, `VIETSUB_R2_BUCKET` | (trống) | đủ bốn biến thì bật đồng bộ lên Cloudflare, xem [`docs/cloud-dashboard.md`](../docs/cloud-dashboard.md). Có một phần thì đồng bộ vẫn tắt và `vietsub serve` cảnh báo tên biến còn thiếu |
@@ -179,7 +180,7 @@ uv run vietsub refresh-stale                # hỏi y/N rồi làm mới lần l
 
 ## Key dịch vụ AI và tra từ (remove-glossary-add-word-lookup)
 
-Key của OpenAI, Deepgram, Rev.ai, AssemblyAI nhập ở tab **Dịch vụ AI** trong popup. Server cất key vào **kho key của
+Key của OpenAI, Deepgram, Rev.ai, AssemblyAI, Google Cloud nhập ở tab **Dịch vụ AI** trong popup. Server cất key vào **kho key của
 hệ điều hành** (service `vietsub`, xem bảng dưới); extension không lưu key ở đâu cả. Mọi job, lệnh
 `vietsub run`/`refresh-stale`, tra từ và kiểm tra key lấy key theo thứ tự **kho key → `server/.env`**, chụp một lần lúc
 bắt đầu job. Key trong `server/.env` hiện ở popup với nguồn "từ `server/.env`" và không xoá được từ popup.
@@ -230,12 +231,20 @@ Các endpoint dưới đây chỉ nhận request từ đúng extension có ID tr
 | GET | `/keys/public-key` | `{public_key}` (SPKI base64, đổi sau mỗi lần server khởi động) | $0 |
 | PUT | `/keys/{provider}` | `{wrapped_key, iv, ciphertext}` → cất vào kho key; payload hỏng, `provider` lệch hoặc quá 5 phút → 400; lỗi kho key → 503 | $0 |
 | DELETE | `/keys/{provider}` | xoá mục trong kho key, trả trạng thái mới (về `.env` nếu có); lỗi kho key → 503 | $0 |
-| POST | `/keys/{provider}/verify` | gửi request đọc tới dịch vụ (OpenAI `GET /v1/models`, Deepgram `GET /v1/projects`, Rev.ai `GET …/account`, AssemblyAI `GET /v2/transcript?limit=1`) → `{valid, reason, message}` | $0 |
+| POST | `/keys/{provider}/verify` | gửi request đọc tới dịch vụ (OpenAI `GET /v1/models`, Deepgram `GET /v1/projects`, Rev.ai `GET …/account`, AssemblyAI `GET /v2/transcript?limit=1`, Google Cloud `GET /v1/voices`) → `{valid, reason, message}`; `reason`: `ok \| no_key \| invalid_key \| api_disabled \| no_credit \| rate_limit \| network \| error` | $0 |
 | POST | `/lookup` | `{text, sentence, src: "en", tgt: "vi", model?}` → `{lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error: no_key \| invalid_key \| quota \| rate_limit \| timeout \| bad_response, message}` | tốn phí rất nhỏ (một request ngắn) |
+| POST | `/subs/{id}/voice` | `{sid}` → `{sid, mime, audio, cached, usage: {chars, cost_usd}}`; `audio` là base64, `null` khi câu không có lời; 404 khi video chưa dịch hoặc không có câu đó; lỗi → `{error: no_key \| invalid_key \| api_disabled \| no_credit \| rate_limit \| timeout \| bad_response, message}` | tốn phí theo số ký tự khi câu chưa có trong cache |
 
 Tra từ gọi model trong request (mặc định `VIETSUB_TRANSLATE_MODEL`), timeout 20 giây, không retry; chi phí không ghi
 vào `meta.json` của video. Body `POST /jobs` và `/review/retranslate` có trường lạ (vd. `keys`) → 422, và mọi lỗi 422
 không lặp lại giá trị đã gửi.
+
+**Voice sub** (add-voice-sub): server lấy chữ của câu từ `cues.json`, bỏ tiếng động trong ngoặc vuông và nhãn người nói, rồi
+gửi tới Google Cloud Text-to-Speech (giọng `vi-VN-Chirp3-HD-Achernar`; chờ 20 giây, thử lại một lần khi lỗi mạng, quá giờ hoặc
+5xx). Cần `GOOGLE_TTS_API_KEY` hoặc key nhập ở tab "Dịch vụ AI"; không có key thì `vietsub serve` cảnh báo. Giọng đã tạo nằm ở
+`~/.vietsub/cache/<id>/voice/<sha256>.ogg`, số ký tự đã gửi thành công ở `voice/usage.json`. Nghe lại không tốn phí; xoá thư mục
+`voice/` thì mất cả giọng lẫn số đếm. `cost_usd` ước tính theo mục `speech` của `pricing.yaml`, chưa trừ phần miễn phí hằng tháng,
+và không cộng vào `meta.json` hay trang `/dashboard`.
 
 ## 5. Kiểm tra bản dịch (add-translation-review)
 
@@ -268,6 +277,9 @@ File liên quan:
   biến `VIETSUB_ALLOWLIST_PATH`). Chưa có file = danh sách rỗng; nút "Luôn cho phép" tự tạo file. Ngoài ra code có sẵn
   một danh sách từ vay mượn/ký hiệu (`BUILTIN_ALLOW` trong `vietsub/validate.py`: `internet`, `video`, `code`, `vector`,
   tên chữ Hy Lạp…). File sai cú pháp → `GET …/review` trả 500 kèm `đường_dẫn:dòng:cột`.
+- `~/.vietsub/cache/<id>/translation.next.json` — bản dịch lại đang dở: bản dịch cũ chỉ bị thay khi bản mới có đủ mọi câu, job lỗi thì
+  lần chạy sau dịch tiếp phần còn thiếu. `translation.old.json` là bản dịch cũ được cất khi câu nguồn đổi (vd. chép lời lại); số thứ tự
+  câu không còn khớp nên server không tự dùng lại, chỉ để tra cứu.
 - `~/.vietsub/cache/<id>/review_state.json` — các vấn đề đã bỏ qua của video (`{"ignored": [khoá]}`); không thuộc khoá
   bước nào, làm lại job không xoá.
 - `VIETSUB_SPLIT_TRANSCRIBED_SEGMENTS` (mặc định `true`) — với video transcription, tách segment tại `. ? !` nằm giữa

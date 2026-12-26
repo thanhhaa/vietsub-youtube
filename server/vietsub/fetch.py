@@ -21,6 +21,10 @@ class VideoUnavailable(SourceError):
     pass
 
 
+class YouTubeBlocked(SourceError):
+    """YouTube tạm chặn mạng này: 429 hoặc đòi xác nhận không phải bot (fix-job-failure-handling D167)."""
+
+
 class VideoSource(Protocol):
     """Ranh giới mạng tới YouTube — test thay bằng bản giả."""
 
@@ -36,6 +40,18 @@ _UNAVAILABLE_HINTS = (
     "not available", "sign in to confirm your age", "members-only", "does not exist",
     "incomplete youtube id",
 )
+# `yt-dlp` không có lớp lỗi riêng cho việc bị chặn. Câu gốc dùng dấu nháy cong: "confirm you’re not a bot".
+_BLOCKED_HINTS = ("not a bot", "http error 429", "too many requests")
+
+
+def _check_blocked(exc: BaseException, video_id: str | None = None) -> None:
+    """Ném `YouTubeBlocked` nếu `exc` là lỗi bị chặn; không thì trả về để người gọi xử lý như cũ."""
+    if any(h in str(exc).lower() for h in _BLOCKED_HINTS):
+        what = f" (video {video_id})" if video_id else ""
+        raise YouTubeBlocked(
+            f"YouTube đang tạm chặn mạng này{what}: gọi quá nhiều hoặc bị đòi xác nhận không phải bot. Chờ một lúc rồi "
+            "thử lại, hoặc đổi sang mạng khác. Đừng thử lại liên tục, có thể bị chặn lâu hơn."
+        ) from exc
 
 
 class YtDlpSource:
@@ -56,6 +72,7 @@ class YtDlpSource:
                 f"https://www.youtube.com/watch?v={video_id}", download=False
             )
         except DownloadError as exc:
+            _check_blocked(exc, video_id)
             text = str(exc)
             if any(h in text.lower() for h in _UNAVAILABLE_HINTS):
                 raise VideoUnavailable(
@@ -68,8 +85,12 @@ class YtDlpSource:
         return dict(info or {})
 
     def fetch_text(self, url: str) -> str:
-        with self._ydl.urlopen(url) as resp:
-            data: bytes = resp.read()
+        try:
+            with self._ydl.urlopen(url) as resp:
+                data: bytes = resp.read()
+        except Exception as exc:
+            _check_blocked(exc)
+            raise
         return data.decode("utf-8")
 
     def download_audio(self, video_id: str, dest_dir: Path) -> Path:
@@ -87,6 +108,7 @@ class YtDlpSource:
                 info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
                 path = Path(ydl.prepare_filename(info))
         except DownloadError as exc:
+            _check_blocked(exc, video_id)
             raise SourceError(f"Không tải được audio của video {video_id}: {exc}") from exc
         if not path.exists():
             raise SourceError(f"Không tìm thấy file audio đã tải: {path}")

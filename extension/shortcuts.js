@@ -34,10 +34,11 @@
    * @param {() => object[]} deps.getCues   cue đang hiển thị (`state.cues`), sắp theo thời gian
    * @param {() => boolean} deps.isActive   Vietsub đang bật và không chiếu quảng cáo
    * @param {(e: KeyboardEvent) => boolean} deps.isBlocked  hộp tra từ mở / đang gõ chữ
+   * @param {() => number|null} [deps.getSpeakingStart]  đầu câu Voice sub đang đọc, `null` khi không đọc (add-voice-sub)
    * @param {object} [deps.cues]  API của cues.js (mặc định `self.VietsubCues`)
    * @returns {{onKeyDown: (e: KeyboardEvent) => boolean}} `onKeyDown` trả `true` khi đã chặn sự kiện
    */
-  function create({ getVideo, getCues, isActive, isBlocked, cues }) {
+  function create({ getVideo, getCues, isActive, isBlocked, getSpeakingStart, cues }) {
     const C = cues || root.VietsubCues;
     let lastCues = null;
     let lastStarts = [];
@@ -68,7 +69,9 @@
       const video = getVideo();
       if (!video) return false;
       const list = getCues();
-      const target = C.sentenceTarget(list, startsFor(list), video.currentTime, key);
+      // giọng đọc có thể trễ hơn video: S nghe lại câu đang nghe, không phải câu video vừa sang
+      const speaking = key === "S" && getSpeakingStart ? getSpeakingStart() : null;
+      const target = speaking !== null ? speaking : C.sentenceTarget(list, startsFor(list), video.currentTime, key);
       if (target === null) return false;
       video.currentTime = target;
       const played = video.play();

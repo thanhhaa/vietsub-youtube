@@ -12,6 +12,8 @@
  * - Key dịch vụ AI và tra từ (remove-glossary-add-word-lookup D109, D110, D124): `getKeys`, `getPublicKey`,
  *   `putKey` (payload đã mã hoá ở popup), `deleteKey`, `verifyKey`, `lookup` — CHỈ tới server local.
  *   Extension không bao giờ gửi key kèm job hay tra từ, và không gọi thẳng dịch vụ AI nào.
+ * - Voice sub (add-voice-sub D154): `getVoice` lấy giọng đọc của một câu, chỉ gửi ID video và số thứ tự câu — CHỈ tới
+ *   server local.
  * Payload được kiểm tra trước khi gọi mạng.
  *
  * Script thường (không module): background nạp bằng `importScripts`, popup nạp bằng
@@ -27,6 +29,7 @@
   const DEFAULT_TIMEOUT_MS = 5000;
   const VERIFY_TIMEOUT_MS = 20000; // server chờ dịch vụ tối đa 15 giây
   const LOOKUP_TIMEOUT_MS = 25000; // server chờ OpenAI tối đa 20 giây (D110)
+  const VOICE_TIMEOUT_MS = 45000; // server gọi Google tối đa hai lần, mỗi lần 20 giây (D161)
   const MAX_PAYLOAD_CHARS = 4096;
   const MODEL_RE = /^[A-Za-z0-9._:-]{1,64}$/;
 
@@ -100,6 +103,10 @@
     if (!Array.isArray(ids) || ids.length === 0 || !ids.every((i) => Number.isInteger(i) && i >= 0)) {
       throw new ApiError("invalid", "Danh sách câu phải là các số nguyên, không rỗng.");
     }
+  }
+
+  function checkSid(sid) {
+    if (!Number.isInteger(sid) || sid < 0) throw new ApiError("invalid", `Số thứ tự câu không hợp lệ: ${String(sid)}`);
   }
 
   function checkWord(word) {
@@ -176,7 +183,7 @@
 
     /**
      * Chrome không gửi `Origin` cho GET/PUT/DELETE từ service worker có host_permissions, nên extension tự xưng bằng
-     * `X-Vietsub-Extension: <id>` để qua kiểm tra D125 của `/keys*` và `/lookup`.
+     * `X-Vietsub-Extension: <id>` để qua kiểm tra D125 của `/keys*`, `/lookup` và `/subs/{id}/voice`.
      */
     function requestHeaders(hasBody) {
       const headers = {};
@@ -198,7 +205,9 @@
           signal: controller.signal,
         });
       } catch (_) {
-        throw new ApiError("unreachable", `Không kết nối được server vietsub tại ${serverUrl}.`, { serverUrl });
+        // mã `timeout`: hết giờ chờ, server có thể vẫn chạy (Voice sub coi là lỗi tạm thời)
+        const code = controller.signal.aborted ? "timeout" : undefined;
+        throw new ApiError("unreachable", `Không kết nối được server vietsub tại ${serverUrl}.`, { serverUrl, code });
       } finally {
         clearTimeout(timer);
       }
@@ -250,6 +259,8 @@
       deleteKey: (provider) => request(`/keys/${provider}`, { method: "DELETE" }),
       verifyKey: (provider) => request(`/keys/${provider}/verify`, { method: "POST", timeout: VERIFY_TIMEOUT_MS }),
       lookup: (body) => request("/lookup", { method: "POST", body, timeout: LOOKUP_TIMEOUT_MS }),
+      getVoice: (videoId, sid) =>
+        request(`/subs/${encodeURIComponent(videoId)}/voice`, { method: "POST", body: { sid }, timeout: VOICE_TIMEOUT_MS }),
     };
   }
 
@@ -350,6 +361,11 @@
       lookup(req) {
         return local.lookup(lookupBody(req));
       },
+      getVoice(videoId, sid) {
+        checkVideoId(videoId);
+        checkSid(sid);
+        return local.getVoice(videoId, sid);
+      },
     };
   }
 
@@ -403,6 +419,9 @@
           break;
         case "lookup":
           result = await client.lookup(msg.request);
+          break;
+        case "getVoice":
+          result = await client.getVoice(msg.videoId, msg.sid);
           break;
         default:
           throw new ApiError("invalid", `Message không hỗ trợ: ${msg.type}`);

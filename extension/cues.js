@@ -16,6 +16,7 @@
     bottomOffset: 4, // % chiều cao player, 2–40 (D43)
     bgOpacity: 75, // % độ đục nền chữ và khung thuật ngữ, 0–100 bước 5 (D43)
     viFirst: false, // song ngữ: true → dòng tiếng Việt ở trên, tiếng Anh ở dưới
+    voiceDuck: 20, // % âm lượng tiếng gốc trong lúc Voice sub đọc, 0–100 bước 5 (add-voice-sub D159)
   });
 
   /** Tên bước của job — dùng chung cho nút trên player và thẻ trạng thái trong popup (D38). */
@@ -40,9 +41,25 @@
     return `⚠ Phụ đề tạo bằng phiên bản cũ (từ bước "${title}") — làm mới có thể tốn phí.`;
   }
 
+  const VOICE_STATE_LABELS = Object.freeze({ off: "Đã tắt", preparing: "Đang chuẩn bị", on: "Đang bật" });
+
+  /**
+   * Dòng "Voice sub" của thẻ trong popup, vd. "Đang bật · 12.345 ký tự · ≈ $0.37" (add-voice-sub). `voice` là phần
+   * `voice` của `getStatus`; thiếu (content script cũ) hoặc chưa bật lần nào trên video này → null. Chưa biết lượng
+   * dùng (`usage` null) → chỉ trạng thái.
+   */
+  function voiceStatusText(voice) {
+    if (!voice || !voice.used) return null;
+    const parts = [VOICE_STATE_LABELS[voice.state] || VOICE_STATE_LABELS.off];
+    const { chars, cost_usd: cost } = voice.usage || {};
+    if (Number.isFinite(chars)) parts.push(`${chars.toLocaleString("vi-VN")} ký tự`);
+    if (Number.isFinite(cost)) parts.push(cost > 0 && cost < 0.01 ? "< $0.01" : `≈ $${cost.toFixed(2)}`);
+    return parts.join(" · ");
+  }
+
   /**
    * Chỉ số cue cuối cùng có `start <= t` (binary search), hoặc -1 khi `t` trước cue đầu / dữ liệu không hợp lệ.
-   * `cues` sắp theo `start` tăng dần, không chồng thời gian (bất biến của resegment.py).
+   * `cues` sắp theo `start` tăng dần, không chồng thời gian (bất biến của resegment.py). Dùng được cho mọi mảng có `start`.
    */
   function lastStartedIndex(cues, t) {
     if (!Array.isArray(cues) || cues.length === 0 || typeof t !== "number" || Number.isNaN(t)) return -1;
@@ -241,6 +258,9 @@
   const isNum = (x) => typeof x === "number" && Number.isFinite(x);
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
+  /** Phần trăm 0–100, làm tròn bội 5; không phải số → `fallback`. */
+  const percentStep5 = (x, fallback) => (isNum(x) ? clamp(Math.round(x / 5) * 5, 0, 100) : fallback);
+
   /** Chuẩn hoá cài đặt đọc từ storage: giá trị thiếu/sai → mặc định, số ngoài khoảng → kẹp lại. */
   function normalizeSettings(raw) {
     const s = raw || {};
@@ -250,8 +270,9 @@
       showTerms: typeof s.showTerms === "boolean" ? s.showTerms : DEFAULT_SETTINGS.showTerms,
       hideNative: typeof s.hideNative === "boolean" ? s.hideNative : DEFAULT_SETTINGS.hideNative,
       bottomOffset: isNum(s.bottomOffset) ? clamp(Math.round(s.bottomOffset), 2, 40) : DEFAULT_SETTINGS.bottomOffset,
-      bgOpacity: isNum(s.bgOpacity) ? clamp(Math.round(s.bgOpacity / 5) * 5, 0, 100) : DEFAULT_SETTINGS.bgOpacity,
+      bgOpacity: percentStep5(s.bgOpacity, DEFAULT_SETTINGS.bgOpacity),
       viFirst: typeof s.viFirst === "boolean" ? s.viFirst : DEFAULT_SETTINGS.viFirst,
+      voiceDuck: percentStep5(s.voiceDuck, DEFAULT_SETTINGS.voiceDuck),
     };
   }
 
@@ -486,6 +507,8 @@
     DEFAULT_SETTINGS,
     STAGE_LABELS,
     staleNotice,
+    voiceStatusText,
+    lastStartedIndex,
     findCueIndex,
     captionWindow,
     sentenceStarts,

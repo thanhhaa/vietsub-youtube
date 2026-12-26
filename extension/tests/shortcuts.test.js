@@ -51,7 +51,7 @@ function key(code, extra = {}) {
   };
 }
 
-function setup({ t = 23, active = true, blocked = false, cues = CUES, video } = {}) {
+function setup({ t = 23, active = true, blocked = false, cues = CUES, video, speaking } = {}) {
   const v = video === undefined ? fakeVideo(t) : video;
   const flags = { active, blocked };
   const sc = create({
@@ -59,6 +59,7 @@ function setup({ t = 23, active = true, blocked = false, cues = CUES, video } = 
     getCues: () => cues,
     isActive: () => flags.active,
     isBlocked: () => flags.blocked,
+    ...(speaking === undefined ? {} : { getSpeakingStart: () => speaking }),
     cues: C,
   });
   return { sc, v, flags };
@@ -217,4 +218,15 @@ test("isTypingTarget: phần tử trong bảng Kiểm tra / hộp tra từ → t
   assert.equal(isTypingTarget(withPath(node("SPAN"), lookup, DOC), [lookup, null]), true);
   assert.equal(isTypingTarget(withPath(node("VIDEO"), node("DIV"), node("BODY"), DOC, WIN), [lookup, null]), false);
   assert.equal(isTypingTarget(withPath(node("BODY"), DOC, WIN)), false);
+});
+
+test("Voice sub đang đọc câu 2 mà video đã sang câu 3: S về câu 2; A, D theo vị trí video; không đọc thì S như cũ", () => {
+  for (const [code, speaking, want] of [["KeyS", 20, 20], ["KeyA", 20, 20], ["KeyS", null, 30]]) {
+    const { sc, v } = setup({ t: 30.8, speaking });
+    assert.equal(sc.onKeyDown(key(code)), true);
+    assert.equal(v.currentTime, want, `${code} ${speaking}`);
+  }
+  const { sc, v } = setup({ t: 25, speaking: 10 });
+  sc.onKeyDown(key("KeyD"));
+  assert.equal(v.currentTime, 30);
 });

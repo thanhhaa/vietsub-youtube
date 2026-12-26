@@ -167,6 +167,10 @@ def retranslate(
     chosen_ids = set(ids)
     if not chosen_ids or chosen_ids - known:
         raise ValueError(f"Id câu không hợp lệ: {sorted(chosen_ids - known) or 'danh sách rỗng'}")
+    if known - ctx.translations.keys():
+        # dựng lại cue từ bản dịch thiếu câu sẽ làm trống các câu đó trong phụ đề (fix-job-failure-handling D166)
+        raise ValueError("Bản dịch của video chưa đủ câu vì lần làm mới trước bị lỗi. Bấm \"Làm mới\" ở popup để dịch "
+                         "xong trước, rồi dịch lại từng câu.")
     cache = ctx.cache
     meta = cache.load_meta()
     tracker = CostTracker(meta, model=settings.translate_model,

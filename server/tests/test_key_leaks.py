@@ -97,3 +97,26 @@ def test_no_key_in_cache_export_logs_or_responses(
     assert files_containing(settings.cache_dir, SECRET) == []
     assert settings.export_dir is not None
     assert files_containing(settings.export_dir, SECRET) == []
+
+
+def test_no_google_key_in_voice_cache_logs_or_responses(
+    settings_factory: SettingsFactory, caplog: pytest.LogCaptureFixture, fake_keyring: FakeKeyring,
+) -> None:
+    """add-voice-sub 2.6: endpoint voice, cả khi thành công lẫn khi Google trả lỗi có chứa key."""
+    from tests.test_voice import FakeGoogle, google_error, ok, write_cues
+
+    key = f"test-google-{SECRET}"
+    settings = settings_factory(extension_id=EXT)
+    write_cues(settings, {1: ["Chào."], 2: ["Tạm biệt."]})
+    store = OsKeyStore(fake_keyring)
+    store.set("google", SecretStr(key), "t")
+    http = FakeGoogle(ok(), google_error(400, "API_KEY_INVALID", f"API key not valid: {key}"),
+                      google_error(400, message=f"Bad request, key={key}"))
+    caplog.set_level(logging.DEBUG)
+    with TestClient(create_app(settings, key_store=store, http=http), base_url="http://127.0.0.1:8765") as client:
+        responses = [client.post(f"/subs/{VID}/voice", json={"sid": sid}, headers=ORIGIN) for sid in (1, 2, 2, 99)]
+    assert [r.status_code for r in responses] == [200, 502, 502, 404]
+    assert all(c["headers"]["X-Goog-Api-Key"] == key for c in http.calls)  # key thật sự được dùng
+    assert [r.text for r in responses if SECRET in r.text] == []
+    assert SECRET not in caplog.text
+    assert files_containing(settings.cache_dir, SECRET) == []

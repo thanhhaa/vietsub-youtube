@@ -234,6 +234,38 @@ def test_serve_warns_when_env_file_missing(
     assert str(missing) not in caplog.text
 
 
+@pytest.mark.parametrize(("where", "warned"), [("store", False), ("env", False), (None, True), ("broken", True)])
+def test_serve_warns_without_google_key(
+    settings_factory: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    where: str | None, warned: bool,
+) -> None:
+    """add-voice-sub 2.6: một dòng khi không có key Google ở cả kho key lẫn `.env`; kho lỗi vẫn chạy server."""
+    import uvicorn
+    from pydantic import SecretStr
+
+    from vietsub import key_store
+
+    class Broken(key_store.MemoryKeyStore):
+        def get(self, provider: str) -> SecretStr | None:
+            raise key_store.KeyStoreError("kho đang khoá")
+
+    store = Broken() if where == "broken" else key_store.MemoryKeyStore()
+    if where == "store":
+        store.set("google", SecretStr("test-google-SECRET123"), "t")
+    env = {"google_tts_api_key": SecretStr("test-google-SECRET123")} if where == "env" else {}
+    monkeypatch.setattr(key_store, "make_key_store", lambda s: store)
+    served: list[Any] = []
+    monkeypatch.setattr(uvicorn, "run", lambda app, **k: served.append(app))
+    with caplog.at_level("WARNING"):
+        assert cli.cmd_serve(settings_factory(extension_id="abcdefghijklmnopabcdefghijklmnop", **env)) == 0
+    lines = [r.getMessage() for r in caplog.records if "Voice sub" in r.getMessage()]
+    assert len(lines) == int(warned)
+    if warned:
+        assert "GOOGLE_TTS_API_KEY" in lines[0] and "Dịch vụ AI" in lines[0] and "\n" not in lines[0]
+    assert "SECRET123" not in caplog.text
+    assert len(served) == 1 and served[0].state.key_store is store
+
+
 # --- add-cloud-dashboard 5.1: vietsub push (D90) ---------------------------------------
 
 A_ID = "abc123def45"
@@ -490,7 +522,8 @@ def test_refresh_estimate_adds_audio_for_source_and_zero_for_cues(settings: Sett
 
     pricing = load_pricing()
     meta = Meta(model="gpt-5.4-mini", audio_minutes=10.0, transcriber="deepgram/nova-3",
-                step_usage={"summary": Usage(tokens_in=1_000_000), "review": Usage(tokens_in=9_000_000)})
+                step_usage={"summary": Usage(tokens_in=1_000_000), "review": Usage(tokens_in=9_000_000),
+                            "translation_next": Usage(tokens_in=9_000_000)})
     model_only = cli.estimate_refresh(meta, "translation", settings, pricing)
     assert model_only == pytest.approx(pricing.models["gpt-5.4-mini"].input)  # không gồm "review"
     assert cli.estimate_refresh(meta, "source", settings, pricing) == pytest.approx(

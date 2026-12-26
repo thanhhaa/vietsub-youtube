@@ -103,15 +103,15 @@ Khi phụ đề Vietsub đang bật và tuỳ chọn "ẩn phụ đề gốc You
 - **THEN** phụ đề gốc của YouTube hiển thị lại mà không phải tải lại trang
 
 ### Requirement: Không lộ khoá API
-Extension MUST NOT lưu hay nhận lại khoá API của bất kỳ dịch vụ AI nào; mọi request tới dịch vụ trả phí (kể cả tra từ và kiểm tra key) đi qua server local. Key người dùng nhập ở tab "Dịch vụ AI" chỉ tồn tại trong ô nhập cho tới khi được mã hoá và gửi tới server theo capability `ai-providers`.
+Extension MUST NOT lưu hay nhận lại khoá API của bất kỳ dịch vụ AI nào; mọi request tới dịch vụ trả phí (kể cả tra từ, tạo giọng đọc và kiểm tra key) đi qua server local. Key người dùng nhập ở tab "Dịch vụ AI" chỉ tồn tại trong ô nhập cho tới khi được mã hoá và gửi tới server theo capability `ai-providers`.
 
 #### Scenario: Kiểm tra lưu trữ của extension
-- **WHEN** người dùng đã lưu đủ bốn key ở tab "Dịch vụ AI", rồi kiểm tra toàn bộ dữ liệu extension đã lưu (`storage.local`, `storage.sync`, `storage.session`, IndexedDB)
+- **WHEN** người dùng đã lưu đủ năm key ở tab "Dịch vụ AI", rồi kiểm tra toàn bộ dữ liệu extension đã lưu (`storage.local`, `storage.sync`, `storage.session`, IndexedDB)
 - **THEN** không có khoá API nào trong đó, chỉ có dạng che và trạng thái
 
 #### Scenario: Extension không gọi thẳng dịch vụ AI
-- **WHEN** người dùng tra từ, kiểm tra key và tạo phụ đề
-- **THEN** service worker chỉ gửi request tới server local, không request nào tới host của OpenAI, Deepgram, Rev.ai hay AssemblyAI
+- **WHEN** người dùng tra từ, kiểm tra key, tạo phụ đề và bật Voice sub
+- **THEN** service worker chỉ gửi request tới server local, không request nào tới host của OpenAI, Deepgram, Rev.ai, AssemblyAI hay Google Cloud
 
 ### Requirement: Bảng Kiểm tra bản dịch trên trang xem video
 Trên trang xem video đã dịch, extension SHALL có một bảng "Kiểm tra bản dịch" dạng panel cố định bên phải trang, mở bằng nút ở mép phải hoặc từ popup. Bảng liệt kê vấn đề theo nhóm (câu, đã bỏ qua) kèm số đếm. Mọi số đếm trên bảng, nút mép phải và popup tính theo câu. Mỗi mục câu hiện mốc thời gian, câu EN, câu VI có tô sáng phần bị báo và lý do. Bảng không bắt buộc hiển thị ở chế độ toàn màn hình.

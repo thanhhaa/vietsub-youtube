@@ -303,3 +303,22 @@ def test_repr_does_not_leak_transcribe_keys(
     for text in (repr(s), str(s), str(s.model_dump()), s.model_dump_json()):
         for value in TRANSCRIBE_SECRETS.values():
             assert value not in text
+
+
+# --- add-voice-sub 1.2: key Google Cloud cho Voice sub (D160) ---------------------------------
+
+
+def test_google_key_from_environment(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert settings.google_tts_api_key is None
+    monkeypatch.setenv("GOOGLE_TTS_API_KEY", "  test-google-SECRET123 ")
+    s = Settings(_env_file=None)
+    assert s.google_tts_api_key is not None
+    assert s.google_tts_api_key.get_secret_value() == "test-google-SECRET123"
+    for text in (repr(s), str(s), str(s.model_dump()), s.model_dump_json()):
+        assert "SECRET123" not in text
+
+
+@pytest.mark.parametrize("empty", ["", "   "])
+def test_empty_google_key_counts_as_missing(monkeypatch: pytest.MonkeyPatch, empty: str) -> None:
+    monkeypatch.setenv("GOOGLE_TTS_API_KEY", empty)
+    assert Settings(_env_file=None).google_tts_api_key is None

@@ -1,7 +1,7 @@
 """Cấu hình vietsub, đọc từ biến môi trường (tiền tố `VIETSUB_`) và `server/.env`.
 
-`OPENAI_API_KEY` và key của dịch vụ transcription (`DEEPGRAM_API_KEY`, `REVAI_ACCESS_TOKEN`,
-`ASSEMBLYAI_API_KEY`) không có tiền tố. Key được giữ trong `SecretStr` nên không bao giờ hiện ra
+`OPENAI_API_KEY`, key của dịch vụ transcription (`DEEPGRAM_API_KEY`, `REVAI_ACCESS_TOKEN`,
+`ASSEMBLYAI_API_KEY`) và key của Voice sub (`GOOGLE_TTS_API_KEY`) không có tiền tố. Key được giữ trong `SecretStr` nên không bao giờ hiện ra
 trong `repr`/`str`/log.
 """
 
@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     transcribe_max_attempts: int = Field(default=5, ge=1)
     transcribe_timeout_seconds: float = Field(default=600.0, gt=0)
 
+    # --- Voice sub (add-voice-sub D160) -----------------------------------
+    google_tts_api_key: SecretStr | None = Field(default=None, validation_alias="GOOGLE_TTS_API_KEY")
+
     # --- Ghép câu (D4) ----------------------------------------------------
     silence_gap_seconds: float = 1.2
     sentence_max_words: int = 40
@@ -121,7 +124,8 @@ class Settings(BaseSettings):
             return None
         return value.strip() if isinstance(value, str) else value
 
-    @field_validator("deepgram_api_key", "revai_access_token", "assemblyai_api_key", mode="before")
+    @field_validator("deepgram_api_key", "revai_access_token", "assemblyai_api_key", "google_tts_api_key",
+                     mode="before")
     @classmethod
     def _empty_key(cls, value: Any) -> Any:
         # key rỗng hoặc chỉ có khoảng trắng coi như thiếu (D106)

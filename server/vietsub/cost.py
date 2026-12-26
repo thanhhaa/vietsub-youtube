@@ -25,6 +25,7 @@ class Pricing(BaseModel):
     updated: str
     models: dict[str, ModelPrice] = Field(default_factory=dict)
     transcription: dict[str, float] = Field(default_factory=dict)
+    speech: dict[str, float] = Field(default_factory=dict)
 
 
 def load_pricing(path: Path = PRICING_PATH) -> Pricing:
@@ -60,6 +61,16 @@ def audio_cost(minutes: float, model: str, pricing: Pricing) -> float:
             log.warning("Model %r không có trong pricing.yaml — chi phí audio tính là 0.", model)
         return 0.0
     return minutes * price
+
+
+def speech_cost(chars: int, model: str, pricing: Pricing) -> float:
+    """Chi phí tạo giọng đọc: giá trong `speech` tính cho mỗi 1 triệu ký tự (add-voice-sub D155)."""
+    price = pricing.speech.get(model)
+    if price is None:
+        if chars:
+            log.warning("Giọng %r không có trong pricing.yaml — chi phí giọng đọc tính là 0.", model)
+        return 0.0
+    return chars * price / 1_000_000
 
 
 class CostTracker:
