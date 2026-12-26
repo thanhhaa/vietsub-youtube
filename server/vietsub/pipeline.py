@@ -4,7 +4,8 @@
 
 Bước có `step_key` khớp và file đầu ra tồn tại được bỏ qua. Khi một bước chạy lại, khoá
 đã lưu của mọi bước sau bị xoá để chúng chạy lại theo. `translation.json` ghi dần theo
-cụm nên lỗi giữa chừng chỉ phải dịch phần còn thiếu.
+cụm nên lỗi giữa chừng chỉ phải dịch phần còn thiếu. Dịch lại video đã có bản dịch thì ghi dần vào
+`translation.next.json`, đủ mọi câu mới thay bản cũ (fix-job-failure-handling D165).
 Nguồn: phụ đề tác giả → (nếu bật) phụ đề tự sinh → transcription. Bước cuối `cues` ghi
 `cues.json`, `en.srt`, `vi.srt`. `force=<stage>` chạy lại từ bước đó (task 8.1, D12).
 """
@@ -17,12 +18,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from vietsub import cloud
-from vietsub.cache import LEGACY_STEPS, STEPS, StepKeys, VideoCache, atomic_write_text
+from vietsub.cache import LEGACY_STEPS, STEPS, StepKeys, VideoCache, atomic_write_json, atomic_write_text, read_json
 from vietsub.config import Settings
 from vietsub.cost import CostTracker, Pricing
 from vietsub.export import export_video
 from vietsub.fetch import VideoSource, fetch_transcript
-from vietsub.llm import LLMClient
+from vietsub.llm import LLMClient, openai_error_message
 from vietsub.models import (
     PIPELINE_VERSION,
     KeepTerm,
@@ -57,6 +58,11 @@ FORCE_STAGES: dict[str, str] = {
 }
 DEFAULT_FORCE = "translation"
 
+# D165: bản dịch lại đang làm dở (`{key, items}`), và bản cũ của các câu nguồn đã đổi.
+NEXT_TRANSLATION = "translation.next.json"
+OLD_TRANSLATION = "translation.old.json"
+NEXT_USAGE = "translation_next"
+
 
 def parse_force(value: bool | str | None) -> str | None:
     """`None`/`False` → không làm lại; `True`/`""` → `translation`; tên bước hợp lệ → chính nó."""
@@ -74,7 +80,7 @@ def parse_force(value: bool | str | None) -> str | None:
 class PipelineError(RuntimeError):
     def __init__(self, stage: str, cause: BaseException) -> None:
         self.stage = stage
-        super().__init__(f"Bước {stage} thất bại: {cause}")
+        super().__init__(f"Bước {stage} thất bại: {openai_error_message(cause) or cause}")
 
 
 @dataclass
@@ -313,16 +319,34 @@ class Pipeline:
             max_seconds=s.sentence_max_seconds,
             split_inner=split_inner,
         )
+        self._set_aside_translation(sentences)
         self.cache.write_step("sentences", sentences)
         self._mark_ran("sentences", keys)
         return sentences
+
+    def _set_aside_translation(self, sentences: list[Sentence]) -> None:
+        """Câu nguồn đổi: số thứ tự câu không còn khớp bản dịch cũ, cất sang file riêng (D165)."""
+        if not self._has_translation():
+            return
+        try:
+            same = [Sentence.model_validate(s) for s in self.cache.read_step("sentences")] == sentences
+        except (OSError, ValueError):
+            same = False
+        if not same:
+            self.cache.step_path("translation").replace(self.cache.path(OLD_TRANSLATION))
+
+    def _has_translation(self) -> bool:
+        """Có bản dịch để giữ; file thiếu hoặc hỏng → không."""
+        try:
+            return bool(load_translation(self.cache))
+        except (OSError, ValueError, AttributeError):
+            return False
 
     def _step_summary(self, keys: Mapping[str, str], sentences: list[Sentence]) -> SummaryResult:
         """Tóm tắt chủ đề + danh sách thuật ngữ giữ nguyên tự động (D114). Không dùng lại dữ liệu
         nào của phiên bản trước (D121)."""
         if self._fresh("summary", keys):
             return SummaryResult.model_validate(self.cache.read_step("summary"))
-        self._reset_usage("summary")
         result, usage = generate_summary(
             self.llm,
             model=self.settings.translate_model,
@@ -330,6 +354,7 @@ class Pipeline:
             transcript="\n".join(s.text for s in sentences),
             title=self.meta.title,
         )
+        self._reset_usage("summary")  # sau khi có bản mới: lỗi thì tóm tắt cũ và token của nó còn nguyên
         self._add_usage("summary", usage)
         self.cache.write_step("summary", result)
         self._mark_ran("summary", keys)
@@ -342,17 +367,28 @@ class Pipeline:
         keep_terms: list[KeepTerm],
         summary: str,
     ) -> dict[int, str]:
-        if self._fresh("translation", keys):
+        next_path = self.cache.path(NEXT_TRANSLATION)
+        fresh = self._fresh("translation", keys)
+        redo = not fresh and self._has_translation()  # đang thay một bản dịch đã có (D165)
+        if fresh:
             done = load_translation(self.cache)
         else:
-            done = {}
+            done = self._load_next(keys["translation"]) if redo else {}
+            if not done:
+                self._reset_usage(NEXT_USAGE)
+                next_path.unlink(missing_ok=True)
+        if not fresh and not redo:
             self._reset_usage("translation")
             self.cache.write_step("translation", {})
             self._mark_ran("translation", keys)
 
         def save_chunk(result: dict[int, str]) -> None:
             done.update(result)
-            self.cache.write_step("translation", {str(k): done[k] for k in sorted(done)})
+            items = {str(k): done[k] for k in sorted(done)}
+            if redo:
+                atomic_write_json(next_path, {"key": keys["translation"], "items": items})
+            else:
+                self.cache.write_step("translation", items)
 
         translator = Translator(
             client=self.llm if len(done) < len(sentences) else _NoCalls(),
@@ -361,11 +397,25 @@ class Pipeline:
             keep_terms=keep_terms,
             summary=summary,
             on_chunk=save_chunk,
-            on_usage=lambda u: self._add_usage("translation", u),
+            on_usage=lambda u: self._add_usage(NEXT_USAGE if redo else "translation", u),
             on_progress=lambda p: self._progress("translation", p),
         )
         translator.run(dict(done))
+        if redo:
+            self.cache.write_step("translation", {str(k): done[k] for k in sorted(done)})
+            self._reset_usage("translation")
+            self.meta.step_usage["translation"] = self.meta.step_usage.pop(NEXT_USAGE, Usage())
+            self._mark_ran("translation", keys)
+            next_path.unlink(missing_ok=True)
         return done
+
+    def _load_next(self, key: str) -> dict[int, str]:
+        """Phần dịch lại còn dở của lần trước; khoá khác (câu, tóm tắt, prompt hay cấu hình đã đổi) → rỗng."""
+        try:
+            data = read_json(self.cache.path(NEXT_TRANSLATION))
+            return {int(k): str(v) for k, v in data["items"].items()} if data["key"] == key else {}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return {}
 
     def _step_cues(
         self,
@@ -432,6 +482,7 @@ class Pipeline:
             raise
         except Exception as exc:
             self._save_safely()
+            log.info("Bước %s lỗi: %s", stage, type(exc).__name__)  # thông báo có thể đã đổi sang câu tiếng Việt
             raise PipelineError(stage, exc) from exc
 
         # meta.json đã có khoá bước `cues` (_mark_ran) → danh sách trên cloud không báo nhầm là cũ (D88)

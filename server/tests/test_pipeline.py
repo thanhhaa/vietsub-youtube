@@ -898,3 +898,130 @@ def test_force_keeps_voice_dir(settings: Settings, force: str) -> None:
     run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(5), force=force)
     assert cache.stale_from(settings) is None
     assert sorted(p.name for p in voice.iterdir()) == ["abc.ogg", "usage.json"]
+
+
+# --- fix-job-failure-handling D165: giữ bản dịch cũ khi dịch lại -------------------------------------
+
+
+def _change_prompt(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> None:
+    prompt = tmp_path / "translate.md"
+    prompt.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(translate_mod, "TRANSLATE_PROMPT", prompt)
+
+
+class NewResponder(Responder):
+    """Bản dịch khác bản đầu, để phân biệt cũ và mới."""
+
+    def __call__(self, call: LLMCall) -> dict:
+        out = super().__call__(call)
+        for item in out.get("items", []):
+            item["vi"] = "Mới: " + item["vi"]
+        return out
+
+
+def _files(cache: Any) -> dict[str, bytes]:
+    return {n: cache.path(n).read_bytes() for n in ("translation.json", "cues.json", "vi.srt", "summary.json")}
+
+
+def test_failed_redo_keeps_old_translation(settings: Settings, monkeypatch: pytest.MonkeyPatch,
+                                           tmp_path: Path) -> None:
+    src = CountingSource(100)
+    first = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
+    before = _files(first.cache)
+    _change_prompt(monkeypatch, tmp_path, "prompt khác")
+    with pytest.raises(PipelineError):
+        run_pipeline(settings, VID, llm=FakeLLM(Responder(fail_ids={1})), source=src)
+    assert _files(first.cache) == before
+    meta = first.cache.load_meta()
+    assert (meta.tokens_in, meta.cost_usd) == (first.meta.tokens_in, first.meta.cost_usd)
+    assert first.cache.stale_from(settings) == "translation"
+
+
+def test_interrupted_redo_resumes_then_replaces(settings: Settings, monkeypatch: pytest.MonkeyPatch,
+                                                tmp_path: Path) -> None:
+    src = CountingSource(100)  # 3 cụm: 40 + 40 + 20 câu
+    first = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
+    before = _files(first.cache)
+    _change_prompt(monkeypatch, tmp_path, "prompt khác")
+    with pytest.raises(PipelineError):
+        run_pipeline(settings, VID, llm=FakeLLM(NewResponder(fail_ids={50})), source=src)
+    assert _files(first.cache) == before
+    assert first.cache.load_meta().tokens_in == 400 + 100  # bản cũ còn, cộng cụm 1 của bản mới
+
+    resp = NewResponder()
+    again = run_pipeline(settings, VID, llm=FakeLLM(resp), source=src)
+    assert (resp.summary_calls, resp.translate_calls) == (0, 2)
+    done = load_translation(again.cache)
+    assert len(done) == 100 and all(v.startswith("Mới: ") for v in done.values())
+    assert again.meta.tokens_in == 400 and "translation_next" not in again.meta.step_usage
+    assert not again.cache.path("translation.next.json").exists()
+    assert again.cache.stale_from(settings) is None
+    assert "Mới: " in again.cache.path("vi.srt").read_text(encoding="utf-8")
+
+
+def test_redo_drops_partial_of_other_prompt(settings: Settings, monkeypatch: pytest.MonkeyPatch,
+                                            tmp_path: Path) -> None:
+    src = CountingSource(100)
+    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
+    _change_prompt(monkeypatch, tmp_path, "prompt 2")
+    with pytest.raises(PipelineError):
+        run_pipeline(settings, VID, llm=FakeLLM(Responder(fail_ids={50})), source=src)
+    _change_prompt(monkeypatch, tmp_path, "prompt 3")
+    resp = NewResponder()
+    again = run_pipeline(settings, VID, llm=FakeLLM(resp), source=src)
+    assert resp.translate_calls == 3 and again.meta.tokens_in == 400
+    assert all(v.startswith("Mới: ") for v in load_translation(again.cache).values())
+
+
+@pytest.mark.parametrize("fail", ["summary", "translation"])
+def test_failed_force_keeps_everything_usable(settings: Settings, fail: str) -> None:
+    class Failing(Responder):
+        def __call__(self, call: LLMCall) -> dict:
+            if (call.schema is SummaryOut) == (fail == "summary"):
+                raise ConnectionError("mất mạng")
+            return super().__call__(call)
+
+    src = CountingSource(10)
+    first = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
+    before = _files(first.cache)
+    with pytest.raises(PipelineError):
+        run_pipeline(settings, VID, llm=FakeLLM(Failing()), source=src, force="translation")
+    assert _files(first.cache) == before
+    assert first.cache.load_meta().tokens_in == first.meta.tokens_in
+
+
+def test_changed_sentences_set_old_translation_aside(settings: Settings) -> None:
+    first = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(10))
+    before = _files(first.cache)
+    with pytest.raises(PipelineError):  # nguồn mới có ít câu hơn
+        run_pipeline(settings, VID, llm=FakeLLM(Responder(fail_ids={1})), source=CountingSource(8), force="source")
+    assert first.cache.path("translation.old.json").read_bytes() == before["translation.json"]
+    assert load_translation(first.cache) == {}
+    assert first.cache.path("cues.json").read_bytes() == before["cues.json"]
+
+
+def test_unreadable_old_translation_is_redone(settings: Settings, monkeypatch: pytest.MonkeyPatch,
+                                              tmp_path: Path) -> None:
+    src = CountingSource(10)
+    first = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
+    first.cache.step_path("translation").write_text("{hỏng", encoding="utf-8")
+    _change_prompt(monkeypatch, tmp_path, "prompt khác")
+    again = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=src)
+    assert len(load_translation(again.cache)) == 10
+
+
+def test_openai_error_is_explained(settings: Settings, caplog: pytest.LogCaptureFixture) -> None:
+    import openai
+
+    from tests.test_lookup import KEY, _openai_status
+
+    class Expired(Responder):
+        def __call__(self, call: LLMCall) -> dict:
+            raise _openai_status(openai.AuthenticationError, 401, {"message": f"Your API key has expired: {KEY}"})
+
+    with caplog.at_level("INFO"), pytest.raises(PipelineError) as info:
+        run_pipeline(settings, VID, llm=FakeLLM(Expired()), source=CountingSource(10))
+    text = str(info.value)
+    assert text.startswith("Bước summary thất bại: OpenAI từ chối key")
+    assert all(s in text for s in ("hết hạn", 'tab "Dịch vụ AI"', "OPENAI_API_KEY"))
+    assert KEY not in text and KEY not in caplog.text and "AuthenticationError" in caplog.text

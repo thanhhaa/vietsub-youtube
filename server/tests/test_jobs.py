@@ -217,3 +217,26 @@ def test_stage_spans_cover_pipeline_in_order() -> None:
     for (_, hi), (lo, _) in zip(spans, spans[1:]):
         assert hi == lo
     assert all(lo < hi for lo, hi in spans)
+
+
+@pytest.mark.parametrize(("status", "body", "expected"), [
+    (401, {"message": "Your API key has expired."}, "OpenAI từ chối key"),
+    (429, {"message": "quota", "code": "insufficient_quota", "type": "insufficient_quota"}, "hết credit"),
+    (429, {"message": "Rate limit reached", "code": "rate_limit_exceeded"}, "giới hạn tốc độ"),
+    (0, {}, "Không kết nối được OpenAI"),
+])
+def test_job_message_explains_openai_error(make_manager: Any, status: int, body: dict, expected: str) -> None:
+    """fix-job-failure-handling D167: job dịch lại câu ném thẳng lỗi của SDK."""
+    import openai
+
+    from tests.test_lookup import KEY, _openai_status, httpx
+
+    _client, manager = make_manager()
+    if status:
+        cls = openai.AuthenticationError if status == 401 else openai.RateLimitError
+        exc: Exception = _openai_status(cls, status, {**body, "message": f"{body['message']} {KEY}"})
+    else:
+        exc = openai.APIConnectionError(message=f"Connection error {KEY}",
+                                        request=httpx.Request("POST", "https://api.openai.com/v1/responses"))
+    text = manager._clean_error(exc)
+    assert expected in text and KEY not in text

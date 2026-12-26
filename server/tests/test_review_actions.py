@@ -173,3 +173,13 @@ def test_retranslate_partial_failure_syncs_before_raising(settings_factory, monk
     with pytest.raises(TranslationError):
         retranslate(s, VID, [5, 7], llm=FakeLLM(respond))
     assert len(calls) == 1 and calls[0]["has_cues"]
+
+
+@pytest.mark.parametrize("left", [{}, {"1": "Còn một câu."}])
+def test_retranslate_refuses_incomplete_translation(settings: Settings, translated: VideoCache, left: dict) -> None:
+    """fix-job-failure-handling D166: dựng lại cue từ bản dịch thiếu câu sẽ làm trống phụ đề."""
+    translated.write_step("translation", left)
+    before = sha(translated.step_path("cues"))
+    with pytest.raises(ValueError, match="chưa đủ câu.*Làm mới"):
+        retranslate(settings, VID, [5], llm=ExplodingClient("llm"))  # type: ignore[arg-type]
+    assert sha(translated.step_path("cues")) == before

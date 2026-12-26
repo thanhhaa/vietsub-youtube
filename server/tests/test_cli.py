@@ -522,7 +522,8 @@ def test_refresh_estimate_adds_audio_for_source_and_zero_for_cues(settings: Sett
 
     pricing = load_pricing()
     meta = Meta(model="gpt-5.4-mini", audio_minutes=10.0, transcriber="deepgram/nova-3",
-                step_usage={"summary": Usage(tokens_in=1_000_000), "review": Usage(tokens_in=9_000_000)})
+                step_usage={"summary": Usage(tokens_in=1_000_000), "review": Usage(tokens_in=9_000_000),
+                            "translation_next": Usage(tokens_in=9_000_000)})
     model_only = cli.estimate_refresh(meta, "translation", settings, pricing)
     assert model_only == pytest.approx(pricing.models["gpt-5.4-mini"].input)  # không gồm "review"
     assert cli.estimate_refresh(meta, "source", settings, pricing) == pytest.approx(
