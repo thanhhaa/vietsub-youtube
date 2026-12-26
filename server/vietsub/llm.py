@@ -52,9 +52,10 @@ class OpenAILLM:
     """Cài đặt thật dùng Responses API của SDK `openai` (design D8)."""
 
     def __init__(self, api_key: str, *, timeout: float | None = None, max_retries: int | None = None) -> None:
-        from openai import OpenAI
+        from openai import DefaultHttpxClient, OpenAI
 
-        options: dict[str, Any] = {}
+        # SDK mặc định đi theo chuyển hướng; request có key và nội dung video chỉ được tới đúng dịch vụ
+        options: dict[str, Any] = {"http_client": DefaultHttpxClient(follow_redirects=False)}
         if timeout is not None:
             options["timeout"] = timeout
         if max_retries is not None:

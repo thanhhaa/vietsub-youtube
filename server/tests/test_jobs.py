@@ -105,7 +105,7 @@ def test_review_job_error_message(make_manager: Any) -> None:
 from fastapi.testclient import TestClient  # noqa: E402
 from pydantic import SecretStr  # noqa: E402
 
-from tests.conftest import SettingsFactory  # noqa: E402
+from tests.conftest import SERVER_URL, SettingsFactory  # noqa: E402
 from vietsub.api import create_app  # noqa: E402
 from vietsub.key_store import MemoryKeyStore  # noqa: E402
 
@@ -139,7 +139,7 @@ def key_jobs(settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(vietsub.pipeline, "Pipeline", KeyRecordingPipeline)
     store = MemoryKeyStore()
     settings = settings_factory(extension_id=EXT, openai_api_key=SecretStr("sk-env-A"))
-    client = TestClient(create_app(settings, key_store=store))
+    client = TestClient(create_app(settings, key_store=store), base_url=SERVER_URL)
     client.__enter__()
     yield client, store
     KeyRecordingPipeline.release.set()

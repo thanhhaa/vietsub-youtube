@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import SERVER_URL
 from tests.test_transport_crypto import encrypt_like_webcrypto
 from vietsub import key_store as ks
 from vietsub.api import create_app
@@ -85,7 +86,7 @@ def open_client(settings: Settings) -> Iterator[Opener]:
     with contextlib.ExitStack() as stack:
         def make(store: ks.KeyStore) -> TestClient:
             app = create_app(settings, JobManager(settings, runner=lambda *a: 0.0), key_store=store)
-            return stack.enter_context(TestClient(app))
+            return stack.enter_context(TestClient(app, base_url=SERVER_URL))
 
         yield make
 
