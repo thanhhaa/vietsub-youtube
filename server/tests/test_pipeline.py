@@ -883,3 +883,18 @@ def test_force_source_retranscribes_old_video_with_deepgram(settings: Settings) 
     assert result.meta.transcriber == "deepgram/nova-3" and len(http.calls) == 1
     assert tools.normalized == 0  # full.ogg đã có, không tải lại
     assert sorted(p.name for p in audio.iterdir()) == ["deepgram.json", "full.ogg"]
+
+
+# --- add-voice-sub 2.3: thư mục `voice/` nằm ngoài pipeline (D155) -----------------------
+
+
+@pytest.mark.parametrize("force", ["source", "translation", "cues"])
+def test_force_keeps_voice_dir(settings: Settings, force: str) -> None:
+    cache = run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(5)).cache
+    voice = cache.dir / "voice"
+    voice.mkdir()
+    (voice / "abc.ogg").write_bytes(b"giong")
+    (voice / "usage.json").write_text('{"chars": 10}', encoding="utf-8")
+    run_pipeline(settings, VID, llm=FakeLLM(Responder()), source=CountingSource(5), force=force)
+    assert cache.stale_from(settings) is None
+    assert sorted(p.name for p in voice.iterdir()) == ["abc.ogg", "usage.json"]

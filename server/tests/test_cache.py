@@ -310,3 +310,12 @@ def test_adding_allowlist_word_keeps_video_fresh(settings: Settings) -> None:
     cache = _fresh_cache(settings)
     settings.allowlist_path.write_text("- dropout\n", encoding="utf-8")
     assert cache.stale_from(settings) is None
+
+
+def test_stale_from_ignores_voice_dir(settings: Settings) -> None:
+    """add-voice-sub 2.3: tạo giọng không làm phụ đề bị báo là cũ (D155)."""
+    cache = _fresh_cache(settings)
+    (cache.dir / "voice").mkdir()
+    (cache.dir / "voice" / "abc.ogg").write_bytes(b"giong")
+    atomic_write_json(cache.dir / "voice" / "usage.json", {"chars": 10})
+    assert cache.stale_from(settings) is None

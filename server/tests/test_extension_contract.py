@@ -4,7 +4,7 @@ Test đơn vị của server tự đặt header `Origin`, nên không phát hi�
 `Origin`** cho GET/PUT/DELETE từ service worker có `host_permissions`, chỉ POST có. Test này:
 
 1. chạy `extension/api.js` thật bằng Node, ghi lại request (method, path, headers, body) mà nó tạo cho mọi thao tác
-   key và tra từ;
+   key, tra từ và tạo giọng đọc;
 2. thêm header theo đúng cách Chrome làm (`CHROME_ADDS_ORIGIN_FOR`);
 3. gửi lại vào server và đòi không có request nào bị 403.
 
@@ -20,9 +20,11 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from tests.conftest import SettingsFactory
 from tests.fakes import FakeLLM
+from tests.test_voice import KEY, FakeGoogle, write_cues
 from vietsub.api import create_app
 from vietsub.config import SERVER_DIR
 from vietsub.jobs import JobManager
@@ -53,6 +55,7 @@ const payload = { wrapped_key: "AAAA", iv: "AAAA", ciphertext: "AAAA" };
   await c.verifyKey("revai");
   await c.deleteKey("revai");
   await c.lookup({ text: "loss", sentence: "We minimize the loss.", src: "en", tgt: "vi" });
+  await c.getVoice("abcdefghijk", 12);
   process.stdout.write(JSON.stringify(calls));
 })().catch((err) => { console.error(err); process.exit(1); });
 """
@@ -112,3 +115,18 @@ def test_without_extension_header_get_is_rejected(client: TestClient) -> None:
         if send(client, c, headers) == 403:
             rejected.add(c["method"])
     assert rejected == {"GET", "PUT", "DELETE"}
+
+
+def test_get_voice_request_is_accepted_by_server(settings_factory: SettingsFactory) -> None:
+    """Request `getVoice` thật của api.js (POST, Chrome thêm `Origin`) tạo được giọng: đúng đường dẫn và body (D154)."""
+    [call] = [c for c in extension_requests() if c["path"].endswith("/voice")]
+    assert call["method"] == "POST" and call["body"] == {"sid": 12}
+    s = settings_factory(extension_id=EXT)
+    write_cues(s, {12: ["Được rồi."]})
+    store = MemoryKeyStore()
+    store.set("google", SecretStr(KEY), "t")
+    google = FakeGoogle()
+    with TestClient(create_app(s, JobManager(s, runner=lambda *a: 0.0), key_store=store, http=google), base_url="http://127.0.0.1:8765") as c:
+        assert send(c, call, as_chrome_sends(call)) == 200
+        assert send(c, call, {**as_chrome_sends(call), "Origin": "https://example.com"}) == 403
+    assert len(google.calls) == 1

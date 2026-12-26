@@ -4,7 +4,7 @@ import logging
 
 import pytest
 
-from vietsub.cost import CostTracker, Pricing, audio_cost, load_pricing, token_cost
+from vietsub.cost import CostTracker, Pricing, audio_cost, load_pricing, speech_cost, token_cost
 from vietsub.models import Meta, Usage
 
 PRICING = Pricing.model_validate({
@@ -78,3 +78,15 @@ def test_bundled_pricing_has_transcribe_providers() -> None:
     assert p.transcription["assemblyai/assemblyai-stt-3-7"] == pytest.approx(0.0035)
     # Whisper qua bộ chọn ghi "whisper/whisper-1" → tra phần sau "/"
     assert audio_cost(10, "whisper/whisper-1", p) == pytest.approx(10 * p.transcription["whisper-1"])
+
+
+# --- add-voice-sub 2.4: chi phí giọng đọc theo ký tự (D155) --------------------------------
+
+
+def test_speech_cost_per_million_chars(caplog: pytest.LogCaptureFixture) -> None:
+    """Scenario "Xem chi phí": 12.345 ký tự với giá 30 USD mỗi 1 triệu → 0,37035 USD."""
+    pricing = load_pricing()
+    assert pricing.speech["google/chirp3-hd"] == pytest.approx(30.0)
+    assert speech_cost(12_345, "google/chirp3-hd", pricing) == pytest.approx(0.37035)
+    assert speech_cost(0, "la", pricing) == 0.0 and caplog.text == ""
+    assert speech_cost(10, "la", pricing) == 0.0 and "pricing.yaml" in caplog.text

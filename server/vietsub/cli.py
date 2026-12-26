@@ -432,6 +432,7 @@ def cmd_serve(settings: Settings) -> int:
     import uvicorn
 
     from vietsub.api import LOOPBACK_HOSTS, create_app
+    from vietsub.key_store import make_key_store, missing_key_message, resolve
 
     if settings.host not in LOOPBACK_HOSTS:
         print(f"Lỗi: VIETSUB_HOST={settings.host!r} không phải loopback — server chỉ được chạy "
@@ -445,10 +446,14 @@ def cmd_serve(settings: Settings) -> int:
         log.warning("Không có %s: server chạy không có key và cấu hình trong .env. File này bị gitignore nên "
                     "worktree mới không có sẵn — chép hoặc symlink từ server/.env của repo chính.", config.ENV_FILE)
     if not settings.extension_id:
-        log.warning("VIETSUB_EXTENSION_ID trống: tab Dịch vụ AI và tra từ của extension sẽ bị từ chối (403). "
-                    "Đặt VIETSUB_EXTENSION_ID=<ID ở chrome://extensions> trong server/.env rồi khởi động lại.")
+        log.warning("VIETSUB_EXTENSION_ID trống: tab Dịch vụ AI, tra từ và Voice sub của extension sẽ bị từ chối "
+                    "(403). Đặt VIETSUB_EXTENSION_ID=<ID ở chrome://extensions> trong server/.env rồi khởi động lại.")
 
-    uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
+    store = make_key_store(settings)
+    if resolve(store, settings, "google") is None:  # kho key báo lỗi cũng coi như không có key (D160)
+        log.warning("Voice sub chưa dùng được. %s", missing_key_message("google"))
+
+    uvicorn.run(create_app(settings, key_store=store), host=settings.host, port=settings.port)
     return 0
 
 

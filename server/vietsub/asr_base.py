@@ -3,7 +3,8 @@
 - Phân loại lỗi (D97): `ProviderUnavailable` → chuyển dịch vụ kế tiếp; `TransientError` → chờ rồi
   gọi lại (D98); `TranscriptionError` → dừng job.
 - `http_request`: gọi REST bằng `urllib` của thư viện chuẩn. Lỗi mạng và quá thời gian chờ thành
-  `TransientError`; mọi phản hồi HTTP (kể cả 4xx/5xx) được trả về để client tự phân loại.
+  `TransientError`; mọi phản hồi HTTP (kể cả 3xx/4xx/5xx) được trả về để client tự phân loại. Không đi theo
+  chuyển hướng: `urllib` gửi lại nguyên header chứa key sang địa chỉ mới.
 - `with_retries`: backoff 5 s × 3 mỗi lần, tôn trọng `Retry-After`, có giới hạn số lần gọi.
 """
 
@@ -91,6 +92,16 @@ Opener = Callable[..., Any]
 HttpRequest = Callable[..., HttpResponse]
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Không tạo request mới cho 3xx → `urllib` ném `HTTPError` mang mã 3xx."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+_open_without_redirect: Opener = urllib.request.build_opener(_NoRedirect).open
+
+
 def http_request(
     method: str,
     url: str,
@@ -100,11 +111,12 @@ def http_request(
     timeout: float,
     opener: Opener | None = None,
 ) -> HttpResponse:
-    """Gửi một request; trả status, header, body. Lỗi mạng/quá thời gian chờ → `TransientError`.
+    """Gửi một request; trả status, header, body. Lỗi mạng/quá thời gian chờ → `TransientError`; key có ký tự không
+    gửi được trong header (vd. xuống dòng) → `ValueError` không chứa key.
 
-    `opener`: thay `urllib.request.urlopen` trong test.
+    3xx được trả về như mọi mã lỗi khác. `opener`: thay hàm mở kết nối trong test.
     """
-    open_url = opener or urllib.request.urlopen
+    open_url = opener or _open_without_redirect
     req = urllib.request.Request(url, data=body, method=method, headers=dict(headers or {}))
     try:
         with open_url(req, timeout=timeout) as resp:
@@ -118,6 +130,9 @@ def http_request(
         raise TransientError(f"lỗi mạng: {exc.reason} ({method} {_short(url)})") from exc
     except (ConnectionError, http.client.HTTPException, OSError) as exc:
         raise TransientError(f"lỗi mạng: {exc} ({method} {_short(url)})") from exc
+    except ValueError:
+        # `http.client` ghi nguyên giá trị header (có key, đã escape nên `redact` không nhận ra) vào thông báo
+        raise ValueError(f"key có ký tự không hợp lệ, vd. xuống dòng ({method} {_short(url)})") from None
 
 
 def _short(url: str) -> str:

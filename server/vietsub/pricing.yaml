@@ -23,3 +23,8 @@ transcription:
   revai/machine: 0.00333
   # https://www.assemblyai.com/pricing — assemblyai-stt-3-7 (= $0.21/giờ)
   assemblyai/assemblyai-stt-3-7: 0.0035
+
+# USD cho mỗi 1 triệu ký tự gửi tới dịch vụ đọc (add-voice-sub D155). Chưa trừ 1 triệu ký tự miễn phí mỗi tháng.
+speech:
+  # Google Cloud Text-to-Speech, giọng Chirp 3 HD, theo trang giá Google
+  google/chirp3-hd: 30.0

@@ -15,6 +15,7 @@ from pydantic import SecretStr
 
 from tests.conftest import FakeKeyring, SettingsFactory
 from tests.test_transport_crypto import encrypt_like_webcrypto
+from vietsub import providers
 from vietsub.api import create_app
 from vietsub.asr_base import HttpResponse, TransientError
 from vietsub.jobs import JobManager
@@ -77,7 +78,7 @@ def test_list_keys_masks_and_sources(client_for: Any, store: MemoryKeyStore) -> 
     resp = client.get("/keys", headers=ORIGIN)
     assert resp.status_code == 200
     rows = {r["provider"]: r for r in resp.json()["keys"]}
-    assert list(rows) == ["openai", "deepgram", "revai", "assemblyai"]
+    assert list(rows) == ["openai", "deepgram", "revai", "assemblyai", "google"]
     assert rows["openai"] == {"provider": "openai", "present": True, "source": "keychain",
                               "mask": "sk-pro****", "updated_at": "2026-11-26T10:00:00Z"}
     assert rows["deepgram"]["source"] == "env" and rows["deepgram"]["mask"] == "dg-env****"
@@ -159,7 +160,7 @@ def test_public_key_writes_nothing_to_store(client_for: Any, store: MemoryKeySto
         first = client.get("/keys/public-key", headers=ORIGIN).json()["public_key"]
         assert client.get("/keys/public-key", headers=ORIGIN).json()["public_key"] == first
     assert fake.data == {} and store.blobs == {}
-    assert [store.get(p) for p in ("openai", "deepgram", "revai", "assemblyai")] == [None] * 4
+    assert [store.get(p) for p in ("openai", "deepgram", "revai", "assemblyai", "google")] == [None] * 5
 
 
 def test_restart_rejects_old_payload_and_accepts_new(client_for: Any, store: MemoryKeyStore) -> None:
@@ -337,6 +338,71 @@ def test_verify_openai_reasons(client_for: Any, store: MemoryKeyStore) -> None:
     assert client_for(limited).post("/keys/openai/verify", headers=ORIGIN).json()["reason"] == "rate_limit"
     down = FakeHttp(error=True)
     assert client_for(down).post("/keys/openai/verify", headers=ORIGIN).json()["reason"] == "network"
+
+
+# --- Google Cloud (add-voice-sub 1.2, D160) --------------------------------------------
+
+GOOGLE_KEY = "test-google-SECRET123"
+
+
+def google_error(status: int, *reasons: str) -> FakeHttp:
+    """Phản hồi lỗi dạng `google.rpc.Status`; `ErrorInfo` không nhất thiết đứng đầu `details`."""
+    details: list[dict[str, Any]] = [{"@type": "type.googleapis.com/google.rpc.Help", "links": []}]
+    details += [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": r, "domain": "googleapis.com"}
+                for r in reasons]
+    return FakeHttp(status, {"error": {"code": status, "message": f"lỗi có {GOOGLE_KEY}", "details": details}})
+
+
+def test_verify_google_valid_key(client_for: Any, store: MemoryKeyStore) -> None:
+    """Scenario "Key Google hợp lệ": chỉ một request đọc danh sách giọng, key nằm trong header."""
+    client = client_for(http := FakeHttp(200, {"voices": []}))
+    put = client.put("/keys/google", json=encrypted(client, "google", key=GOOGLE_KEY), headers=ORIGIN)
+    assert put.status_code == 200 and put.json()["mask"] == "test-g****"
+    resp = client.post("/keys/google/verify", headers=ORIGIN).json()
+    assert resp["valid"] is True and resp["reason"] == "ok"
+    assert http.calls == [("GET", "https://texttospeech.googleapis.com/v1/voices?languageCode=vi-VN",
+                           {"X-Goog-Api-Key": GOOGLE_KEY})]
+
+
+@pytest.mark.parametrize(("http", "reason", "text"), [
+    (google_error(400, "API_KEY_INVALID"), "invalid_key", "Key sai"),
+    (google_error(403, "SERVICE_DISABLED"), "api_disabled", "chưa bật Cloud Text-to-Speech API"),
+    (google_error(403, "BILLING_DISABLED"), "no_credit", "chưa bật thanh toán"),
+    (google_error(403, "SOMETHING_ELSE"), "invalid_key", "Key sai"),
+    (google_error(403), "invalid_key", "Key sai"),
+    (google_error(429, "RATE_LIMIT_EXCEEDED"), "rate_limit", "giới hạn tốc độ"),
+    (google_error(400, "SOMETHING_ELSE"), "error", "HTTP 400"),
+    (google_error(503), "error", "HTTP 503"),
+    (FakeHttp(error=True), "network", "Lỗi mạng"),
+])
+def test_verify_google_reasons(client_for: Any, store: MemoryKeyStore, http: FakeHttp, reason: str,
+                               text: str) -> None:
+    """Scenario "Key Google sai", "API chưa bật" và các lý do còn lại; không trả nội dung lỗi của dịch vụ."""
+    store.set("google", SecretStr(GOOGLE_KEY), "t")
+    resp = client_for(http).post("/keys/google/verify", headers=ORIGIN)
+    assert resp.json()["valid"] is False and resp.json()["reason"] == reason
+    assert text in resp.json()["message"] and "SECRET123" not in resp.text
+
+
+@pytest.mark.parametrize("body", [b"", b"<html>", b"[]", b'{"error": "x"}', b'{"error": {"details": null}}',
+                                  b'{"error": {"details": ["x", {"reason": 1}]}}'])
+def test_classify_google_unexpected_body(body: bytes) -> None:
+    assert providers.classify("google", HttpResponse(403, {}, body)) == "invalid_key"
+    assert providers.classify("google", HttpResponse(400, {}, body)) == "error"
+
+
+def test_google_reasons_do_not_affect_other_providers() -> None:
+    body = json.dumps({"error": {"details": [{"reason": "SERVICE_DISABLED"}]}}).encode()
+    assert providers.classify("deepgram", HttpResponse(403, {}, body)) == "invalid_key"
+
+
+@pytest.mark.parametrize("provider", providers.PROVIDER_IDS)
+def test_verify_key_with_newline_is_invalid_and_never_leaks(provider: str, caplog: pytest.LogCaptureFixture) -> None:
+    """Dùng `http_request` thật: `http.client` từ chối header trước khi mở kết nối, nên không có request nào ra mạng."""
+    with caplog.at_level("DEBUG"):
+        result = providers.verify(provider, SecretStr("test-fake\nSECRET123"))
+    assert (result.valid, result.reason) == (False, "invalid_key")
+    assert "SECRET123" not in result.model_dump_json() + caplog.text
 
 
 def test_verify_without_key_does_not_call_network(client_for: Any) -> None:

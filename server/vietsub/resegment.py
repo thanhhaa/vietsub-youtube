@@ -13,13 +13,18 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from bisect import bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
+from vietsub.cache import VideoCache
 from vietsub.models import Cue, Sentence, Word
 from vietsub.terms import TermLike, locate_terms
+
+log = logging.getLogger(__name__)
 
 # Điểm ngắt ưu tiên: ngắt TRƯỚC liên từ / hư từ mở đầu cụm — gần như không bao giờ cắt giữa từ ghép
 # (D11; danh sách hiệu chỉnh sau khi xem cue thật của video 6FkRvTtUc-o — Open Questions).
@@ -301,3 +306,18 @@ def assign_sentence_ids(cues: Sequence[Cue], sentences: Sequence[Sentence]) -> l
         i = max(bisect_right(starts, c.start + 0.001) - 1, 0)
         out.append(c.model_copy(update={"sid": ordered[i].id}))
     return out
+
+
+def with_sentence_ids(cache: VideoCache, raw: Any) -> Any:
+    """Cue (JSON) của cache cũ thiếu `sid` → gán từ `sentences.json` (D132); lỗi đọc thì trả như cũ."""
+    if not isinstance(raw, list) or all(isinstance(c, dict) and "sid" in c for c in raw):
+        return raw
+    try:
+        cues = [Cue.model_validate(c) for c in raw]
+        sentences = [Sentence.model_validate(s) for s in cache.read_step("sentences")]
+    except Exception as exc:  # noqa: BLE001 — thiếu/hỏng sentences.json: extension tự suy câu (D134)
+        log.info("Không bổ sung sid cho %s: %s", cache.video_id, exc)
+        return raw
+    if not sentences:
+        return raw
+    return [{**c, "sid": cue.sid} for c, cue in zip(raw, assign_sentence_ids(cues, sentences))]

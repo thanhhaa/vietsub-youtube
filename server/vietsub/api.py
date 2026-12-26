@@ -15,15 +15,16 @@
 | GET  | /videos/{video_id}/files/{name} | tải `en.srt` / `vi.srt` / `cues.json` (attachment); 404 tên lạ hoặc chưa dịch (D84) |
 | GET  | /dashboard | trang HTML tĩnh liệt kê video, gọi `/videos` cùng origin; kèm CSP (D77, D82) |
 | POST | /lookup | `{text, sentence, src, tgt, model?}` → `{text, lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error, message}` (D110) |
+| POST | /subs/{video_id}/voice | `{sid}` → `{sid, mime, audio, cached, usage: {chars, cost_usd}}`: giọng đọc của một câu, `audio` là base64 hoặc `null` khi câu không có lời; lỗi → `{error, message}`; 404 câu lạ hoặc chưa dịch (add-voice-sub D154) |
 | GET  | /keys | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, key_store: {label, available}, default_lookup_model}` — không bao giờ có key đầy đủ (D108, D141) |
 | GET  | /keys/public-key | `{public_key}`: RSA 3072 SPKI base64 để popup mã hoá key (D124); khoá chỉ trong bộ nhớ, đổi sau mỗi lần khởi động (D138) |
 | PUT  | /keys/{provider} | `{wrapped_key, iv, ciphertext}` → cất vào kho key của hệ điều hành, trả trạng thái; payload hỏng → 400; lỗi kho key → 503 |
 | DELETE | /keys/{provider} | xoá mục trong kho key (key trong `server/.env` không xoá được), trả trạng thái; lỗi kho key → 503 |
 | POST | /keys/{provider}/verify | gửi request đọc tới dịch vụ bằng key đang dùng → `{valid, reason, message, status}` (D109) |
 
-Endpoint `/keys*` và `/lookup` chỉ nhận request có `Origin: chrome-extension://<extension_id>`, hoặc (Chrome không gửi
-`Origin` cho GET/PUT/DELETE của extension) không có `Origin` nhưng có `X-Vietsub-Extension: <extension_id>` và không
-cùng origin với server (D125); không thì 403
+Endpoint `/keys*`, `/lookup` và `/subs/{video_id}/voice` chỉ nhận request có
+`Origin: chrome-extension://<extension_id>`, hoặc (Chrome không gửi `Origin` cho GET/PUT/DELETE của extension) không có
+`Origin` nhưng có `X-Vietsub-Extension: <extension_id>` và không cùng origin với server (D125); không thì 403
 `{error: "extension_id_missing" | "forbidden_origin", message}`. Lỗi kho key: 503
 `{error: "key_store_unavailable" | "key_store_error", message}` (D141).
 
@@ -61,14 +62,17 @@ from vietsub import providers
 from vietsub.transport_crypto import EncryptedKey, TransportError, TransportKeys
 from vietsub.library import VideoLibrary, list_videos
 from vietsub.pipeline import parse_force
+from vietsub.resegment import with_sentence_ids
 from vietsub.validate import AllowlistError
+from vietsub.voice import SentenceNotFound, VoiceError, VoiceRequest, VoiceService
 
 log = logging.getLogger(__name__)
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 EXTENSION_HEADER = "X-Vietsub-Extension"
-EXTENSION_ID_MISSING = ("Server chưa đặt VIETSUB_EXTENSION_ID trong server/.env nên từ chối tab Dịch vụ AI và tra từ.")
+EXTENSION_ID_MISSING = ("Server chưa đặt VIETSUB_EXTENSION_ID trong server/.env nên từ chối tab Dịch vụ AI, "
+                        "tra từ và Voice sub.")
 FORBIDDEN_ORIGIN = "Chỉ extension Vietsub được gọi endpoint này (VIETSUB_EXTENSION_ID khác ID của extension)."
 
 
@@ -228,23 +232,6 @@ def create_app(
         return JobView(kind=job.kind, status=job.status, stage=job.stage, progress=job.progress,
                        message=job.message, cost_usd=job.cost_usd)
 
-    def _with_sentence_ids(cache: VideoCache, raw: Any) -> Any:
-        """Cue của cache cũ thiếu `sid` → gán từ `sentences.json` (D132); lỗi đọc thì trả như cũ."""
-        from vietsub.models import Cue, Sentence
-        from vietsub.resegment import assign_sentence_ids
-
-        if not isinstance(raw, list) or all(isinstance(c, dict) and "sid" in c for c in raw):
-            return raw
-        try:
-            cues = [Cue.model_validate(c) for c in raw]
-            sentences = [Sentence.model_validate(s) for s in cache.read_step("sentences")]
-        except Exception as exc:  # noqa: BLE001 — thiếu/hỏng sentences.json: extension tự suy câu (D134)
-            log.info("Không bổ sung sid cho %s: %s", cache.video_id, exc)
-            return raw
-        if not sentences:
-            return raw
-        return [{**c, "sid": cue.sid} for c, cue in zip(raw, assign_sentence_ids(cues, sentences))]
-
     @app.get("/subs/{video_id}")
     def get_subs(video_id: str) -> JSONResponse:
         _check_video_id(video_id)
@@ -255,7 +242,7 @@ def create_app(
         # `stale_from` và `sid` bổ sung cho cache cũ chỉ có trong phản hồi; cues.json trên đĩa không đổi (D75, D132)
         data = read_json(path)
         if isinstance(data, dict) and "cues" in data:
-            data = {**data, "cues": _with_sentence_ids(cache, data["cues"])}
+            data = {**data, "cues": with_sentence_ids(cache, data["cues"])}
         return JSONResponse({**data, "stale_from": cache.stale_from(settings)})
 
     @app.get("/videos", response_model=VideoLibrary)
@@ -400,6 +387,23 @@ def create_app(
                             default_model=settings.translate_model, client_factory=lookup_client)
         except WordLookupError as exc:
             return JSONResponse({"error": exc.code, "message": str(exc)}, status_code=lookup_status[exc.code])
+        return JSONResponse(result.model_dump())
+
+    # --- Voice sub (add-voice-sub D154) -------------------------------------------
+
+    voice = VoiceService(settings, store, http=http)
+    voice_status = {"no_key": 400, "invalid_key": 502, "api_disabled": 502, "no_credit": 502, "rate_limit": 429,
+                    "timeout": 504, "bad_response": 502}
+
+    @app.post("/subs/{video_id}/voice", dependencies=extension_only)
+    def post_voice(video_id: str, req: VoiceRequest) -> JSONResponse:
+        _translated(video_id)
+        try:
+            result = voice.speak(video_id, req.sid)
+        except SentenceNotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except VoiceError as exc:
+            return JSONResponse({"error": exc.code, "message": str(exc)}, status_code=voice_status[exc.code])
         return JSONResponse(result.model_dump())
 
     def _status(provider: str) -> dict[str, Any]:

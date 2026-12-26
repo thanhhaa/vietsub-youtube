@@ -2,7 +2,7 @@
 
 Mọi test lấy settings qua fixture `settings` (autouse) hoặc `settings_factory`:
 - không đọc file `.env` nào (`_env_file=None`, và `Settings.model_config["env_file"]` bị vô hiệu);
-- `OPENAI_API_KEY` thật bị xoá khỏi môi trường, thay bằng key giả; key Deepgram/Rev.ai/AssemblyAI
+- `OPENAI_API_KEY` thật bị xoá khỏi môi trường, thay bằng key giả; key Deepgram/Rev.ai/AssemblyAI/Google
   thật bị xoá (test tự đặt key giả khi cần);
 - cache, danh sách cho phép và thư mục xuất trỏ vào `tmp_path`.
 """
@@ -31,8 +31,8 @@ def settings_factory(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Setting
     def make(**overrides: Any) -> Settings:
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
         monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
-        # key thật của dịch vụ transcription trong môi trường không được lọt vào test
-        for name in ("DEEPGRAM_API_KEY", "REVAI_ACCESS_TOKEN", "ASSEMBLYAI_API_KEY",
+        # key thật của dịch vụ khác trong môi trường không được lọt vào test
+        for name in ("DEEPGRAM_API_KEY", "REVAI_ACCESS_TOKEN", "ASSEMBLYAI_API_KEY", "GOOGLE_TTS_API_KEY",
                      "VIETSUB_TRANSCRIBE_PROVIDERS"):
             monkeypatch.delenv(name, raising=False)
         monkeypatch.setitem(Settings.model_config, "env_file", None)
