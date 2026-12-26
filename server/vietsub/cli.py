@@ -24,7 +24,7 @@ from vietsub.fetch import VideoSource
 from vietsub.ids import InvalidVideoId, parse_video_id
 from vietsub.llm import LLMClient
 from vietsub.models import Meta, Usage
-from vietsub.pipeline import PipelineError, PipelineResult, parse_force, run_pipeline
+from vietsub.pipeline import NEXT_USAGE, PipelineError, PipelineResult, parse_force, run_pipeline
 from vietsub.review import ReviewError, render_review
 
 log = logging.getLogger(__name__)
@@ -279,12 +279,12 @@ class StaleVideo:
 
 
 def model_usage(meta: Meta) -> Usage:
-    """Token của các bước dịch trong cache (tóm tắt + dịch), không gồm thao tác của bảng Kiểm tra.
+    """Token của các bước dịch trong cache (tóm tắt + dịch), không gồm thao tác của bảng Kiểm tra và bản dịch lại dở.
     `meta.json` chưa ghi theo bước → tổng token."""
     if meta.step_usage:
         total = Usage()
         for step, usage in meta.step_usage.items():
-            if step != "review":
+            if step not in ("review", NEXT_USAGE):
                 total = total + usage
         return total
     return Usage(tokens_in=meta.tokens_in, tokens_cached=meta.tokens_cached, tokens_out=meta.tokens_out)

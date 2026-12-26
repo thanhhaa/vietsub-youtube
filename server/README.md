@@ -277,6 +277,9 @@ File liên quan:
   biến `VIETSUB_ALLOWLIST_PATH`). Chưa có file = danh sách rỗng; nút "Luôn cho phép" tự tạo file. Ngoài ra code có sẵn
   một danh sách từ vay mượn/ký hiệu (`BUILTIN_ALLOW` trong `vietsub/validate.py`: `internet`, `video`, `code`, `vector`,
   tên chữ Hy Lạp…). File sai cú pháp → `GET …/review` trả 500 kèm `đường_dẫn:dòng:cột`.
+- `~/.vietsub/cache/<id>/translation.next.json` — bản dịch lại đang dở: bản dịch cũ chỉ bị thay khi bản mới có đủ mọi câu, job lỗi thì
+  lần chạy sau dịch tiếp phần còn thiếu. `translation.old.json` là bản dịch cũ được cất khi câu nguồn đổi (vd. chép lời lại); số thứ tự
+  câu không còn khớp nên server không tự dùng lại, chỉ để tra cứu.
 - `~/.vietsub/cache/<id>/review_state.json` — các vấn đề đã bỏ qua của video (`{"ignored": [khoá]}`); không thuộc khoá
   bước nào, làm lại job không xoá.
 - `VIETSUB_SPLIT_TRANSCRIBED_SEGMENTS` (mặc định `true`) — với video transcription, tách segment tại `. ? !` nằm giữa

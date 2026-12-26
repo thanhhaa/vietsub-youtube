@@ -8,7 +8,10 @@ import pytest
 
 from vietsub.models import Segment
 from vietsub.fetch import (
+    SourceError,
     VideoUnavailable,
+    YouTubeBlocked,
+    YtDlpSource,
     choose_subtitle_lang,
     fetch_transcript,
     parse_json3,
@@ -206,3 +209,53 @@ def test_ytdlp_errors_mapped(monkeypatch: pytest.MonkeyPatch) -> None:
         src.extract_info("abcdefghijk")
     assert not isinstance(info.value, VideoUnavailable)
     assert "upgrade-package yt-dlp" in str(info.value)
+
+
+# --- fix-job-failure-handling D167: YouTube tạm chặn mạng ---------------------------------------------
+
+BOT = ("ERROR: [youtube] abcdefghijk: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies "
+       "for the authentication.")
+
+
+def _source(exc: Exception) -> YtDlpSource:
+    class Ydl:
+        def extract_info(self, url: str, download: bool) -> dict[str, Any]:
+            raise exc
+
+        def urlopen(self, url: str) -> Any:
+            raise exc
+
+    src = YtDlpSource()
+    src._ydl = Ydl()
+    return src
+
+
+@pytest.mark.parametrize("text", [BOT, "ERROR: unable to download: HTTP Error 429: Too Many Requests"])
+def test_blocked_by_youtube_is_explained(text: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import yt_dlp
+    from yt_dlp.utils import DownloadError
+
+    def download(self: Any, url: str, download: bool = True) -> Any:
+        raise DownloadError(text)
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", download)
+    for call in (lambda: _source(DownloadError(text)).extract_info("abcdefghijk"),
+                 lambda: _source(RuntimeError(text)).fetch_text("https://x.test/sub"),
+                 lambda: YtDlpSource().download_audio("abcdefghijk", tmp_path)):
+        with pytest.raises(YouTubeBlocked) as info:
+            call()
+        message = str(info.value)
+        assert "tạm chặn mạng" in message and "đổi sang mạng khác" in message
+        assert "uv lock" not in message and "cookies" not in message
+
+
+def test_other_source_errors_keep_their_message() -> None:
+    from yt_dlp.utils import DownloadError
+
+    with pytest.raises(SourceError, match="uv lock --upgrade-package yt-dlp") as info:
+        _source(DownloadError("ERROR: unable to extract player")).extract_info("abcdefghijk")
+    assert not isinstance(info.value, YouTubeBlocked)
+    with pytest.raises(VideoUnavailable):
+        _source(DownloadError("ERROR: Private video")).extract_info("abcdefghijk")
+    with pytest.raises(OSError, match="đứt mạng"):
+        _source(OSError("đứt mạng")).fetch_text("u")
