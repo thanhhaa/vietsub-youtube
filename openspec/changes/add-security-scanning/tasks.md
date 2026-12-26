@@ -16,13 +16,13 @@
 
 ## 2. Chuẩn bị khi còn private
 
-- [ ] 2.1 Viết `SECURITY.md`, link từ README. Xác minh: có kênh báo riêng tư, phạm vi, phiên bản, giới hạn key ba hệ điều hành; không có email
-- [ ] 2.2 `.github/workflows/gitleaks.yml` (D147) và cấu hình ngoại lệ nếu cần. Xác minh: quét lịch sử sạch; repo tạm có key OpenAI giả → mã khác 0, output không có chuỗi đó; `test_workflows.py` cấm `secrets.` ở mọi workflow (hiện chỉ kiểm `ci.yml`) và xanh
+- [x] 2.1 Viết `SECURITY.md`, link từ README. Xác minh: có kênh báo riêng tư, phạm vi, phiên bản, giới hạn key ba hệ điều hành; không có email
+- [x] 2.2 `.github/workflows/gitleaks.yml` (D147) và cấu hình ngoại lệ nếu cần. Xác minh: quét lịch sử sạch; repo tạm có key OpenAI giả → mã khác 0, output không có chuỗi đó; `test_workflows.py` cấm `secrets.` ở mọi workflow (hiện chỉ kiểm `ci.yml`) và xanh
 - [ ] 2.3 `.github/dependabot.yml` cho uv, npm (`cloud/`), GitHub Actions, hằng tuần, gộp nhóm. Xác minh: GitHub nhận file không báo lỗi cú pháp
 - [ ] 2.6 (Làm trước 2.4) Server chỉ nhận `Host` loopback (D163). Xác minh: test `Host: evil.example:8765` tới `GET /videos` và `POST /jobs` → 400, không có job; `127.0.0.1`, `localhost` kèm cổng vẫn chạy; test hợp đồng extension xanh; thử popup và dashboard trên Chrome thật
-- [ ] 2.7 (Làm trước 2.4) Test giữ việc chặn trang web lạ ở endpoint ghi (`/jobs`, `/review/allowlist`, `/subs/*/review/*`). Xác minh: body JSON thiếu `Content-Type` hoặc `text/plain` → 422; preflight từ origin lạ không được cho phép; không có gì được ghi
-- [ ] 2.8 (Làm trước 2.4) Sửa tài liệu cho khớp code: `docs/api-key.md` (key đi qua popup, mã hoá, vào kho key), `server/README.md` (thiếu `Origin` thì xét `X-Vietsub-Extension`, D125), link tới `add-vietsub-mvp` đã archive; README clone bằng HTTPS; ghi công MIT OpenCourseWare (CC BY-NC-SA 4.0) cho các câu trích ngắn. Xác minh: đối chiếu từng câu với `api.py`; mọi link nội bộ mở được
-- [ ] 2.9 (Làm trước 2.4) `asr_base.http_request` không đi theo chuyển hướng: 3xx là lỗi của dịch vụ. Trước khi sửa, đối chiếu tài liệu từng dịch vụ xem có endpoint nào trả 3xx hợp lệ. Xác minh: test với hai server local, server đầu trả 302 → server thứ hai không nhận request nào, thông báo lỗi và log không có key
+- [x] 2.7 (Làm trước 2.4) Test giữ việc chặn trang web lạ ở endpoint ghi (`/jobs`, `/review/allowlist`, `/subs/*/review/*`). Xác minh: body JSON thiếu `Content-Type` hoặc `text/plain` → 422; preflight từ origin lạ không được cho phép; không có gì được ghi
+- [x] 2.8 (Làm trước 2.4) Sửa tài liệu cho khớp code: `docs/api-key.md` (key đi qua popup, mã hoá, vào kho key), `server/README.md` (thiếu `Origin` thì xét `X-Vietsub-Extension`, D125), link tới `add-vietsub-mvp` đã archive; README clone bằng HTTPS; ghi công MIT OpenCourseWare (CC BY-NC-SA 4.0) cho các câu trích ngắn. Xác minh: đối chiếu từng câu với `api.py`; mọi link nội bộ mở được
+- [x] 2.9 (Làm trước 2.4) `asr_base.http_request` và client OpenAI SDK (dịch, Whisper) không đi theo chuyển hướng: 3xx là lỗi của dịch vụ. Trước khi sửa, đối chiếu tài liệu từng dịch vụ xem có endpoint nào trả 3xx hợp lệ. Xác minh: test với hai server local, server đầu trả 302 → server thứ hai không nhận request nào, thông báo lỗi và log không có key
 - [ ] 2.4 Quét lại như 1.1 và 1.2 ngay trước khi chuyển public, gồm nhánh và PR mở sau lần quét đầu. Xác minh: báo cáo ghi commit mới nhất đã quét của từng ref; không có mục mới chưa xử lý
 - [ ] 2.5 Người bảo trì tự chuyển repo sang public, bật private vulnerability reporting, secret scanning, push protection, duyệt lần chạy của người ngoài. Hướng dẫn kèm đường dẫn menu. Xác minh: `gh api repos/thanhhaa/vietsub-youtube` cho thấy `private: false` và các mục đã bật
 
@@ -51,5 +51,8 @@
 - Sau khi `add-voice-sub` merge, propose change sửa lỗi riêng (2026-12-25): `_AsyncProvider._wait` không có hạn chót nên job
   kẹt chặn cả hàng đợi; `ValidationError` từ `OpenAILLM.parse` làm hỏng cả job dịch thay vì thử lại; `JobManager.submit` không
   có khoá nên hai yêu cầu cùng lúc tạo hai job.
+- 2.3: file đã viết và hợp lệ theo schema; chỉ đánh dấu khi GitHub đã đọc file trên `main`.
+- 2.6: code và test xong, đã thử popup, dashboard và tên miền lạ trên Chrome for Testing 159 (2026-12-25); chỉ đánh dấu khi
+  người bảo trì đã thử trên Chrome thật.
 - Hỏi người bảo trì trước khi sync spec lúc archive.
 - Cân nhắc audit của chuyên gia (OSTIF, NLnet hạn 03/01/2027) sau khi change xong.

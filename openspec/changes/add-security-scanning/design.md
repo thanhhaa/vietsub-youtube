@@ -105,7 +105,9 @@ Middleware từ chối (400) mọi `Host` ngoài `127.0.0.1`, `localhost`, `[::1
 - [Công khai không đảo ngược được] → D145; báo cáo trước, người bảo trì tự bấm.
 - [Dữ liệu tự dựng không có hết điểm lạ của dữ liệu thật] → giữ các ca liệt kê ở D146; so độ phủ dòng trước và sau khi thay.
 - [Viết lại lịch sử làm mất việc của change khác] → sao lưu `git bundle` và patch của từng worktree trước khi chạy.
-- [Dịch vụ ngoài trả 302 làm `urllib` gửi header chứa key sang host khác] → không đi theo chuyển hướng (task 2.9).
+- [Dịch vụ ngoài trả 302 làm `urllib` gửi header chứa key sang host khác; OpenAI SDK cũng mặc định đi theo chuyển hướng] →
+  không đi theo chuyển hướng ở cả hai (task 2.9). Tài liệu các dịch vụ không ghi 3xx nào là phản hồi hợp lệ (đọc 2026-12-25;
+  chưa đọc được trang của Deepgram `GET /v1/projects` và AssemblyAI `GET /v2/transcript`, chỉ dùng để kiểm tra key).
 - [Badge bị hiểu là chứng nhận an toàn] → yêu cầu "Trình bày kết quả trung thực".
 - [Điểm Scorecard ban đầu thấp trông xấu] → gắn badge sau khi sửa mục hợp lý; giải thích mục không áp dụng cho dự án một người.
 - [PR từ người lạ chạy mã trong CI] → yêu cầu duyệt lần chạy của người đóng góp ngoài; CI không có secret; không dùng `pull_request_target`.

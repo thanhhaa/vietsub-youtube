@@ -1,7 +1,7 @@
 # vietsub — server
 
 Server Python chạy local, tạo phụ đề tiếng Việt cho video YouTube tiếng Anh và phục vụ Chrome extension.
-Thiết kế: `openspec/changes/add-vietsub-mvp/design.md`.
+Thiết kế: [`design.md` của `add-vietsub-mvp`](../openspec/changes/archive/2026-11-13-add-vietsub-mvp/design.md).
 
 ## Yêu cầu
 
@@ -216,8 +216,13 @@ Cách này chỉ chặn script lạ dùng Python khác. Code độc nhắm đún
 `server/.env`. Nên dùng key có giới hạn chi tiêu (project key riêng trên OpenAI, nạp ít credit cho dịch vụ
 transcription), và không chạy code lạ trên cùng tài khoản macOS.
 
-Các endpoint dưới đây chỉ nhận request có `Origin: chrome-extension://<VIETSUB_EXTENSION_ID>`; origin khác hoặc thiếu
-`Origin` → 403, kể cả trang `/dashboard`.
+Các endpoint dưới đây chỉ nhận request từ đúng extension có ID trong `VIETSUB_EXTENSION_ID`; còn lại trả 403
+`{error, message}`, kể cả trang `/dashboard`:
+
+- Có `Origin` thì phải là `chrome-extension://<VIETSUB_EXTENSION_ID>`.
+- Thiếu `Origin` (Chrome không gửi `Origin` cho GET/PUT/DELETE của extension) thì phải có header
+  `X-Vietsub-Extension: <VIETSUB_EXTENSION_ID>` và không được là request cùng origin (`Sec-Fetch-Site: same-origin`).
+- `VIETSUB_EXTENSION_ID` trống thì luôn 403 với `error` là `extension_id_missing`; các trường hợp khác là `forbidden_origin`.
 
 | Method | Path | Mô tả | Chi phí |
 |---|---|---|---|
@@ -278,7 +283,8 @@ curl http://127.0.0.1:8765/health
 
 API: `GET /health`, `POST /jobs {video_id, force?}` (`force`: `source` | `translation` | `cues`, `true` =
 `translation`), `GET /jobs/{job_id}`, `GET /subs/{video_id}` (design D14), cùng các endpoint kiểm tra ở mục 5. Server từ chối chạy nếu
-`VIETSUB_HOST` không phải loopback.
+`VIETSUB_HOST` không phải loopback. Mọi request phải có `Host` là `127.0.0.1`, `localhost` hoặc `[::1]` (cổng bất kỳ), khác thì
+400 `{error: "forbidden_host", message}`: trang web lạ không gọi được server bằng cách trỏ tên miền của nó về `127.0.0.1`.
 
 `GET /subs/{video_id}` trả nội dung `cues.json` cộng trường `stale_from`: tên bước sớm nhất (`source`,
 `sentences`, `translation`, `cues`) có kết quả trong cache không còn khớp code và cấu hình hiện tại, hoặc

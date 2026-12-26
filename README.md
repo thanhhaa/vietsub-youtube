@@ -67,7 +67,7 @@ YouTube ──yt-dlp──▶ server (local) ──OpenAI / ASR API──▶ ~/.
 ### 1. Server
 
 ```bash
-git clone git@github.com:thanhhaa/vietsub-youtube.git
+git clone https://github.com/thanhhaa/vietsub-youtube.git
 cd vietsub-youtube/server
 uv sync                      # tạo .venv và cài phụ thuộc
 uv run pytest -q             # mọi test chạy offline, không cần key thật
@@ -162,6 +162,8 @@ tiêu cho key. Máy không có kho nào ở trên thì server không lưu key (k
 - **Biện pháp chính vẫn là giới hạn thiệt hại:** dùng key riêng cho dự án, đặt giới hạn chi tiêu ở trang của từng dịch
   vụ, thu hồi key ngay khi nghi lộ.
 
+Phát hiện lỗ hổng bảo mật: báo riêng tư theo [`SECURITY.md`](SECURITY.md), đừng mở issue công khai.
+
 ## Giấy phép
 
 Mã nguồn phát hành theo [giấy phép MIT](LICENSE): bạn được dùng, sao chép, sửa, gộp, phát hành lại, cấp phép lại và
@@ -169,6 +171,11 @@ dùng cho mục đích thương mại, chỉ cần giữ lại thông báo bản
 
 Thư viện bên thứ ba giữ giấy phép riêng của chúng (yt-dlp: Unlicense; FastAPI, pydantic, PyYAML, jose: MIT; OpenAI
 SDK, boto3: Apache-2.0; uvicorn: BSD-3-Clause; keyring: MIT; cryptography: Apache-2.0 / BSD-3-Clause). `ffmpeg` được gọi như chương trình ngoài, không đóng gói trong repo.
+
+Prompt dịch, test, spec và ghi chú đánh giá có trích vài câu ngắn từ hai bài giảng của
+[MIT OpenCourseWare](https://ocw.mit.edu/) (video [6FkRvTtUc-o](https://www.youtube.com/watch?v=6FkRvTtUc-o) và
+[vidCX_dMCu0](https://www.youtube.com/watch?v=vidCX_dMCu0)), kèm bản dịch tiếng Việt. Các câu trích đó theo giấy phép
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), không theo giấy phép MIT của mã nguồn.
 
 ## Lưu ý khi sử dụng
 
