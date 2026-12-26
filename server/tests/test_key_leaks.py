@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from tests.conftest import FakeKeyring, SettingsFactory
+from tests.conftest import SERVER_URL, FakeKeyring, SettingsFactory
 from tests.fakes import FakeLLM
 from tests.test_api_keys import FakeHttp
 from tests.test_pipeline import CountingSource, Responder
@@ -62,7 +62,7 @@ def test_no_key_in_cache_export_logs_or_responses(
     responses: list[str] = []
     caplog.set_level(logging.DEBUG)
     with TestClient(create_app(settings, key_store=OsKeyStore(fake_keyring), http=FakeHttp(200),
-                               llm_factory=lambda key: (keys_used.append(key), lookup_llm)[1])) as client:
+                               llm_factory=lambda key: (keys_used.append(key), lookup_llm)[1]), base_url=SERVER_URL) as client:
         public = client.get("/keys/public-key", headers=ORIGIN).json()["public_key"]
         body = encrypt_like_webcrypto(public, {"provider": "openai", "key": KEY,
                                                "ts": int(time.time() * 1000)}).model_dump()

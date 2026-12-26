@@ -1,0 +1,19 @@
+# Cấu hình quét key (add-security-scanning D147), dùng bởi .github/workflows/gitleaks.yml.
+# Chạy trên máy: gitleaks git --redact
+[extend]
+useDefault = true
+
+# Mỗi ngoại lệ là đúng một chuỗi giả, khớp trọn giá trị; không bỏ qua file hay thư mục nào.
+[[allowlists]]
+description = "Key giả trong test: tự đặt, chưa từng là key của dịch vụ nào"
+regexTarget = "secret"
+regexes = [
+  # test_api_keys.py, test_transport_crypto.py, popup-keys.test.js: key mẫu để kiểm mã hoá và dạng che
+  '''^sk-proj-AbCdEf123456$''',
+  # test_api_keys.py: chứng minh request bị từ chối không để lộ key
+  '''^sk-proj-SECRET-1$''',
+  # test_api_keys.py: key Rev.ai mẫu cho luồng mã hoá
+  '''^rv-test-123456$''',
+  # test_jobs.py, test_lookup.py: chứng minh thông báo lỗi không chứa key
+  '''^sk-test-SECRET123$''',
+]

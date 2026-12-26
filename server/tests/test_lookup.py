@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from tests.conftest import SettingsFactory
+from tests.conftest import SERVER_URL, SettingsFactory
 from tests.fakes import FakeLLM, LLMCall
 from vietsub.api import create_app
 from vietsub.jobs import JobManager
@@ -50,7 +50,7 @@ def setup(settings_factory: SettingsFactory):
             return fake
 
         app = create_app(s, JobManager(s, runner=lambda *a: 0.0), key_store=store, llm_factory=factory)
-        client = TestClient(app)
+        client = TestClient(app, base_url=SERVER_URL)
         client.__enter__()
         clients.append(client)
         return client, fake, keys_seen

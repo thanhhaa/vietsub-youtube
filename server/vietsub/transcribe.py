@@ -304,10 +304,11 @@ class OpenAITranscriber:
 
     def __init__(self, api_key: str, model: str, *, max_retries: int | None = None,
                  timeout: float | None = None) -> None:
-        from openai import OpenAI
+        from openai import DefaultHttpxClient, OpenAI
 
         # `max_retries=0`: gọi lại do `with_retries` đảm nhận theo D98, không chồng retry của SDK.
-        extra: dict[str, object] = {}
+        # Không đi theo chuyển hướng (SDK mặc định có): key và audio chỉ được tới đúng dịch vụ.
+        extra: dict[str, object] = {"http_client": DefaultHttpxClient(follow_redirects=False)}
         if max_retries is not None:
             extra["max_retries"] = max_retries
         if timeout is not None:

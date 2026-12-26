@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from tests.conftest import FakeKeyring, SettingsFactory
+from tests.conftest import SERVER_URL, FakeKeyring, SettingsFactory
 from tests.test_transport_crypto import encrypt_like_webcrypto
 from vietsub.api import create_app
 from vietsub.asr_base import HttpResponse, TransientError
@@ -53,7 +53,7 @@ def client_for(settings_factory: SettingsFactory, store: MemoryKeyStore):
         s = settings_factory(**{"extension_id": EXT, **overrides})
         app = create_app(s, JobManager(s, runner=lambda *a: 0.0), key_store=key_store or store,
                          http=http or FakeHttp())
-        c = TestClient(app)
+        c = TestClient(app, base_url=SERVER_URL)
         c.__enter__()
         clients.append(c)
         return c
@@ -296,7 +296,7 @@ def test_dashboard_origin_forbidden(client_for: Any) -> None:
 
 def test_no_extension_id_forbids_everything(settings_factory: SettingsFactory, store: MemoryKeyStore) -> None:
     s = settings_factory(extension_id="")
-    with TestClient(create_app(s, JobManager(s, runner=lambda *a: 0.0), key_store=store)) as client:
+    with TestClient(create_app(s, JobManager(s, runner=lambda *a: 0.0), key_store=store), base_url=SERVER_URL) as client:
         assert client.get("/keys", headers=ORIGIN).status_code == 403
 
 

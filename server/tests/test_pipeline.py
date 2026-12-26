@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from tests.conftest import SettingsFactory
+from tests.conftest import SERVER_URL, SettingsFactory
 from tests.fakes import ExplodingClient, FakeLLM, LLMCall
 from vietsub import translate as translate_mod
 from vietsub.config import Settings
@@ -762,7 +762,7 @@ def test_job_done_when_r2_store_fails(settings_factory: SettingsFactory, monkeyp
     def runner(video_id: str, force: str | None, cb: RunCallbacks) -> float:
         return run_pipeline(s, video_id, llm=FakeLLM(Responder()), source=CountingSource(5)).run_cost_usd
 
-    with caplog.at_level("WARNING"), TestClient(create_app(s, JobManager(s, runner=runner))) as client:
+    with caplog.at_level("WARNING"), TestClient(create_app(s, JobManager(s, runner=runner)), base_url=SERVER_URL) as client:
         job_id = client.post("/jobs", json={"video_id": VID}).json()["job_id"]
         deadline = time.monotonic() + 5
         while (status := client.get(f"/jobs/{job_id}").json()["status"]) not in ("done", "error"):

@@ -81,3 +81,21 @@ Trước khi README ghi Windows là đã hỗ trợ, luồng cài đặt, lưu k
 #### Scenario: Thử tay có mục hỏng
 - **WHEN** một mục trong danh sách thử hỏng
 - **THEN** mục đó được ghi lại và README vẫn ghi Windows chưa thử tay xong
+
+### Requirement: Server local chỉ phục vụ địa chỉ loopback
+Server SHALL từ chối mọi request có header `Host` không phải `127.0.0.1`, `localhost` hoặc `[::1]` (cổng bất kỳ), trước khi xử lý. Request bị từ chối MUST NOT tạo job, ghi file hay trả dữ liệu.
+
+#### Scenario: Tên miền lạ trỏ về máy
+- **WHEN** một request `POST /jobs` tới server có `Host` là `evil.example:8765`
+- **THEN** server trả 400 và không tạo job
+
+#### Scenario: Extension và dashboard
+- **WHEN** extension hoặc trang `/dashboard` gọi server qua `127.0.0.1:8765`
+- **THEN** request được xử lý như trước
+
+### Requirement: Key không đi theo chuyển hướng
+Khi gọi dịch vụ ngoài bằng key của người dùng, server MUST NOT đi theo phản hồi chuyển hướng (3xx) và MUST NOT gửi key tới địa chỉ khác địa chỉ của dịch vụ. Phản hồi 3xx SHALL được báo là lỗi của dịch vụ, thông báo và log không chứa key.
+
+#### Scenario: Dịch vụ trả về chuyển hướng
+- **WHEN** một request có key tới dịch vụ chép lời nhận phản hồi 302 trỏ sang host khác
+- **THEN** server không gửi request nào tới host đó và báo lỗi của dịch vụ

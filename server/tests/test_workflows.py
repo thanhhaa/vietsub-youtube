@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +48,8 @@ def test_workflow_pins_actions_and_reads_only(path: Path) -> None:
     assert workflow.get("permissions") == {"contents": "read"}
     triggers = workflow[True]  # YAML 1.1 đọc khoá `on` thành True
     assert "pull_request_target" not in triggers and "workflow_run" not in triggers
+    text = path.read_text(encoding="utf-8")
+    assert re.search(r"\bsecrets\s*[.\[]|toJSON\(\s*secrets", text) is None and "github.token" not in text
     for job in workflow["jobs"].values():
         for step in job.get("steps", []):
             if step.get("uses", "").startswith("actions/checkout@"):
@@ -60,10 +63,31 @@ def test_unpinned_reference_is_caught(ref: str) -> None:
     assert unpinned({"jobs": {"a": {"uses": ref}}}) == [ref]
 
 
-def test_ci_uses_no_secrets_and_no_extra_permissions() -> None:
-    text = CI.read_text(encoding="utf-8")
-    assert "secrets." not in text and "secrets[" not in text and "github.token" not in text
+def test_ci_has_no_extra_permissions() -> None:
     assert all("permissions" not in job for job in load(CI)["jobs"].values())
+
+
+def test_gitleaks_scans_full_history_with_pinned_binary() -> None:
+    """Spec security-assurance "Chặn lộ key": mọi PR và push `main`, log che giá trị, binary có SHA-256."""
+    workflow = load(CI.with_name("gitleaks.yml"))
+    assert set(workflow[True]) == {"pull_request", "push"} and workflow[True]["push"] == {"branches": ["main"]}
+    (job,) = workflow["jobs"].values()
+    assert "permissions" not in job and "continue-on-error" not in job
+    checkout, download, scan = job["steps"]
+    assert checkout["with"]["fetch-depth"] == 0
+    assert re.fullmatch(r"[0-9a-f]{64}", download["env"]["GITLEAKS_SHA256"])
+    assert "sha256sum --check --strict" in download["run"]
+    assert " git --redact" in scan["run"]
+    assert all("continue-on-error" not in s for s in job["steps"]) and "||" not in scan["run"]
+
+
+def test_gitleaks_exceptions_are_exact_strings() -> None:
+    """Ngoại lệ là đúng chuỗi giả, không bỏ qua đường dẫn, commit hay cả rule."""
+    config = tomllib.loads((SERVER_DIR.parent / ".gitleaks.toml").read_text(encoding="utf-8"))
+    assert config["extend"] == {"useDefault": True} and set(config) == {"extend", "allowlists"}
+    for allow in config["allowlists"]:
+        assert set(allow) == {"description", "regexTarget", "regexes"} and allow["regexTarget"] == "secret"
+        assert all(re.fullmatch(r"\^[A-Za-z0-9-]{10,}\$", r) for r in allow["regexes"])
 
 
 def test_ci_covers_three_systems_and_real_key_stores() -> None:

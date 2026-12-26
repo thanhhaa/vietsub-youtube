@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import SettingsFactory
+from tests.conftest import SERVER_URL, SettingsFactory
 from tests.fakes import FakeLLM
 from vietsub.api import create_app
 from vietsub.config import SERVER_DIR
@@ -81,7 +81,7 @@ def client(settings_factory: SettingsFactory):
     llm = FakeLLM(lambda call: {"lemma": "loss", "reading": "lɒs", "part_of_speech": "n", "meaning": "mất mát"})
     app = create_app(s, JobManager(s, runner=lambda *a: 0.0), key_store=MemoryKeyStore(),
                      llm_factory=lambda key: llm)
-    with TestClient(app) as c:
+    with TestClient(app, base_url=SERVER_URL) as c:
         yield c
 
 
