@@ -1,0 +1,26 @@
+# Cập nhật phụ thuộc hằng tuần, gộp mỗi hệ sinh thái thành một pull request (add-security-scanning).
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /server
+    schedule:
+      interval: weekly
+    groups:
+      server:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /cloud
+    schedule:
+      interval: weekly
+    groups:
+      cloud:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
