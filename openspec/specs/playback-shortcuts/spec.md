@@ -9,9 +9,9 @@ sau) mà không làm mất phím tắt sẵn có của YouTube.
 
 ### Requirement: Tua theo câu bằng A/S/D
 Khi phụ đề Vietsub đang bật trên trang xem video, phím A SHALL tua tới đầu câu hiện tại nếu thời điểm phát đã quá đầu câu
-hiện tại hơn 3 giây, ngược lại SHALL tua tới đầu câu trước câu hiện tại; phím S SHALL tua tới đầu câu hiện tại; phím D SHALL
-tua tới đầu câu sau. "Câu hiện tại" là câu chứa cue cuối cùng đã bắt đầu tại thời điểm phát; trong khoảng lặng sau một câu,
-đó là câu vừa nói.
+đó hơn 3 giây, ngược lại tới đầu câu trước; phím S SHALL tua tới đầu câu hiện tại; phím D SHALL tua tới đầu câu sau. "Câu hiện
+tại" là câu chứa cue cuối cùng đã bắt đầu; trong khoảng lặng, đó là câu vừa nói. Khi Voice sub đang đọc (kể cả lúc giọng trễ hoặc
+video đang dừng chờ), phím S SHALL tua tới đầu câu giọng đang đọc.
 
 #### Scenario: Nghe lại câu đang nói
 - **WHEN** video đang phát ở giây thứ 4 của câu 12 (câu 12 gồm ba cue) và người dùng nhấn S
@@ -44,6 +44,10 @@ tua tới đầu câu sau. "Câu hiện tại" là câu chứa cue cuối cùng 
 #### Scenario: Trước câu đầu tiên
 - **WHEN** video đang ở thời điểm trước cue đầu tiên
 - **THEN** nhấn D tua tới đầu câu đầu tiên; nhấn A hoặc S không làm gì
+
+#### Scenario: Nghe lại câu giọng đang đọc
+- **WHEN** Voice sub đang đọc câu 12 nhưng video đã sang giây đầu của câu 13, và người dùng nhấn S
+- **THEN** video tua tới đầu câu 12, không phải đầu câu 13; nhấn A hoặc D vẫn tính theo vị trí của video
 
 ### Requirement: Luôn phát sau khi tua theo câu
 Sau khi tua bằng A, S hoặc D, video SHALL phát từ đầu câu đích, kể cả khi trước đó đang dừng, và SHALL phát tiếp bình

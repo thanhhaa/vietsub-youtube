@@ -4,10 +4,9 @@
 
 ### Requirement: Tua theo câu bằng A/S/D
 Khi phụ đề Vietsub đang bật trên trang xem video, phím A SHALL tua tới đầu câu hiện tại nếu thời điểm phát đã quá đầu câu
-hiện tại hơn 3 giây, ngược lại SHALL tua tới đầu câu trước câu hiện tại; phím S SHALL tua tới đầu câu hiện tại; phím D SHALL
-tua tới đầu câu sau. "Câu hiện tại" là câu chứa cue cuối cùng đã bắt đầu tại thời điểm phát; trong khoảng lặng sau một câu,
-đó là câu vừa nói. Riêng phím S, khi Voice sub đang đọc một câu (kể cả lúc giọng trễ và video đã sang câu sau, hoặc video đang dừng
-chờ giọng), SHALL tua tới đầu câu mà giọng đang đọc.
+đó hơn 3 giây, ngược lại tới đầu câu trước; phím S SHALL tua tới đầu câu hiện tại; phím D SHALL tua tới đầu câu sau. "Câu hiện
+tại" là câu chứa cue cuối cùng đã bắt đầu; trong khoảng lặng, đó là câu vừa nói. Khi Voice sub đang đọc (kể cả lúc giọng trễ hoặc
+video đang dừng chờ), phím S SHALL tua tới đầu câu giọng đang đọc.
 
 #### Scenario: Nghe lại câu đang nói
 - **WHEN** video đang phát ở giây thứ 4 của câu 12 (câu 12 gồm ba cue) và người dùng nhấn S
