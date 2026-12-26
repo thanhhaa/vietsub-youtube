@@ -5,16 +5,12 @@ thật (vd. `test-google-SECRET123`), vì CI sắp quét lộ key.
 
 ## Bàn giao (đọc trước khi apply, phiên chính cập nhật sau mỗi nhóm)
 
-Cập nhật 2026-12-24: code nhóm 1–4 xong (21/25 task được đánh dấu), toàn bộ test xanh. Còn lại: 1.6 (chờ CI khi mở PR) và
-nhóm 5 (nghe thử trên Chrome). Đã đối chiếu với spec 2026-12-24, mọi mục đã sửa (xem dưới).
+Cập nhật 2026-12-26: nhóm 1–4 xong (22/25 task được đánh dấu), đã gộp `main` có chặn `Host` (D163), CI xanh. Còn lại: nhóm 5 (nghe thử
+trên Chrome). Đã đối chiếu với spec 2026-12-24, mọi mục đã sửa (xem dưới).
 
 **Ghi chú từng task:**
 - Task 1.1 xong 2026-12-24, khớp D156 và D160; số đo nằm ở mục Context của `design.md`.
-- Task 1.6: test đụng kho key thật, chỉ chạy tay khi có `VIETSUB_TEST_REAL_KEYRING=1`.
-
-| Task | Trạng thái dở dang |
-|---|---|
-| 1.6 | Chạy tay trên Mac: đạt 2026-12-24 (4 passed, 2 skipped). Còn chờ CI xanh trên ba hệ điều hành khi mở PR |
+- Task 1.6 xong 2026-12-26: đạt trên Mac thật, và CI đạt trên Ubuntu, Windows, macOS với kho key thật của từng hệ điều hành.
 
 **Nhóm 4 đã thử bằng Chromium với extension thật và server thật của worktree, chỉ Google là giả (giọng macOS nén Ogg Opus):**
 - Trên YouTube thật: giọng phát được, tiếng gốc giảm mà thanh âm lượng không đổi, câu 11 giây làm video dừng đúng 1 giây sau đầu câu kế
@@ -49,7 +45,7 @@ bị thu hồi").
 - [x] 1.3 Thêm dòng `GOOGLE_TTS_API_KEY=` vào `server/.env.example` (sửa tay). Xác minh: `uv run pytest tests/test_config.py` xanh
 - [x] 1.4 `redact` che key Google (theo giá trị trong cấu hình và theo mẫu key). Xác minh: `test_key_store.py` có ca key Google nằm trong thông báo lỗi; chuỗi thử được ghép lúc chạy để không có chuỗi giống key thật trong repo
 - [x] 1.5 Extension: thêm Google Cloud vào `providers.js` (ghi chú "Voice sub"), `popup-keys.js` hiện lý do `api_disabled`. Xác minh: `providers.test.js`, `popup-keys.test.js` với năm dòng; `node --test` xanh
-- [ ] 1.6 `server/tests_real/test_real_keyring.py` lưu và đọc đủ năm dịch vụ. Xác minh: chạy trên máy với `VIETSUB_TEST_REAL_KEYRING=1` xanh, và xanh trên ba hệ điều hành khi mở PR
+- [x] 1.6 `server/tests_real/test_real_keyring.py` lưu và đọc đủ năm dịch vụ. Xác minh: chạy trên máy với `VIETSUB_TEST_REAL_KEYRING=1` xanh, và xanh trên ba hệ điều hành khi mở PR
 - [x] 1.7 Tài liệu key: `docs/api-key.md` (tạo dự án, bật Cloud Text-to-Speech API, tạo key, giới hạn key chỉ cho API đó, đặt cảnh báo ngân sách), `server/README.md` và `README.md` ghi `GOOGLE_TTS_API_KEY` "cần cho Voice sub", `openspec/config.yaml` thêm Google Cloud vào danh sách dịch vụ và danh sách không gọi mạng thật. Xác minh: `rg -n "GOOGLE_TTS_API_KEY" README.md server/README.md docs/api-key.md` thấy cả ba
 
 ## 2. Server: tạo, cache và tính phí giọng
