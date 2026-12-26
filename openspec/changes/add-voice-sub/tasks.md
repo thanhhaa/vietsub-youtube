@@ -6,7 +6,8 @@ thật (vd. `test-google-SECRET123`), vì CI sắp quét lộ key.
 ## Bàn giao (đọc trước khi apply, phiên chính cập nhật sau mỗi nhóm)
 
 Cập nhật 2026-12-26: nhóm 1–4 xong (23/25 task được đánh dấu), đã gộp `main` có chặn `Host` (D163), CI xanh. Nghe thử trên
-Chrome (5.1): đạt 2026-12-26. Còn lại: 5.2, 5.3. Đã đối chiếu với spec 2026-12-24, mọi mục đã sửa (xem dưới).
+Chrome (5.1): đạt 2026-12-26. 5.2 và 5.3 để sau, đo khi dùng hằng ngày; không chặn
+merge. Đã đối chiếu với spec 2026-12-24, mọi mục đã sửa (xem dưới).
 
 **Ghi chú từng task:**
 - Task 1.1 xong 2026-12-24, khớp D156 và D160; số đo nằm ở mục Context của `design.md`.
@@ -28,6 +29,9 @@ Chrome (5.1): đạt 2026-12-26. Còn lại: 5.2, 5.3. Đã đối chiếu với
 - Hết 45 giây chờ là lỗi tạm thời, không báo nhầm server không chạy (D161). Âm lượng YouTube về đúng mức đang giảm vẫn nhận ra (D159).
 - Spec ghi rõ cache giọng dùng chung trong một video, không dùng chung giữa các video.
 - `http_request` không đi theo chuyển hướng, để key không bị gửi sang host khác (D164; test trong `test_asr_base.py`).
+
+**Chưa đo (5.2, 5.3):** mới có số đo thử trên Chromium với tab ẩn, giọng giả, khoảng 40 giây mỗi mức: trễ giữa 0,12–0,15 giây, lớn nhất
+0,23 giây (mức 20%) và 1,29 giây (mức 0%), không câu nào bị bỏ. Chưa đo 10 phút trên Chrome thật và chưa đối chiếu chi phí với Google.
 
 **Chưa đối chiếu với Google thật:** `SERVICE_DISABLED`, `BILLING_DISABLED`, và key đúng nhưng giới hạn sang API khác (hiện báo "Key sai hoặc đã
 bị thu hồi").
