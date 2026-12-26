@@ -5,8 +5,8 @@ thật (vd. `test-google-SECRET123`), vì CI sắp quét lộ key.
 
 ## Bàn giao (đọc trước khi apply, phiên chính cập nhật sau mỗi nhóm)
 
-Cập nhật 2026-12-26: nhóm 1–4 xong (22/25 task được đánh dấu), đã gộp `main` có chặn `Host` (D163), CI xanh. Còn lại: nhóm 5 (nghe thử
-trên Chrome). Đã đối chiếu với spec 2026-12-24, mọi mục đã sửa (xem dưới).
+Cập nhật 2026-12-26: nhóm 1–4 xong (23/25 task được đánh dấu), đã gộp `main` có chặn `Host` (D163), CI xanh. Nghe thử trên
+Chrome (5.1): đạt 2026-12-26. Còn lại: 5.2, 5.3. Đã đối chiếu với spec 2026-12-24, mọi mục đã sửa (xem dưới).
 
 **Ghi chú từng task:**
 - Task 1.1 xong 2026-12-24, khớp D156 và D160; số đo nằm ở mục Context của `design.md`.
@@ -17,7 +17,6 @@ trên Chrome). Đã đối chiếu với spec 2026-12-24, mọi mục đã sửa
   tiếp rồi tự phát, bấm phát lúc đang chờ, phím S, âm lượng, tắt tiếng, mức 0%, 1,5×, tắt phụ đề, tắt voice sub.
 - Trên trang giả ở địa chỉ youtube.com (máy đang khoá màn hình, và YouTube chặn trình duyệt headless): tra từ lúc đang chờ, quảng cáo, đổi
   video, các lỗi `no_key`, `api_disabled`, 429, một câu lỗi, server dừng; popup với đủ bốn trạng thái của task 4.5.
-- **Chưa thử trên YouTube thật, đưa vào 5.1:** đổi video bằng bấm link và tự phát tiếp, quảng cáo thật, tra từ lúc video đang chờ.
 
 **Hành vi cần để ý khi nghe thử (đúng spec, đổi thì sửa spec trước):**
 - Bấm phát hoặc tra từ lúc video đang chờ: câu kế tiếp thường đã trễ quá 1,5 giây khi câu cũ đọc xong nên bị bỏ.
@@ -77,7 +76,7 @@ bị thu hồi").
 Trước khi thử: worktree đã có `server/.env`; kiểm tra file có `VIETSUB_EXTENSION_ID` đúng ID của extension nạp từ
 thư mục `extension/` của worktree này. Chỉ đánh dấu sau khi thử tay đạt.
 
-- [ ] 5.1 Nghe ít nhất 10 phút với một video nói nhanh và một video dài: giọng khớp câu, dừng chờ không khó chịu, S đọc lại câu, tua, 1,5×, phím M, quảng cáo, toàn màn hình, hộp nổi, phím media. Xác minh: từng mục đạt, ghi ngày thử
+- [x] 5.1 Nghe ít nhất 10 phút với một video nói nhanh và một video dài: giọng khớp câu, dừng chờ không khó chịu, S đọc lại câu, tua, 1,5×, phím M, quảng cáo, toàn màn hình, hộp nổi, phím media. Xác minh: từng mục đạt, ghi ngày thử
 - [ ] 5.2 Nghe khi tab ẩn 10 phút, ở mức tiếng gốc 20% và 0%: ghi độ trễ đầu câu từ log tạm. Xác minh: trễ không quá 1,5 giây ở cả hai mức; vượt thì sửa design trước khi sửa code
 - [ ] 5.3 Đối chiếu chi phí: số ký tự popup hiện sau khi nghe 10 phút so với số ký tự trên trang thanh toán Google, và nghe lại đoạn đó không tăng. Xác minh: hai con số khớp (chênh lệch chỉ do request quá giờ)
 
