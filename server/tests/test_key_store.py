@@ -373,13 +373,48 @@ def test_mask() -> None:
     assert ks.mask("abcd") == "ab****"  # key ngắn không bao giờ hiện đủ
 
 
-def test_status_all_lists_four_providers(settings_factory: SettingsFactory) -> None:
+def test_status_all_lists_five_providers(settings_factory: SettingsFactory) -> None:
     store = MemoryKeyStore()
     store.set("openai", SecretStr("sk-proj-AbCdEf123456"), "2026-11-26T10:00:00Z")
     rows = ks.status_all(store, settings_factory(openai_api_key=None))
-    assert [r.provider for r in rows] == ["openai", "deepgram", "revai", "assemblyai"]
+    assert [r.provider for r in rows] == ["openai", "deepgram", "revai", "assemblyai", "google"]
     assert rows[0].mask == "sk-pro****" and rows[0].updated_at == "2026-11-26T10:00:00Z"
     assert "AbCdEf" not in str([r.model_dump() for r in rows])
+
+
+# --- Google Cloud (add-voice-sub 1.2, 1.4, D160) ---------------------------------------
+
+GOOGLE_KEY = "test-google-SECRET123"
+
+
+def test_google_key_from_store_then_env(settings_factory: SettingsFactory) -> None:
+    settings = settings_factory(google_tts_api_key=SecretStr("test-google-env-000"))
+    store = MemoryKeyStore()
+    key, source = ks.resolve_with_source(store, settings, "google")
+    assert key is not None and (key.get_secret_value(), source) == ("test-google-env-000", "env")
+    store.set("google", SecretStr(GOOGLE_KEY), "t")
+    key, source = ks.resolve_with_source(store, settings, "google")
+    assert key is not None and (key.get_secret_value(), source) == (GOOGLE_KEY, "keychain")
+    snapshot = ks.resolved_settings(store, settings).google_tts_api_key
+    assert snapshot is not None and snapshot.get_secret_value() == GOOGLE_KEY
+
+
+def test_missing_google_key_message() -> None:
+    msg = ks.missing_key_message("google")
+    assert "Google Cloud" in msg and "Dịch vụ AI" in msg and "GOOGLE_TTS_API_KEY" in msg
+
+
+def test_redact_google_key_from_settings(settings_factory: SettingsFactory) -> None:
+    settings = settings_factory(google_tts_api_key=SecretStr(GOOGLE_KEY))
+    text = ks.redact(f"Google từ chối key {GOOGLE_KEY} (HTTP 400)", settings)
+    assert text == "Google từ chối key **** (HTTP 400)"
+
+
+def test_redact_google_key_by_pattern() -> None:
+    """Key không có trong cấu hình vẫn bị che theo mẫu. Ghép lúc chạy để repo không có chuỗi giống key thật."""
+    fake = "AI" + "za" + "Sy-" + "aB3_" * 8
+    text = ks.redact(f"API key not valid: {fake}, url=https://example.com/v1?key={fake}&x=1")
+    assert text == "API key not valid: ****, url=https://example.com/v1?key=****&x=1"
 
 
 # --- Python riêng cho vietsub (task 4.8, D108) ---------------------------------------

@@ -58,7 +58,7 @@ test("header popup hiện icon PNG thay cho ô chữ \"Vi\"", () => {
 
 test("manifest không có host của dịch vụ AI hay <all_urls>", () => {
   const text = JSON.stringify(manifest);
-  for (const host of ["api.openai.com", "api.deepgram.com", "api.rev.ai", "api.assemblyai.com"]) {
+  for (const host of ["api.openai.com", "api.deepgram.com", "api.rev.ai", "api.assemblyai.com", "googleapis.com"]) {
     assert.ok(!text.includes(host), `manifest có host ${host}`);
   }
   assert.ok(!text.includes("<all_urls>"));
@@ -81,7 +81,7 @@ const SOURCES = fs.readdirSync(ROOT).filter((f) => /\.(js|html|json)$/.test(f))
   .map((f) => ({ file: f, text: fs.readFileSync(path.join(ROOT, f), "utf8") }));
 
 test("Không file nào chứa host của dịch vụ AI hay header Authorization", () => {
-  const bad = /api\.openai\.com|openai\.com\/v1|api\.deepgram\.com|api\.rev\.ai|api\.assemblyai\.com|\bAuthorization\b|\bBearer\s/;
+  const bad = /api\.openai\.com|openai\.com\/v1|api\.deepgram\.com|api\.rev\.ai|api\.assemblyai\.com|googleapis\.com|\bAuthorization\b|\bBearer\s/;
   assert.deepEqual(SOURCES.filter((s) => bad.test(s.text)).map((s) => s.file), []);
 });
 
@@ -161,4 +161,38 @@ test("Bảng Kiểm tra có nút Chọn tất cả dùng selectAllInfo, rồi d�
   assert.match(js, /R\.selectAllInfo\(st\.report, st\.tab, st\.chip, st\.selected\)/);
   assert.match(js, /`Chọn tất cả \(\$\{all\.ids\.length\}\)`/);
   assert.match(js, /doRetranslate\(\[\.\.\.st\.selected\]\)/);
+});
+
+// --- add-voice-sub 4.4, 4.5 ------------------------------------------------------------------------------------------
+
+test("Content script: mọi file có thật; voice-sub.js nạp sau cues.js và trước content.js", () => {
+  const files = manifest.content_scripts[0].js;
+  assert.deepEqual(files.filter((f) => !fs.existsSync(path.join(ROOT, f))), []);
+  assert.equal(new Set(files).size, files.length);
+  const at = files.indexOf("voice-sub.js");
+  assert.ok(at > files.indexOf("cues.js"), "voice-sub.js phải đứng sau cues.js");
+  assert.equal(files.at(-1), "content.js");
+  assert.ok(at >= 0 && at < files.length - 1, "voice-sub.js phải đứng trước content.js");
+});
+
+test("Nút Voice sub: overlay.css phân biệt ba trạng thái và ẩn được dù YouTube ép display", () => {
+  const css = fs.readFileSync(path.join(ROOT, "overlay.css"), "utf8");
+  assert.match(css, /\.vietsub-voice-btn\.ytp-button\[hidden\]\s*\{\s*display:\s*none !important/);
+  const rule = (state) => (css.match(new RegExp(`\\.vietsub-voice-btn\\[data-state="${state}"\\][^{]*\\{([^}]*)\\}`)) || [])[1];
+  const rules = ["off", "preparing", "on"].map(rule);
+  for (const r of rules) assert.ok(r && r.trim(), "thiếu quy tắc cho một trạng thái");
+  assert.equal(new Set(rules).size, 3);
+});
+
+test("Mọi thanh kéo của popup được áp ngay khi kéo: popup.js và content.js cùng danh sách khoá", () => {
+  const html = fs.readFileSync(path.join(ROOT, "popup.html"), "utf8");
+  const ids = [...html.matchAll(/<input class="slider" type="range" id="(\w+)"/g)].map((m) => m[1]).sort();
+  assert.ok(ids.includes("voiceDuck"));
+  assert.match(html, /id="voiceDuck" min="0" max="100" step="5"/);
+  const popup = fs.readFileSync(path.join(ROOT, "popup.js"), "utf8");
+  const content = fs.readFileSync(path.join(ROOT, "content.js"), "utf8");
+  const listed = (js) => JSON.parse(js.match(/for \(const key of (\["bottomOffset"[^\]]*\])\)/)[1]).sort();
+  assert.deepEqual(listed(popup), ids);
+  assert.deepEqual(listed(content), ids);
+  assert.deepEqual([...popup.matchAll(/bindSlider\("(\w+)"\)/g)].map((m) => m[1]).sort(), ids);
 });

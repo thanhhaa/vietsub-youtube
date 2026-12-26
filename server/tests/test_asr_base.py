@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import io
 import socket
+import traceback
 import urllib.error
+import urllib.request
+import urllib.response
 from email.message import Message
 from typing import Any
 
@@ -175,3 +178,36 @@ def test_with_retries_single_attempt_never_sleeps() -> None:
     with pytest.raises(TranscriptionError):
         with_retries(_Flaky([TransientError("x")]), provider="revai", max_attempts=1, sleep=waits.append)
     assert waits == []
+
+
+def test_http_request_invalid_header_does_not_leak_key() -> None:
+    """Key có xuống dòng: `http.client` ném `ValueError` chứa nguyên key trước khi mở kết nối (add-voice-sub)."""
+    secret = "SECRET" + "123"  # ghép lúc chạy: traceback in lại dòng nguồn của test
+    with pytest.raises(ValueError) as info:
+        http_request("GET", "https://127.0.0.1:9/v1?a=1", headers={"Authorization": f"Token test-fake\n{secret}"},
+                     timeout=1)
+    shown = "".join(traceback.format_exception(info.value))
+    assert secret not in shown and "ký tự không hợp lệ" in shown
+
+
+@pytest.mark.parametrize("code", [301, 302, 303, 307, 308])
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_http_request_does_not_follow_redirects(monkeypatch: pytest.MonkeyPatch, method: str, code: int) -> None:
+    """D164: đi theo `Location` là gửi header có key sang host khác. Dùng hàm mở kết nối mặc định, chỉ thay tầng HTTPS."""
+    seen: list[str] = []
+
+    def https_open(self: Any, req: urllib.request.Request) -> Any:
+        seen.append(req.full_url)
+        headers = Message()
+        status = 200
+        if req.host == "x.test":
+            headers["Location"], status = "https://evil.test/steal", code
+        resp = urllib.response.addinfourl(io.BytesIO(b"{}"), headers, req.full_url, status)
+        resp.msg = "x"  # type: ignore[attr-defined]
+        return resp
+
+    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", https_open)
+    resp = http_request(method, "https://x.test/v1", headers={"X-Goog-Api-Key": "test-fake"},
+                        body=b"{}" if method == "POST" else None, timeout=1)
+    assert (resp.status, resp.header("location")) == (code, "https://evil.test/steal")
+    assert seen == ["https://x.test/v1"]

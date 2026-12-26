@@ -39,6 +39,9 @@
     const line = `VIETSUB_EXTENSION_ID=${extensionId || "<ID ở chrome://extensions>"}`;
     return `Server từ chối extension này. Thêm (hoặc sửa) dòng sau trong server/.env rồi khởi động lại server:\n${line}`;
   }
+  // Lý do mà người dùng phải sửa ở trang của dịch vụ: thông báo đầy đủ hiện ở dòng riêng dưới ô nhập, vì cột trạng thái
+  // hẹp và cắt chữ (add-voice-sub D160).
+  const FIX_REASONS = new Set(["api_disabled", "no_credit"]);
   const MODEL_RE = /^[A-Za-z0-9._:-]{1,64}$/;
   const { AI_SETTINGS_KEY, normalizeAiSettings } = Lookup; // dùng chung với service worker
 
@@ -89,7 +92,8 @@
     else base = `Đã lưu · ${status.mask}`;
     if (!verify) return { text: base, cls: status && status.present ? "" : "muted" };
     if (verify.valid) return { text: `${base} · hợp lệ`, cls: "ok" };
-    return { text: `${base} · không hợp lệ: ${verify.message || verify.reason}`, cls: "bad" };
+    const why = verify.reason === "api_disabled" ? "API chưa bật" : verify.message || verify.reason;
+    return { text: `${base} · không hợp lệ: ${why}`, cls: "bad" };
   }
 
   // ------------------------------------------------------------------ controller
@@ -302,7 +306,7 @@
         }
         if (res.result.status) applyStatus(res.result.status);
         row.state.verify = { valid: res.result.valid, reason: res.result.reason, message: res.result.message };
-        setMsg(row, "", "");
+        setMsg(row, !res.result.valid && FIX_REASONS.has(res.result.reason) ? res.result.message : "", "bad");
       });
     }
 

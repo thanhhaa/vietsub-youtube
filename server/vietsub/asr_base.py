@@ -111,7 +111,8 @@ def http_request(
     timeout: float,
     opener: Opener | None = None,
 ) -> HttpResponse:
-    """Gửi một request; trả status, header, body. Lỗi mạng/quá thời gian chờ → `TransientError`.
+    """Gửi một request; trả status, header, body. Lỗi mạng/quá thời gian chờ → `TransientError`; key có ký tự không
+    gửi được trong header (vd. xuống dòng) → `ValueError` không chứa key.
 
     3xx được trả về như mọi mã lỗi khác. `opener`: thay hàm mở kết nối trong test.
     """
@@ -129,6 +130,9 @@ def http_request(
         raise TransientError(f"lỗi mạng: {exc.reason} ({method} {_short(url)})") from exc
     except (ConnectionError, http.client.HTTPException, OSError) as exc:
         raise TransientError(f"lỗi mạng: {exc} ({method} {_short(url)})") from exc
+    except ValueError:
+        # `http.client` ghi nguyên giá trị header (có key, đã escape nên `redact` không nhận ra) vào thông báo
+        raise ValueError(f"key có ký tự không hợp lệ, vd. xuống dòng ({method} {_short(url)})") from None
 
 
 def _short(url: str) -> str:

@@ -18,6 +18,7 @@ const {
   planSrtApply,
   saveWithRetry,
   staleNotice,
+  voiceStatusText,
 } = require("../cues.js");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -123,6 +124,7 @@ test("normalizeSettings: thiếu/sai → mặc định, hợp lệ → giữ", (
     bottomOffset: 4,
     bgOpacity: 75,
     viFirst: false,
+    voiceDuck: 20,
   });
 });
 
@@ -170,6 +172,16 @@ test("normalizeSettings: bgOpacity kẹp 0–100, làm tròn bội 5", () => {
   assert.equal(normalizeSettings({ bgOpacity: 140 }).bgOpacity, 100);
   assert.equal(normalizeSettings({ bgOpacity: -3 }).bgOpacity, 0);
   assert.equal(normalizeSettings({ bgOpacity: null }).bgOpacity, 75);
+});
+
+// ---------------------------------------------------------------- add-voice-sub 3.3 (D159)
+test("normalizeSettings: voiceDuck mặc định 20, kẹp 0–100, làm tròn bội 5", () => {
+  assert.equal(DEFAULT_SETTINGS.voiceDuck, 20);
+  assert.equal(normalizeSettings({ mode: "vi" }).voiceDuck, 20);
+  for (const bad of [null, "50", NaN, Infinity, true, {}]) assert.equal(normalizeSettings({ voiceDuck: bad }).voiceDuck, 20, String(bad));
+  for (const [raw, want] of [[0, 0], [100, 100], [140, 100], [-3, 0], [42, 40], [43, 45], [35, 35]]) {
+    assert.equal(normalizeSettings({ voiceDuck: raw }).voiceDuck, want, String(raw));
+  }
 });
 
 test("STAGE_LABELS dùng chung từ cues.js", () => {
@@ -579,6 +591,30 @@ test("staleNotice: nhãn bước viết hoa chữ đầu, có lưu ý tốn phí
   assert.match(staleNotice("source"), /"Lấy transcript"/);
   assert.equal(staleNotice(null), null);
   assert.equal(staleNotice(""), null);
+});
+
+// ---------------------------------------------------------------- add-voice-sub 4.5 dòng Voice sub trong thẻ
+
+const voiceOf = (state, usage = null, used = true) => ({ available: true, state, used, usage });
+
+test("voiceStatusText: trạng thái, số ký tự kiểu Việt và chi phí hai chữ số thập phân", () => {
+  const usage = { chars: 12345, cost_usd: 0.37035 };
+  assert.equal(voiceStatusText(voiceOf("on", usage)), "Đang bật · 12.345 ký tự · ≈ $0.37");
+  assert.equal(voiceStatusText(voiceOf("preparing", usage)), "Đang chuẩn bị · 12.345 ký tự · ≈ $0.37");
+  assert.equal(voiceStatusText(voiceOf("off", usage)), "Đã tắt · 12.345 ký tự · ≈ $0.37");
+  assert.equal(voiceStatusText(voiceOf("on", { chars: 1234567, cost_usd: 37.03701 })), "Đang bật · 1.234.567 ký tự · ≈ $37.04");
+});
+
+test("voiceStatusText: chi phí lớn hơn 0 mà dưới 1 cent hiện \"< $0.01\", chưa tốn gì hiện $0.00", () => {
+  assert.equal(voiceStatusText(voiceOf("on", { chars: 90, cost_usd: 0.0027 })), "Đang bật · 90 ký tự · < $0.01");
+  assert.equal(voiceStatusText(voiceOf("on", { chars: 334, cost_usd: 0.01 })), "Đang bật · 334 ký tự · ≈ $0.01");
+  assert.equal(voiceStatusText(voiceOf("on", { chars: 0, cost_usd: 0 })), "Đang bật · 0 ký tự · ≈ $0.00");
+});
+
+test("voiceStatusText: chưa biết lượng dùng thì chỉ trạng thái; chưa dùng hoặc content script cũ → null", () => {
+  assert.equal(voiceStatusText(voiceOf("preparing")), "Đang chuẩn bị");
+  assert.equal(voiceStatusText(voiceOf("off", null, false)), null);
+  assert.equal(voiceStatusText(undefined), null);
 });
 
 // ---------------------------------------------------------------- add-sentence-shortcuts 2.1 sentenceStarts (D133, D134)

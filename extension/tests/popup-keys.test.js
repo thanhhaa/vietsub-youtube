@@ -6,6 +6,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { fakeDocument, serialize, memoryStorage } = require("./fake-dom.js");
 const { encryptKey, createKeysTab, statusText, normalizeAiSettings, SERVER_HINT, PYTHON_HINT, NO_STORE_HINT } = require("../popup-keys.js");
+const { PROVIDER_IDS } = require("../providers.js");
 const EXT_ID = "abcdefghijklmnopabcdefghijklmnop";
 
 const KEY = "sk-proj-AbCdEf123456";
@@ -46,7 +47,7 @@ function fakeBackground(opts = {}) {
   };
   // như api.js trả khi server phản hồi 503 {error, message}
   const storeError = (code) => ({ ok: false, error: { kind: "http", status: 503, code, message: STORE_MESSAGES[code] } });
-  const ids = ["openai", "deepgram", "revai", "assemblyai"];
+  const ids = PROVIDER_IDS;
   async function send(msg) {
     sent.push(structuredClone(msg));
     if (opts.down) return { ok: false, error: { kind: "unreachable", message: "down" } };
@@ -75,6 +76,7 @@ function fakeBackground(opts = {}) {
         delete store[msg.provider];
         return { ok: true, result: status(msg.provider) };
       case "verifyKey":
+        if (typeof opts.verify === "object") return { ok: true, result: { valid: false, ...opts.verify, status: status(msg.provider) } };
         return { ok: true, result: { valid: opts.verify !== 401, reason: opts.verify === 401 ? "invalid_key" : "ok",
           message: opts.verify === 401 ? "Key sai hoặc đã bị thu hồi." : "Key hợp lệ.", status: status(msg.provider) } };
       default:
@@ -109,12 +111,12 @@ test("encryptKey: định dạng Web Crypto, giải mã ra đúng {provider, key
   for (let i = 0; i + 7 <= KEY.length; i += 1) assert.ok(!text.includes(KEY.slice(i, i + 7)));
 });
 
-test("Mở tab lần đầu: 4 dòng 'Chưa có', không có ô thêm dịch vụ", async () => {
+test("Mở tab lần đầu: 5 dòng 'Chưa có', không có ô thêm dịch vụ", async () => {
   const { tab, els, row } = setup();
   await tab.refresh();
   const items = els.list.findAll((n) => n.dataset.provider);
-  assert.deepEqual(items.map((n) => n.dataset.provider), ["openai", "deepgram", "revai", "assemblyai"]);
-  for (const p of ["openai", "deepgram", "revai", "assemblyai"]) {
+  assert.deepEqual(items.map((n) => n.dataset.provider), ["openai", "deepgram", "revai", "assemblyai", "google"]);
+  for (const p of PROVIDER_IDS) {
     assert.equal(row(p).status.textContent, "Chưa có");
     assert.equal(row(p).del.hidden, true);
     assert.equal(row(p).verify.disabled, true);
@@ -141,10 +143,12 @@ test("Lưu key OpenAI: body PUT đã mã hoá, ô nhập trắng, hiện mask, s
   assert.ok(!JSON.stringify(storage.data).includes("AbCdEf"));
 });
 
-test("Kiểm tra lưu trữ của extension: lưu đủ 4 key, storage và DOM chỉ có dạng che", async () => {
+test("Kiểm tra lưu trữ của extension: lưu đủ 5 key, storage và DOM chỉ có dạng che", async () => {
   const { tab, els, row, storage } = setup();
   await tab.refresh();
-  const keys = { openai: "sk-proj-ZyXw987654", deepgram: "dg0123456789abcdefZZ", revai: "rv-QwErTy-555666", assemblyai: "aaiKEY0099887766" };
+  const keys = { openai: "sk-proj-ZyXw987654", deepgram: "dg0123456789abcdefZZ", revai: "rv-QwErTy-555666", assemblyai: "aaiKEY0099887766",
+    google: "test-google-SECRET123" };
+  assert.deepEqual(Object.keys(keys), [...PROVIDER_IDS]);
   for (const [p, k] of Object.entries(keys)) {
     row(p).input.value = k;
     await row(p).save.dispatch("click");
@@ -191,12 +195,31 @@ test("Kiểm tra: hợp lệ / không hợp lệ kèm lý do", async () => {
   }
 });
 
+for (const [reason, message, want] of [
+  ["api_disabled", "Dự án chưa bật Cloud Text-to-Speech API: vào APIs & Services.", /không hợp lệ: API chưa bật$/],
+  ["no_credit", "Dự án chưa bật thanh toán (billing).", /không hợp lệ: Dự án chưa bật thanh toán/],
+]) {
+  test(`Kiểm tra Google Cloud (${reason}): trạng thái không hợp lệ, hướng dẫn đầy đủ ở dòng riêng`, async () => {
+    const opts = { env: { google: "test-google-SECRET123" }, verify: { reason, message } };
+    const { tab, row } = setup(opts);
+    await tab.refresh();
+    await row("google").verify.dispatch("click");
+    assert.match(row("google").status.textContent, want);
+    assert.equal(row("google").msg.hidden, false);
+    assert.equal(row("google").msg.textContent, message);
+    opts.verify = 200; // sửa xong, kiểm tra lại: hướng dẫn cũ biến mất
+    await row("google").verify.dispatch("click");
+    assert.match(row("google").status.textContent, /hợp lệ$/);
+    assert.equal(row("google").msg.hidden, true);
+  });
+}
+
 test("Server không chạy: báo cần chạy server, mọi nút và ô bị vô hiệu", async () => {
   const { tab, row, els } = setup({ down: true });
   assert.equal(await tab.refresh(), false);
   assert.equal(els.notice.hidden, false);
   assert.equal(els.notice.textContent, SERVER_HINT);
-  for (const p of ["openai", "deepgram", "revai", "assemblyai"]) {
+  for (const p of PROVIDER_IDS) {
     for (const b of ["input", "save", "verify", "del", "toggle"]) assert.equal(row(p)[b].disabled, true, `${p}.${b}`);
   }
 });
@@ -259,7 +282,7 @@ test("Linux không có Secret Service: nêu cách khắc phục, khoá Lưu, Ki�
   assert.match(NO_STORE_HINT, /Secret Service/);
   assert.match(NO_STORE_HINT, /gnome-keyring/);
   assert.match(NO_STORE_HINT, /server\/\.env/);
-  for (const p of ["openai", "deepgram", "revai", "assemblyai"]) assert.equal(row(p).save.disabled, true);
+  for (const p of PROVIDER_IDS) assert.equal(row(p).save.disabled, true);
   row("openai").input.value = KEY;
   await row("openai").input.dispatch("keydown", { key: "Enter" }); // Enter cũng không gửi
   assert.ok(!bg.sent.some((m) => m.type === "putKey" || m.type === "getPublicKey"));
