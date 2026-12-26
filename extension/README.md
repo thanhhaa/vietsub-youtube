@@ -20,10 +20,10 @@ Máy không chạy server: dùng [Nạp file phụ đề thủ công](#nạp-fil
 
 Bấm biểu tượng extension. Popup rộng 760px, có ba tab ở header (nhớ tab mở lần trước):
 
-- **Phụ đề**: hai cột, cột trái là **thẻ video**, **File phụ đề** và **Server**, cột phải là **Hiển thị** và
-  **Vị trí và nền** (công tắc, segmented control, thanh kéo kiểu macOS; tự theo chế độ sáng/tối của hệ điều hành).
+- **Phụ đề**: hai cột, cột trái là **thẻ video**, **File phụ đề** và **Server**, cột phải là **Hiển thị**,
+  **Vị trí và nền** và **Voice sub** (công tắc, segmented control, thanh kéo kiểu macOS; tự theo chế độ sáng/tối của hệ điều hành).
 - **Glossary**: các từ bạn đã lưu (xem [Glossary của bạn](#glossary-của-bạn)).
-- **Dịch vụ AI**: key của OpenAI, Deepgram, Rev.ai, AssemblyAI và cài đặt tra từ (xem [Dịch vụ AI](#dịch-vụ-ai)).
+- **Dịch vụ AI**: key của OpenAI, Deepgram, Rev.ai, AssemblyAI, Google Cloud và cài đặt tra từ (xem [Dịch vụ AI](#dịch-vụ-ai)).
 
 Nút **⟳ Tải lại trang** nằm ở header, trước các tab, và chỉ hiện khi trang video được mở trước lúc extension được
 cài hoặc tải lại (trang chưa có content script).
@@ -38,6 +38,7 @@ script mỗi giây, nên tiến độ dịch tự cập nhật khi popup đang m
 | Trạng thái | Đang kiểm tra / Chưa có phụ đề / Đang xử lý — 42% (kèm bước: lấy transcript, dịch…) / Đang bật / Đang tắt / Lỗi / Không kết nối được server (kèm lệnh khởi động server) |
 | Video | ID video |
 | Nguồn | nơi lấy phụ đề + số cue: **Server local** (server vietsub trên máy này), **File .srt** (nạp tay, kèm tên file EN/VI) hoặc **File cues.json** (nạp tay, kèm tên file) |
+| Voice sub | chỉ khi đã bật [Voice sub](#voice-sub) trên video này: Đang chuẩn bị / Đang bật / Đã tắt, kèm số ký tự đã tạo giọng và chi phí ước tính của video, vd. "Đang bật · 12.345 ký tự · ≈ $0.37" |
 
 | Nút | Khi nào | Tác dụng |
 |---|---|---|
@@ -143,6 +144,7 @@ ngay lên mọi tab YouTube, không phải tải lại trang.
 | Ẩn phụ đề gốc của YouTube | bật/tắt | bật |
 | **Khoảng cách đáy** | 2–40% chiều cao player | 4% |
 | **Độ mờ nền** | 0% (không nền) – 100% (nền đặc), bước 5 | 75% |
+| **Âm lượng tiếng gốc khi đọc** (khu **Voice sub**) | 0% (tắt hẳn tiếng gốc) – 100% âm lượng YouTube, bước 5 | 20% |
 
 - **Khoảng cách đáy** đo từ đáy player tới đáy vùng phụ đề, theo % chiều cao player, nên vị trí tương đối giữ nguyên ở
   chế độ mặc định, chế độ rạp và toàn màn hình. Khung thuật ngữ luôn nằm ngay phía trên vùng phụ đề.
@@ -151,7 +153,8 @@ ngay lên mọi tab YouTube, không phải tải lại trang.
   thanh kéo.
 - **Độ mờ nền** áp cho nền sau chữ phụ đề và khung thuật ngữ; màu chữ không đổi. Hộp thông báo (lỗi, server không chạy)
   luôn có nền đặc.
-- Kéo thanh trượt thì overlay đổi ngay trong lúc kéo: popup gửi giá trị thẳng tới trang video, chưa ghi gì. Chỉ khi
+- **Âm lượng tiếng gốc khi đọc** chỉ có tác dụng trong lúc [Voice sub](#voice-sub) đang đọc một câu.
+- Kéo thanh trượt thì overlay (hoặc tiếng gốc) đổi ngay trong lúc kéo: popup gửi giá trị thẳng tới trang video, chưa ghi gì. Chỉ khi
   thả tay (hoặc nhả phím mũi tên) mới ghi `storage.sync` một lần, vì `storage.sync` chỉ cho 120 lần ghi/phút. Nếu
   vẫn vượt hạn mức, popup thử ghi lại mỗi 5 giây trong lúc còn mở.
 
@@ -193,6 +196,29 @@ Giới hạn:
 - Bật PiP video hoặc miniplayer của YouTube có thể làm Chrome đóng hộp; nút **Hộp nổi** luôn theo đúng trạng thái thật.
 - Hộp không điều khiển được video (phát, dừng, tua) — dùng player.
 
+## Voice sub
+
+Nghe bản dịch tiếng Việt thay vì nhìn phụ đề: giọng đọc từng câu, khớp thời gian video. Nghe được cả khi tab YouTube bị
+ẩn và khi phụ đề Vietsub đang tắt.
+
+**Cần có:** server đang chạy và key Google Cloud, nhập ở tab **Dịch vụ AI** hoặc đặt `GOOGLE_TTS_API_KEY` trong
+`server/.env`. Cách tạo key: [`docs/api-key.md`](../docs/api-key.md#7-key-google-cloud-cho-voice-sub).
+
+- **Bật / tắt:** nút **Voice sub** trên thanh điều khiển player, ngay sau nút Hộp nổi. Mờ là đang tắt, vạch vàng nhấp nháy
+  là đang chuẩn bị giọng, vạch đỏ là đang bật. Mở video mới hoặc tải lại trang thì Voice sub **luôn tắt**, chỉ bật khi bạn bấm.
+- **Tiếng gốc** giảm còn 20% trong lúc đọc rồi trở lại bình thường ở đoạn không có lời. Chỉnh bằng thanh **Âm lượng tiếng
+  gốc khi đọc** trong popup. Giọng đọc theo âm lượng và nút tắt tiếng của YouTube.
+- **Câu đọc dài hơn chỗ của nó** được đọc nhanh hơn, tối đa 1,3 lần. Vẫn không kịp thì video **tự dừng ngắn** để chờ đọc
+  xong rồi tự phát tiếp; bấm phát nếu không muốn chờ.
+- **Tua:** giọng dừng ngay và đọc theo vị trí mới. Tua vào giữa câu thì đọc từ câu kế tiếp; phím **S** đọc lại câu giọng đang đọc
+  (khi phụ đề đang bật).
+- **Chi phí:** 30 USD mỗi 1 triệu ký tự, Google miễn phí 1 triệu ký tự đầu mỗi tháng. Video 10 phút khoảng 0,30 USD, video
+  60–80 phút khoảng 1,65–1,96 USD. Giọng chỉ được tạo cho khoảng 1 phút sắp tới, nên bỏ dở video thì không trả phần chưa
+  nghe. Server lưu giọng từng câu, nghe lại không tốn thêm. Số trong thẻ video là ước tính, chưa trừ phần miễn phí.
+- **Dữ liệu gửi đi:** chữ tiếng Việt của các câu được đọc được server gửi tới Google Cloud Text-to-Speech. Extension chỉ gửi
+  cho server ID video và số thứ tự câu.
+- **Không dùng được với phụ đề nạp tay** (`.srt`, `cues.json`): video đó không có nút Voice sub.
+
 ## Phím tắt
 
 Khi phụ đề Vietsub đang bật trên trang xem video (kể cả khi hộp phụ đề nổi đang mở), ba phím tua theo **câu** thay vì
@@ -201,7 +227,7 @@ theo giây:
 | Phím | Tác dụng |
 |---|---|
 | **A** | như nút "Previous" của trình phát nhạc: đã nghe câu hiện tại quá 3 giây thì về đầu câu hiện tại, chưa quá 3 giây thì về đầu câu trước (nhấn A liên tiếp lùi từng câu; đang ở câu đầu thì về đầu câu đầu) |
-| **S** | về đầu câu hiện tại — nghe lại câu đang nói, hoặc câu vừa nói nếu đang ở khoảng lặng |
+| **S** | về đầu câu hiện tại — nghe lại câu đang nói, hoặc câu vừa nói nếu đang ở khoảng lặng; [Voice sub](#voice-sub) đang đọc thì về đầu câu giọng đang đọc |
 | **D** | sang đầu câu sau (đang ở câu cuối thì không làm gì) |
 
 - Một bước là một câu hoàn chỉnh: câu dài chia thành nhiều dòng phụ đề vẫn chỉ là một bước. Phụ đề từ server dùng ranh
@@ -248,7 +274,8 @@ sau khi tải lại trang hay mở lại Chrome. Server không giữ bản nào.
 
 Tab **Dịch vụ AI** của popup.
 
-- **Key**: mỗi dịch vụ một hàng (OpenAI cho dịch, tra từ và Whisper; Deepgram, Rev.ai, AssemblyAI cho chép lời).
+- **Key**: mỗi dịch vụ một hàng (OpenAI cho dịch, tra từ và Whisper; Deepgram, Rev.ai, AssemblyAI cho chép lời;
+  Google Cloud cho Voice sub).
   - **Lưu** mã hoá key ngay trong popup rồi gửi tới server local; server cất vào kho key của hệ điều hành
     (macOS Keychain, Windows Credential Manager, Secret Service hoặc KWallet). Ô nhập được xoá trắng ngay, hàng chỉ
     hiện dạng che (6 ký tự đầu + `****`). Extension không lưu và không xem lại được key.
@@ -295,7 +322,7 @@ Trong khi video đang có job (dịch, dịch lại), server từ chối thao t�
   nạp tay (`.srt` hoặc `cues.json`) → server local.
 - `background.js` — service worker, chuyển message của content script/popup cho `api.js`; `lookup.js` — tra từ
   (`lookupWord`, `saveLookup`) trong service worker, đổi lỗi thành thông báo tiếng Việt.
-- `content.js` + `overlay.css` — nút Vietsub và nút Hộp nổi, overlay, chọn từ trên dòng EN, khung thuật ngữ;
+- `content.js` + `overlay.css` — nút Vietsub, nút Hộp nổi và nút Voice sub, overlay, chọn từ trên dòng EN, khung thuật ngữ;
   `selectors.js` — mọi selector YouTube.
 - `word-lookup.js` — hộp tra từ (dừng/phát video, nút Dịch nghĩa / Thêm vào glossary / Tra lại / Phát âm);
   `speak.js` — phát âm bằng `speechSynthesis`, chỉ giọng chạy trên máy.
@@ -303,6 +330,7 @@ Trong khi video đang có job (dịch, dịch lại), server từ chối thao t�
   `Từ /IPA/ (từ loại): Nghĩa` dùng chung cho overlay, hộp nổi và popup; `langs.js` — cặp ngôn ngữ, giọng đọc.
 - `floating.js` — hộp phụ đề nổi (cửa sổ Document Picture-in-Picture): DOM và CSS trong cửa sổ, vòng đồng bộ bằng
   `requestAnimationFrame` của cửa sổ đó; đọc trạng thái phụ đề từ `content.js` mỗi khung hình.
+- `voice-sub.js` — Voice sub: chọn câu, tải giọng quanh chỗ đang phát, đọc khớp thời gian video, giảm tiếng gốc.
 - `cues.js` — hàm thuần (binary search, chọn câu hiển thị cho hộp nổi `captionWindow`, nhóm câu và câu đích cho A/S/D, tách từ trên dòng EN, so khớp
   từ trong glossary, cài đặt, ID video, tên bước job, đọc `.srt` và `cues.json`, ghép track EN/VI).
 - `shortcuts.js` — phím tắt A/S/D (bộ nghe `keydown` capture trên `window`, điều kiện bắt phím; câu đích tính bằng

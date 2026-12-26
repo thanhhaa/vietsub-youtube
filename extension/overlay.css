@@ -7,7 +7,8 @@
  * và ẩn ::after của nút có aria-pressed; rule của YouTube nạp sau CSS extension nên thắng khi cùng độ
  * ưu tiên. Vì vậy: !important cho kích thước, chặn ::after, vạch trạng thái là phần tử con thật. */
 .vietsub-btn.ytp-button,
-.vietsub-float-btn.ytp-button {
+.vietsub-float-btn.ytp-button,
+.vietsub-voice-btn.ytp-button {
   width: auto !important;
   min-width: 48px !important;
   padding: 0 8px !important;
@@ -22,7 +23,8 @@
   white-space: nowrap;
 }
 .vietsub-btn.ytp-button::after,
-.vietsub-float-btn.ytp-button::after { display: none !important; } /* vạch CC của YouTube gắn theo aria-pressed */
+.vietsub-float-btn.ytp-button::after,
+.vietsub-voice-btn.ytp-button::after { display: none !important; } /* vạch CC của YouTube gắn theo aria-pressed */
 .vietsub-btn-label { position: relative; }
 .vietsub-btn-bar {
   position: absolute;
@@ -51,6 +53,16 @@
 .vietsub-float-btn[aria-pressed="false"] { opacity: 0.7; }
 .vietsub-float-btn[aria-pressed="true"] .vietsub-btn-bar { background: #f00; }
 .vietsub-btn[data-state="unreachable"] { color: #bdbdbd; }
+
+/* nút "Voice sub" (add-voice-sub): mờ khi tắt, vạch vàng nhấp nháy khi đang chuẩn bị giọng, vạch đỏ khi đang bật */
+.vietsub-voice-btn.ytp-button[hidden] { display: none !important; }
+.vietsub-voice-btn[data-state="off"] { opacity: 0.7; }
+.vietsub-voice-btn[data-state="preparing"] .vietsub-btn-bar {
+  background: #ffd54a;
+  animation: vietsub-voice-preparing 1s ease-in-out infinite alternate;
+}
+.vietsub-voice-btn[data-state="on"] .vietsub-btn-bar { background: #f00; }
+@keyframes vietsub-voice-preparing { to { opacity: 0.3; } }
 
 /* ---------- overlay ---------- */
 .vietsub-root {

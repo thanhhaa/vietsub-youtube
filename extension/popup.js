@@ -9,7 +9,7 @@
  *   (`storage.local["srtDraft"]`) nên popup có đóng cũng không mất. Nháp `.srt` và nháp `cues.json` loại trừ nhau.
  *   "Áp dụng" ghi `srt:<id>` (content script nghe storage.onChanged và tự tải lại), "Bỏ chọn" xoá nháp,
  *   "Gỡ file" xoá `srt:<id>`.
- * - Tuỳ chọn hiển thị (chrome.storage.sync — content script áp ngay qua onChanged); hai thanh kéo
+ * - Tuỳ chọn hiển thị và âm lượng tiếng gốc (chrome.storage.sync — content script áp ngay qua onChanged); các thanh kéo
  *   chỉ gửi `previewSettings` tới content script trong lúc kéo, thả tay mới ghi storage (D39, sửa 2026-11-15).
  * - Địa chỉ server (chrome.storage.local — mỗi máy một giá trị, D15); kiểm tra kết nối qua
  *   background (message `health`), không tự gọi fetch.
@@ -24,6 +24,7 @@
     FONT_SCALES,
     STAGE_LABELS,
     staleNotice,
+    voiceStatusText,
     videoIdFromUrl,
     parseSrt,
     parseCuesJson,
@@ -74,7 +75,7 @@
     fontSelect.value = String(settings.fontScale);
     $("showTerms").checked = settings.showTerms;
     $("hideNative").checked = settings.hideNative;
-    for (const key of ["bottomOffset", "bgOpacity"]) {
+    for (const key of ["bottomOffset", "bgOpacity", "voiceDuck"]) {
       $(key).value = String(settings[key]);
       $(`${key}-out`).value = `${settings[key]}%`;
       paintSlider($(key));
@@ -141,6 +142,7 @@
   }
   bindSlider("bottomOffset");
   bindSlider("bgOpacity");
+  bindSlider("voiceDuck");
 
   // ---------------------------------------------------------------- thẻ trạng thái (D38)
 
@@ -160,6 +162,9 @@
     reviewOpen: $("review-open"),
     reviewStatus: $("review-status"),
     floating: $("card-floating"),
+    voiceRow: $("card-voice-row"),
+    voice: $("card-voice"),
+    voiceNote: $("card-voice-note"),
     stale: $("card-stale"),
     staleText: $("card-stale-text"),
     staleError: $("card-stale-error"),
@@ -226,6 +231,7 @@
     btnReload.hidden = true;
     btnDownload.hidden = true;
     hideFloating();
+    hideVoice();
     $("srt-section").hidden = true;
     setDetail(NEED_VIDEO);
   }
@@ -244,6 +250,7 @@
     $("srt-section").hidden = true;
     btnDownload.hidden = true;
     hideFloating();
+    hideVoice();
     btnReload.hidden = false;
     setDetail("Bấm \"Tải lại trang\" ở trên cùng để dùng Vietsub.");
   }
@@ -262,6 +269,19 @@
       ? "Hộp nổi: đang mở"
       : "Bấm nút Hộp nổi trên player để xem phụ đề nổi trên mọi cửa sổ";
     btnCloseFloating.hidden = !f.open;
+  }
+
+  function hideVoice() {
+    card.voiceRow.hidden = true;
+    card.voiceNote.hidden = true;
+  }
+
+  /** Voice sub: trạng thái và lượng đã dùng khi đã bật trên video này; phụ đề nạp tay → nêu vì sao không có nút. */
+  function renderVoice(s, hasSubs) {
+    const text = voiceStatusText(s.voice);
+    card.voiceRow.hidden = !text;
+    card.voice.textContent = text || "";
+    card.voiceNote.hidden = !(hasSubs && s.source === "file");
   }
 
   function render(s) {
@@ -323,6 +343,7 @@
     card.toggle.className = s.status === "off" ? "btn btn-primary" : "btn btn-secondary";
 
     renderFloating(s, hasSubs);
+    renderVoice(s, hasSubs);
     renderStale(s, hasSubs);
 
     // Số mục cần xem: chỉ phụ đề từ server local (nguồn file không có báo cáo)

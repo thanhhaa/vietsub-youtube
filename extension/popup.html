@@ -79,7 +79,7 @@
     .status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .meta { margin: 10px 0 0; padding: 0; list-style: none; border-top: 0.5px solid var(--separator); }
     .meta li { display: flex; gap: 10px; min-width: 0; padding: 6px 0; border-bottom: 0.5px solid var(--separator); }
-    .meta .k { flex: 0 0 52px; color: var(--muted); }
+    .meta .k { flex: 0 0 62px; color: var(--muted); }
     .meta .v { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .progress { height: 5px; margin-top: 10px; border-radius: 3px; background: var(--track); overflow: hidden; }
     .progress span { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width 0.3s; }
@@ -193,6 +193,7 @@
           <ul class="meta" id="card-meta" hidden>
             <li><span class="k">Video</span><code class="v" id="card-video"></code></li>
             <li id="card-source-row" hidden><span class="k">Nguồn</span><span class="v" id="card-source"></span></li>
+            <li id="card-voice-row" hidden><span class="k">Voice sub</span><span class="v" id="card-voice"></span></li>
           </ul>
           <div class="progress" id="card-progress" hidden><span></span></div>
           <p class="hint" id="card-detail" hidden></p>
@@ -208,6 +209,7 @@
           </div>
           <p class="hint" id="review-status" hidden></p>
           <p class="hint" id="card-floating" hidden></p>
+          <p class="hint" id="card-voice-note" hidden>Voice sub chỉ dùng được với phụ đề từ server local, không dùng được với phụ đề nạp tay.</p>
           <div class="card-actions" id="card-actions"></div>
         </div>
       </section>
@@ -327,6 +329,20 @@
               <output for="bgOpacity" id="bgOpacity-out"></output>
             </div>
             <p class="hint">Nền sau chữ phụ đề và khung thuật ngữ: 0% là không nền, 100% là nền đặc.</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="group-title">VOICE SUB</h2>
+        <div class="group">
+          <div class="row">
+            <div class="row-main"><label class="label" for="voiceDuck">Âm lượng tiếng gốc khi đọc</label></div>
+            <div class="range">
+              <input class="slider" type="range" id="voiceDuck" min="0" max="100" step="5">
+              <output for="voiceDuck" id="voiceDuck-out"></output>
+            </div>
+            <p class="hint">Theo % âm lượng YouTube, chỉ trong lúc giọng đang đọc: 0% là tắt hẳn tiếng gốc.</p>
           </div>
         </div>
       </section>

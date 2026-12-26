@@ -7,6 +7,7 @@
  * dùng (`glossary:<src>-<tgt>` trong storage.local, D112) và vẽ lại khi glossary đổi.
  * Popup hỏi trạng thái qua message `getStatus` và bật/tắt qua `setEnabled` (D38). Phụ đề nạp tay
  * (`srt:<id>` trong storage.local, D42) đổi thì tải lại phụ đề của video đang xem.
+ * Voice sub (add-voice-sub D158): bộ điều khiển ở voice-sub.js; file này chỉ báo phụ đề, quảng cáo, cài đặt và vẽ nút.
  */
 (() => {
   "use strict";
@@ -42,8 +43,9 @@
     dirty: true,
   };
   let settings = { ...C.DEFAULT_SETTINGS };
-  const ui = { button: null, floatButton: null, label: null, root: null, stack: null, terms: null, en: null, vi: null, notice: null, noticeTimer: 0 };
+  const ui = { button: null, floatButton: null, voiceButton: null, label: null, root: null, stack: null, terms: null, en: null, vi: null, notice: null, noticeTimer: 0 };
   let resizeObserver = null;
+  const adWatch = { player: null, observer: null, showing: false }; // player đang được theo dõi class quảng cáo
 
   // ---------------------------------------------------------------- DOM helpers
 
@@ -51,6 +53,10 @@
   const getVideo = () => {
     const player = getPlayer();
     return (player && player.querySelector(SEL.video)) || document.querySelector(SEL.video);
+  };
+  const isAd = () => {
+    const player = getPlayer();
+    return !!player && player.classList.contains(SEL.adShowingClass);
   };
 
   function el(tag, className, text) {
@@ -101,11 +107,16 @@
     speaker: self.VietsubSpeak.createSpeaker({ synth: self.speechSynthesis, Utterance: self.SpeechSynthesisUtterance }),
     getTarget: () => targetLang(),
     video: {
+      // video đang dừng để chờ giọng Voice sub cũng tính là đang phát: đóng hộp thì phát tiếp (add-voice-sub D158)
       isPlaying: () => {
         const v = getVideo();
-        return !!v && !v.paused && !v.ended;
+        return voice.isHolding() || (!!v && !v.paused && !v.ended);
       },
-      pause: () => getVideo() && getVideo().pause(),
+      pause: () => {
+        voice.pauseForLookup(); // trước video.pause(): bỏ chờ để video không tự phát sau lưng hộp
+        const v = getVideo();
+        if (v) v.pause();
+      },
       play: () => {
         const v = getVideo();
         if (v) v.play().catch(() => {});
@@ -220,10 +231,8 @@
   const shortcuts = self.VietsubShortcuts.create({
     getVideo,
     getCues: () => state.cues,
-    isActive: () => {
-      const player = getPlayer();
-      return subsVisible() && !(player && player.classList.contains(SEL.adShowingClass));
-    },
+    isActive: () => subsVisible() && !isAd(),
+    getSpeakingStart: () => voice.speakingStart(),
     isBlocked: (e) =>
       lookupBox.isOpen() ||
       self.VietsubShortcuts.isTypingTarget(e, [lookupBox.element, document.getElementById("vietsub-review-host")]),
@@ -252,6 +261,48 @@
     },
   });
 
+  // ---------------------------------------------------------------- Voice sub (add-voice-sub D158, D159)
+
+  const voice = self.VietsubVoiceSub.createController({
+    send,
+    getVideo,
+    isAd,
+    getDuck: () => settings.voiceDuck,
+    notify: (text) => showNotice(text),
+    onChange: () => renderVoiceButton(),
+    serverHint: SERVER_HINT,
+  });
+
+  /** Có phụ đề từ server local, kể cả đang tắt hoặc đang "Làm mới": điều kiện hiện nút "Voice sub". */
+  function voiceAvailable() {
+    const hasSubs = state.status === "on" || state.status === "off" || (state.status === "processing" && !!state.refresh);
+    return hasSubs && state.source === "local";
+  }
+
+  /** Gọi mỗi khi `state.cues` được thay. Phụ đề nạp tay không có dữ liệu câu trên server nên không có voice sub. */
+  function syncVoice() {
+    if (state.source === "local") voice.setVideo(state.videoId, state.cues);
+    else voice.clearVideo();
+  }
+
+  /** Báo ngay khi quảng cáo bắt đầu/kết thúc; class khác của player đổi liên tục nên chỉ xét `ad-showing`. */
+  function watchAd() {
+    const player = getPlayer();
+    if (player === adWatch.player) return;
+    if (adWatch.observer) adWatch.observer.disconnect();
+    adWatch.player = player;
+    adWatch.observer = null;
+    if (!player) return;
+    adWatch.showing = isAd();
+    adWatch.observer = new MutationObserver(() => {
+      const showing = isAd();
+      if (showing === adWatch.showing) return;
+      adWatch.showing = showing;
+      voice.tick();
+    });
+    adWatch.observer.observe(player, { attributes: true, attributeFilter: ["class"] });
+  }
+
   /** Tải lại phụ đề tại chỗ sau khi bản dịch đổi: giữ trạng thái bật/tắt, không nháy. */
   async function refreshSubs() {
     if (state.status !== "on" && state.status !== "off") return loadSubs();
@@ -261,6 +312,8 @@
     const data = res.result.data || {};
     state.cues = Array.isArray(data.cues) ? data.cues : [];
     rememberSource(res.result);
+    syncVoice();
+    renderVoiceButton(); // nguồn có thể vừa đổi
     state.lastIdx = -2;
     state.dirty = true;
     floating.refresh();
@@ -288,6 +341,7 @@
       staleFrom: hasSubs ? state.staleFrom : null,
       refreshError: hasSubs ? state.refreshError : "",
       floating: { supported: floating.supported, open: floatingOpen },
+      voice: { available: voiceAvailable(), ...voice.snapshot() },
     };
   }
 
@@ -312,7 +366,7 @@
     } else if (msg.type === "previewSettings") {
       // popup đang kéo thanh trượt (D39, sửa 2026-11-15): áp ngay, storage.sync được ghi khi thả tay
       const next = { ...settings };
-      for (const key of ["bottomOffset", "bgOpacity"]) {
+      for (const key of ["bottomOffset", "bgOpacity", "voiceDuck"]) {
         if (msg.settings && key in msg.settings) next[key] = msg.settings[key];
       }
       settings = C.normalizeSettings(next);
@@ -327,7 +381,8 @@
     const controls = document.querySelector(SEL.rightControls);
     if (!controls) return;
     const floatPlaced = !floating.supported || (ui.floatButton && ui.floatButton.parentElement === controls);
-    if (ui.button && ui.button.isConnected && ui.button.parentElement === controls && floatPlaced) return;
+    const voicePlaced = ui.voiceButton && ui.voiceButton.parentElement === controls;
+    if (ui.button && ui.button.isConnected && ui.button.parentElement === controls && floatPlaced && voicePlaced) return;
     if (!ui.button) {
       ui.button = el("button", "ytp-button vietsub-btn");
       ui.button.type = "button";
@@ -346,12 +401,20 @@
       }
       ui.button.after(ui.floatButton);
     }
+    if (!ui.voiceButton) {
+      ui.voiceButton = el("button", "ytp-button vietsub-voice-btn");
+      ui.voiceButton.type = "button";
+      ui.voiceButton.append(el("span", "vietsub-btn-label", "Voice sub"), el("span", "vietsub-btn-bar"));
+      ui.voiceButton.addEventListener("click", onVoiceButtonClick);
+    }
+    (ui.floatButton || ui.button).after(ui.voiceButton);
     renderButton();
   }
 
   function removeButton() {
     if (ui.button) ui.button.remove();
     if (ui.floatButton) ui.floatButton.remove();
+    if (ui.voiceButton) ui.voiceButton.remove();
   }
 
   function buttonText() {
@@ -387,6 +450,7 @@
     ui.button.title = title;
     ui.button.setAttribute("aria-pressed", String(state.status === "on"));
     renderFloatButton();
+    renderVoiceButton();
   }
 
   /** Nút "Hộp nổi" (D62): chỉ khi trình duyệt hỗ trợ và video có phụ đề — hoặc hộp đang mở, để đóng được từ player. */
@@ -399,6 +463,29 @@
       ? "Hộp phụ đề nổi đang mở — bấm để đóng"
       : "Mở hộp phụ đề nổi trên mọi cửa sổ";
     ui.floatButton.setAttribute("aria-label", ui.floatButton.title);
+  }
+
+  const VOICE_TITLES = {
+    off: "Voice sub đang tắt — bấm để nghe bản dịch tiếng Việt",
+    preparing: "Voice sub đang chuẩn bị giọng đọc — bấm để tắt",
+    on: "Voice sub đang bật — bấm để tắt",
+  };
+
+  /** Nút "Voice sub": chỉ khi phụ đề lấy từ server local; ba trạng thái theo bộ điều khiển. */
+  function renderVoiceButton() {
+    if (!ui.voiceButton) return;
+    const voiceState = voice.snapshot().state;
+    ui.voiceButton.hidden = !voiceAvailable();
+    ui.voiceButton.dataset.state = voiceState;
+    ui.voiceButton.setAttribute("aria-pressed", String(voiceState !== "off"));
+    ui.voiceButton.title = VOICE_TITLES[voiceState];
+    ui.voiceButton.setAttribute("aria-label", ui.voiceButton.title);
+  }
+
+  function onVoiceButtonClick(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    voice.toggle(); // gọi ngay trong click, không await gì trước: phát tiếng cần user activation
   }
 
   function onFloatButtonClick(event) {
@@ -551,10 +638,8 @@
 
   function frame() {
     state.rafId = requestAnimationFrame(frame);
-    const player = getPlayer();
     const video = getVideo();
-    const ad = !!(player && player.classList.contains(SEL.adShowingClass));
-    const idx = ad || !video ? -1 : C.findCueIndex(state.cues, video.currentTime);
+    const idx = isAd() || !video ? -1 : C.findCueIndex(state.cues, video.currentTime);
     if (idx !== state.lastIdx || state.dirty) {
       state.lastIdx = idx;
       state.dirty = false;
@@ -590,6 +675,7 @@
       ui.root.style.setProperty("--vietsub-bg", String(settings.bgOpacity / 100));
     }
     applyHideNative();
+    voice.settingsChanged();
     state.dirty = true;
   }
 
@@ -633,6 +719,7 @@
     const session = state.session;
     const videoId = state.videoId;
     stopPolling();
+    voice.clearVideo();
     setStatus("checking");
     const res = await send({ type: "getSubs", videoId });
     if (session !== state.session) return;
@@ -644,6 +731,7 @@
     const data = res.result.data || {};
     state.cues = Array.isArray(data.cues) ? data.cues : [];
     rememberSource(res.result);
+    syncVoice();
     setStatus("on"); // video đã dịch → hiện ngay, không phải bấm
     panel.setVideo(res.result.source === "local" ? videoId : null); // nguồn file không có báo cáo
   }
@@ -686,6 +774,7 @@
     const data = res.result.data || {};
     state.cues = Array.isArray(data.cues) ? data.cues : [];
     rememberSource(res.result);
+    syncVoice();
     const from = state.refresh.from;
     state.refresh = null;
     state.lastIdx = -2;
@@ -724,6 +813,7 @@
 
   function teardown() {
     state.session += 1;
+    voice.clearVideo(); // trước khi đóng hộp tra từ: đóng hộp có thể phát lại video cũ
     if (lookupBox.isOpen()) closeLookup();
     panel.setVideo(null, true); // đang chuyển video: bảng mở lại nếu video mới đã dịch
     stopPolling();
@@ -760,6 +850,7 @@
     injectDynamicStyle();
     ensureButton();
     ensureOverlay();
+    watchAd();
   }
 
   // ---------------------------------------------------------------- settings
@@ -801,6 +892,7 @@
   setInterval(() => {
     if (C.videoIdFromUrl(location.href) !== state.videoId) onNavigate();
     else ensureUi();
+    voice.tick();
   }, 1000);
 
   loadGlossary();
