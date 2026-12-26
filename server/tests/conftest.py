@@ -22,6 +22,8 @@ from vietsub import config
 from vietsub.config import Settings
 
 FAKE_KEY = "sk-test-not-a-real-key"
+# Địa chỉ extension gọi; `TestClient` mặc định gửi `Host: testserver`, bị server từ chối (D163).
+SERVER_URL = "http://127.0.0.1:8765"
 
 SettingsFactory = Callable[..., Settings]
 
@@ -56,24 +58,35 @@ _in_socketpair = threading.local()
 
 
 @pytest.fixture(autouse=True)
-def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+def no_network(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> None:
     """Chặn mọi kết nối mạng ra ngoài trong test (OpenAI, YouTube, D-Bus).
 
-    Ngoại lệ duy nhất: `socket.socketpair()`. Trên Windows nó tự kết nối tới 127.0.0.1 (asyncio cần nó để tạo
-    event loop); trên macOS/Linux nó không gọi `connect`.
+    Ngoại lệ: `socket.socketpair()` (trên Windows nó tự kết nối tới 127.0.0.1, asyncio cần nó để tạo event loop; trên
+    macOS/Linux nó không gọi `connect`), và test có marker `loopback` được kết nối tới đúng 127.0.0.1.
     """
+    loopback = request.node.get_closest_marker("loopback") is not None
+    real_create_connection, real_getaddrinfo = socket.create_connection, socket.getaddrinfo
     real_connect, real_connect_ex, real_socketpair = socket.socket.connect, socket.socket.connect_ex, socket.socketpair
 
     def deny(*args: Any, **kwargs: Any) -> Any:
         raise AssertionError(f"Test không được gọi mạng thật: {args!r}")
 
+    def allowed(address: Any) -> bool:
+        return loopback and isinstance(address, tuple) and address[0] == "127.0.0.1"
+
+    def create_connection(address: Any, *args: Any, **kwargs: Any) -> socket.socket:
+        return real_create_connection(address, *args, **kwargs) if allowed(address) else deny(address)
+
+    def getaddrinfo(host: Any, *args: Any, **kwargs: Any) -> Any:
+        return real_getaddrinfo(host, *args, **kwargs) if allowed((host,)) else deny(host)
+
     def connect(sock: socket.socket, address: Any) -> None:
-        if not getattr(_in_socketpair, "on", False):
+        if not (allowed(address) or getattr(_in_socketpair, "on", False)):
             deny(sock, address)
         real_connect(sock, address)
 
     def connect_ex(sock: socket.socket, address: Any) -> int:
-        if not getattr(_in_socketpair, "on", False):
+        if not (allowed(address) or getattr(_in_socketpair, "on", False)):
             deny(sock, address)
         return real_connect_ex(sock, address)
 
@@ -84,10 +97,10 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
         finally:
             _in_socketpair.on = False
 
-    monkeypatch.setattr(socket, "create_connection", deny)
+    monkeypatch.setattr(socket, "create_connection", create_connection)
     monkeypatch.setattr(socket.socket, "connect", connect)
     monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
-    monkeypatch.setattr(socket, "getaddrinfo", deny)
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
     monkeypatch.setattr(socket, "socketpair", socketpair)
 
 

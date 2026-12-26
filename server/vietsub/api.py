@@ -28,6 +28,9 @@ Endpoint `/keys*`, `/lookup` và `/subs/{video_id}/voice` chỉ nhận request c
 `{error: "extension_id_missing" | "forbidden_origin", message}`. Lỗi kho key: 503
 `{error: "key_store_unavailable" | "key_store_error", message}` (D141).
 
+Mọi request phải có `Host` là `127.0.0.1`, `localhost` hoặc `[::1]` (cổng bất kỳ); khác thì 400
+`{error: "forbidden_host", message}` trước khi tới CORS và endpoint (D163).
+
 CORS chỉ cho origin `chrome-extension://<extension_id>`; không bao giờ `*`.
 Không phản hồi nào chứa API key (key chỉ nằm trong `Settings.openai_api_key`, `SecretStr`).
 """
@@ -35,6 +38,7 @@ Không phản hồi nào chứa API key (key chỉ nằm trong `Settings.openai_
 from __future__ import annotations
 
 import logging
+import re
 
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -46,6 +50,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from vietsub import __version__
 from vietsub.cache import VideoCache, read_json
@@ -69,11 +74,32 @@ from vietsub.voice import SentenceNotFound, VoiceError, VoiceRequest, VoiceServi
 log = logging.getLogger(__name__)
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# Giá trị header `Host` được nhận (D163); IPv6 trong `Host` luôn có ngoặc vuông.
+LOOPBACK_HOST_HEADER = re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?", re.IGNORECASE)
+FORBIDDEN_HOST = "Server chỉ nhận request gửi tới 127.0.0.1 hoặc localhost."
 
 EXTENSION_HEADER = "X-Vietsub-Extension"
 EXTENSION_ID_MISSING = ("Server chưa đặt VIETSUB_EXTENSION_ID trong server/.env nên từ chối tab Dịch vụ AI, "
                         "tra từ và Voice sub.")
 FORBIDDEN_ORIGIN = "Chỉ extension Vietsub được gọi endpoint này (VIETSUB_EXTENSION_ID khác ID của extension)."
+
+
+class LoopbackHostMiddleware:
+    """D163: chặn DNS rebinding. Tên miền lạ trỏ về 127.0.0.1 được trình duyệt coi là cùng origin nên CORS không chặn,
+    nhưng `Host` vẫn là tên miền đó. Không dùng `TrustedHostMiddleware`: cách tách cổng của nó không chắc với `[::1]`."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            hosts = [value.decode("latin-1") for name, value in scope["headers"] if name == b"host"]
+            if len(hosts) != 1 or LOOPBACK_HOST_HEADER.fullmatch(hosts[0]) is None:
+                log.warning("Từ chối %s %s: Host=%r", scope["method"], scope["path"], hosts)
+                response = JSONResponse({"error": "forbidden_host", "message": FORBIDDEN_HOST}, status_code=400)
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
 
 
 class ExtensionOriginError(Exception):
@@ -207,6 +233,7 @@ def create_app(
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type", EXTENSION_HEADER],
     )
+    app.add_middleware(LoopbackHostMiddleware)  # thêm sau cùng = chạy trước CORS
 
     @app.get("/health")
     def health() -> dict[str, Any]:

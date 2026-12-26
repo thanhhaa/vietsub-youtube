@@ -28,6 +28,7 @@ packages = ["vietsub"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["loopback: test được kết nối tới 127.0.0.1 (mọi địa chỉ khác vẫn bị chặn)"]
 
 [dependency-groups]
 dev = [

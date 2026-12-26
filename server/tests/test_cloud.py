@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import SettingsFactory
+from tests.conftest import SERVER_URL, SettingsFactory
 from tests.fakes import FakeLLM
 from tests.test_api import ControlledRunner
 from tests.test_pipeline import CountingSource, Responder
@@ -119,7 +119,7 @@ def test_sync_video_order_and_files_match_api(settings: Settings) -> None:
     assert store.keys == [f"videos/{A}/cues.json", f"videos/{A}/en.srt", f"videos/{A}/vi.srt",
                           "index.json"]
     manager = JobManager(settings, runner=ControlledRunner())
-    with TestClient(create_app(settings, manager)) as client:
+    with TestClient(create_app(settings, manager), base_url=SERVER_URL) as client:
         for name in ("en.srt", "vi.srt", "cues.json"):
             r = client.get(f"/videos/{A}/files/{name}")
             put = store.last(f"videos/{A}/{name}")
@@ -139,7 +139,7 @@ def test_index_matches_get_videos_without_running(settings: Settings) -> None:
 
     manager = JobManager(settings, runner=ControlledRunner())
     manager.active_job = lambda v: object()  # type: ignore[method-assign] — API báo mọi video đang chạy
-    with TestClient(create_app(settings, manager)) as client:
+    with TestClient(create_app(settings, manager), base_url=SERVER_URL) as client:
         api = client.get("/videos").json()
     assert {v["status"] for v in api["videos"]} == {"running"}
 

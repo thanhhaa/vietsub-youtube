@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import FAKE_KEY
+from tests.conftest import FAKE_KEY, SERVER_URL
 from tests.fakes import FakeLLM
 from tests.test_pipeline import CountingSource, Responder
 from vietsub.api import create_app
@@ -51,7 +51,7 @@ def make_client(settings_factory: Any):
     def make(runner: Any = None, **overrides: Any) -> tuple[TestClient, Settings, JobManager]:
         s = settings_factory(extension_id=EXT, **overrides)
         manager = JobManager(s, runner=runner or ControlledRunner())
-        c = TestClient(create_app(s, manager))
+        c = TestClient(create_app(s, manager), base_url=SERVER_URL)
         c.__enter__()
         clients.append(c)
         return c, s, manager
