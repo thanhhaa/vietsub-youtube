@@ -76,6 +76,9 @@ uv sync                      # tạo .venv và cài phụ thuộc
 uv run pytest -q             # mọi test chạy offline, không cần key thật
 ```
 
+Mac dùng chip Intel: `cryptography` không còn bản dựng sẵn cho máy này nên `uv sync` phải biên dịch, cần OpenSSL
+(`brew install openssl`) và mất vài phút ở lần đầu hoặc khi gói đổi phiên bản.
+
 Trên macOS, nên cài Python riêng cho vietsub để key trong Keychain không bị script khác đọc lén (xem
 [Rủi ro khi lưu key](#rủi-ro-khi-lưu-key)):
 
