@@ -24,6 +24,7 @@ context: |
   thứ tự cấu hình được (mặc định Deepgram nova-3 → Rev.ai → AssemblyAI → OpenAI whisper-1),
   tự chuyển dịch vụ khi thiếu key / sai key / hết credit. Gọi REST bằng urllib, không dùng
   SDK riêng của hãng.
+  Giọng đọc (Voice sub) dùng Google Cloud Text-to-Speech, cũng gọi REST bằng urllib.
 
   LLM: OpenAI API. Model dịch mặc định gpt-5.4-mini, reasoning effort thấp.
   Model phải cấu hình được qua biến môi trường, không hard-code.
@@ -50,7 +51,8 @@ context: |
 
   Quy ước code:
   - Python: type hints đầy đủ, pydantic cho mọi cấu trúc dữ liệu trao đổi, pytest cho test.
-  - Không gọi mạng thật trong unit test (OpenAI, Deepgram, Rev.ai, AssemblyAI, YouTube, R2)
+  - Không gọi mạng thật trong unit test (OpenAI, Deepgram, Rev.ai, AssemblyAI, Google Cloud,
+    YouTube, R2)
     — mock tại ranh giới; không đụng kho key thật (dùng MemoryKeyStore hoặc backend
     keyring giả; test kho thật nằm riêng ở server/tests_real/); ở extension mock fetch, chrome.* và speechSynthesis.
   - API key / access token chỉ nằm ở server, lưu qua interface KeyStore (kho key của
@@ -60,7 +62,7 @@ context: |
   - Extension không lưu key và không bao giờ nhận lại key. Key người dùng nhập được mã hoá
     bằng public key của server ngay trong popup trước khi gửi. Server chỉ trả dạng che
     (tối đa 6 ký tự đầu + ****).
-  - Mọi request tới dịch vụ AI (dịch, chép lời, tra từ, kiểm tra key) đi qua server local;
+  - Mọi request tới dịch vụ AI (dịch, chép lời, tra từ, tạo giọng đọc, kiểm tra key) đi qua server local;
     extension không gọi thẳng host của dịch vụ AI. Endpoint quản lý key và tra từ chỉ nhận
     origin của extension.
   - Không commit key; không ghi key vào log, cache, meta.json, file xuất, R2 hay phản hồi API.
