@@ -69,3 +69,26 @@ mở shell mới và kiểm tra lại — để không âm thầm dùng key củ
 1. Revoke key ngay trên OpenAI dashboard.
 2. Tạo key mới, ghi vào `server/.env` theo mục 2.
 3. Xoá transcript hay lịch sử shell là **không đủ** — nội dung đã được gửi đi.
+
+## 7. Key Google Cloud cho Voice sub
+
+`GOOGLE_TTS_API_KEY` cần cho Voice sub (đọc phụ đề tiếng Việt). Không dùng Voice sub thì không cần key này.
+Làm trên <https://console.cloud.google.com>:
+
+1. **Tạo dự án** riêng, vd. `vietsub`, và gắn tài khoản thanh toán (Billing) cho dự án đó. Chưa gắn thì **Kiểm tra** báo
+   chưa bật thanh toán.
+2. **Bật API**: APIs & Services → Library → tìm "Cloud Text-to-Speech API" → **Enable**. Chờ vài phút cho có hiệu lực.
+3. **Tạo key**: APIs & Services → Credentials → Create credentials → **API key**.
+4. **Giới hạn key**: mở key vừa tạo → API restrictions → **Restrict key** → chỉ chọn Cloud Text-to-Speech API. Key bị lộ
+   thì cũng không gọi được dịch vụ khác của dự án.
+5. **Đặt cảnh báo ngân sách**: Billing → Budgets & alerts → Create budget, chọn dự án vừa tạo và số tiền mỗi tháng.
+   Ngân sách này chỉ gửi email cảnh báo, **không** tự chặn việc gọi API.
+
+Nhập key ở tab **Dịch vụ AI** của popup, dòng **Google Cloud** → **Lưu** → **Kiểm tra** (chỉ đọc danh sách giọng, không
+tạo giọng nào). Hoặc thêm vào `server/.env` theo cách ở mục 2 rồi khởi động lại server:
+
+```
+GOOGLE_TTS_API_KEY=...
+```
+
+Khi lộ key: xoá key ở trang Credentials, tạo key mới và giới hạn lại như bước 4.
