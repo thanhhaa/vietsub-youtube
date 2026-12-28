@@ -90,6 +90,46 @@ def test_gitleaks_exceptions_are_exact_strings() -> None:
         assert all(re.fullmatch(r"\^[A-Za-z0-9-]{10,}\$", r) for r in allow["regexes"])
 
 
+def test_codeql_covers_three_languages_with_least_permission() -> None:
+    """Spec security-assurance "Phân tích mã bởi bên thứ ba" và "Quyền tối thiểu cho công cụ quét"."""
+    workflow = load(CI.with_name("codeql.yml"))
+    triggers = workflow[True]
+    assert set(triggers) == {"pull_request", "push", "schedule"} and triggers["pull_request"] is None
+    assert triggers["push"] == {"branches": ["main"]}
+    (schedule,) = triggers["schedule"]
+    assert re.fullmatch(r"\d+ \d+ \* \* [0-6]", schedule["cron"])  # hằng tuần
+    (job,) = workflow["jobs"].values()
+    assert job["permissions"] == {"contents": "read", "security-events": "write"}
+    assert job["strategy"]["fail-fast"] is False
+    assert job["strategy"]["matrix"] == {"language": ["python", "javascript-typescript", "actions"]}
+    _, init, analyze = job["steps"]
+    assert init["uses"].startswith("github/codeql-action/init@")
+    assert analyze["uses"].startswith("github/codeql-action/analyze@")
+    assert init["uses"].split("@")[1] == analyze["uses"].split("@")[1]
+    assert "continue-on-error" not in job and all("continue-on-error" not in s for s in job["steps"])
+
+
+def test_scorecard_publishes_within_api_restrictions() -> None:
+    """Spec security-assurance "Điểm quy trình công khai"; API Scorecard từ chối workflow phạm các ràng buộc này."""
+    workflow = load(CI.with_name("scorecard.yml"))
+    triggers = workflow[True]
+    assert set(triggers) == {"branch_protection_rule", "push", "schedule"}
+    assert triggers["push"] == {"branches": ["main"]}
+    (schedule,) = triggers["schedule"]
+    assert re.fullmatch(r"\d+ \d+ \* \* [0-6]", schedule["cron"])  # hằng tuần
+    assert not {"env", "defaults"} & set(workflow)
+    (job,) = workflow["jobs"].values()
+    assert not {"env", "defaults", "container", "services", "continue-on-error"} & set(job)
+    assert job["runs-on"] == "ubuntu-latest"
+    assert job["permissions"] == {"contents": "read", "security-events": "write", "id-token": "write"}
+    assert all("run" not in s and "continue-on-error" not in s for s in job["steps"])
+    assert [s["uses"].split("@")[0] for s in job["steps"]] == [
+        "actions/checkout", "ossf/scorecard-action", "github/codeql-action/upload-sarif"]
+    inputs = job["steps"][1]["with"]
+    assert inputs["publish_results"] is True and inputs["fail_on_publish_error"] is True
+    assert "repo_token" not in inputs
+
+
 def test_ci_covers_three_systems_and_real_key_stores() -> None:
     """Scenario "Lỗi chỉ xảy ra trên Windows": mỗi hệ một job, một job đỏ không huỷ job khác."""
     workflow = load(CI)
