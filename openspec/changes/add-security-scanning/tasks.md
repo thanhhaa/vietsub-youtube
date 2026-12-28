@@ -32,12 +32,11 @@
 - [x] 3.2 Xử lý cảnh báo CodeQL mức cao trở lên. Xác minh: không còn cảnh báo mở ở mức đó; mục bỏ qua có lý do. Sửa mã chạy thì kèm test
 - [x] 3.3 `.github/workflows/scorecard.yml` (D149). Xác minh: `scorecard.dev/viewer` mở được khi chưa đăng nhập và có điểm
 - [x] 3.4 Người bảo trì tạo ruleset `main` theo D151. Xác minh: `gh api repos/thanhhaa/vietsub-youtube/rulesets` có đủ điều kiện; một PR thử bị chặn khi CI chưa xong
-- [ ] 3.5 Kiểm lại giá, ghi quyền GitHub App xin; người bảo trì đăng ký SonarQube Cloud; thêm `.sonarcloud.properties` (D150). Xác minh: trang dự án công khai có kết quả `main`, loại fixture
-- [ ] 3.6 Xử lý kết quả bảo mật mức cao của SonarQube Cloud và các mục Scorecard hợp lý. Xác minh: danh sách từng mục: đã sửa hoặc lý do không áp dụng
+- [x] 3.6 Xử lý các mục Scorecard hợp lý. Xác minh: danh sách từng mục: đã sửa hoặc lý do không áp dụng
 
 ## 4. README
 
-- [ ] 4.1 Gắn badge CI, CodeQL, Scorecard, SonarQube Cloud và mục "Kiểm tra bảo mật". Xác minh: mở từng link khi chưa đăng nhập; mỗi badge có mô tả và câu giới hạn; `rg -i "chứng nhận an toàn" README.md` không có khẳng định nào
+- [x] 4.1 Gắn badge CI, CodeQL, Scorecard và mục "Kiểm tra bảo mật". Xác minh: mở từng link khi chưa đăng nhập; mỗi badge có mô tả và câu giới hạn; `rg -i "chứng nhận an toàn" README.md` không có khẳng định nào
 
 ## 5. Thử tay trên Windows
 
@@ -56,6 +55,19 @@
 - 3.2: CodeQL #9 (`js/polynomial-redos`, `worker.js`) đã sửa kèm test; #10 (`js/incomplete-multi-character-sanitization`,
   `cues.js`) bỏ qua là false positive: chữ cue chỉ vào DOM qua `textContent`/`createTextNode`, `manifest.test.js` giữ điều
   kiện này. #9 đóng trên `main` ngày 2026-12-28.
+- 3.5: bỏ ngày 2026-12-28, không dùng SonarQube Cloud (D150); giữ nguyên số của 3.6.
 - 3.4: ruleset `main` bật ngày 2026-12-28, thêm check `cloud` ngoài D151; PR #11 bị chặn khi CI đang chạy, mở lại khi CI xanh.
+- 3.6: Scorecard v5.7.0 chấm 6.6/10 ở commit `9313c87` ngày 2026-12-28. Chín mục đạt 10: Dependency-Update-Tool, Security-Policy,
+  Dangerous-Workflow, Token-Permissions, Pinned-Dependencies, Binary-Artifacts, Vulnerabilities, License,
+  CI-Tests. Còn lại:
+  - Branch-Protection 3: phần thiếu cần người duyệt thứ hai, không áp dụng cho dự án một người (D151). Riêng "nhánh phải cập nhật với
+    `main` trước khi merge" không cần người duyệt: đã bật ngày 2026-12-28.
+  - Code-Review 0, Contributors 0: dự án một người.
+  - Maintained 0: repo tạo lại ngày 2026-12-25, Scorecard chỉ chấm repo trên 90 ngày; tự hết từ cuối tháng 3/2027 nếu còn hoạt động.
+  - SAST 7: CodeQL đã chạy ở mọi PR; phần thiếu là các commit có trước CodeQL, tự tăng theo PR mới.
+  - Fuzzing 0: chưa làm. Scorecard không nhận thư viện fuzz của Python; thêm `fast-check` chỉ để lấy điểm thì không đáng.
+  - CII-Best-Practices 0: tự khai, ngoài phạm vi (D149).
+  - Packaging, Signed-Releases không chấm: chưa phát hành gói nào (ngoài phạm vi).
+  - Ngoài bảng điểm: Dependabot alerts và security updates bật ngày 2026-12-28, chưa có cảnh báo nào.
 - Hỏi người bảo trì trước khi sync spec lúc archive.
 - Cân nhắc audit của chuyên gia (OSTIF, NLnet hạn 03/01/2027) sau khi change xong.
