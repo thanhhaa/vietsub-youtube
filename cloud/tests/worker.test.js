@@ -248,4 +248,19 @@ describe("Kiểm JWT của Cloudflare Access", () => {
     const r = await withJwt("/videos", await token(), { envOverride: { TEAM_DOMAIN: TEAM + "/", POLICY_AUD: AUD } });
     assert.equal(r.status, 200);
   });
+
+  it("TEAM_DOMAIN có nhiều dấu / cuối vẫn khớp issuer", async () => {
+    const r = await withJwt("/videos", await token(), { envOverride: { TEAM_DOMAIN: TEAM + "///", POLICY_AUD: AUD } });
+    assert.equal(r.status, 200);
+  });
+
+  it("TEAM_DOMAIN có chuỗi / rất dài ở giữa: từ chối ngay, không chạy O(n²) (CodeQL js/polynomial-redos)", async () => {
+    const jwt = await token();
+    const started = performance.now();
+    await assertForbidden(await withJwt("/videos", jwt, {
+      envOverride: { TEAM_DOMAIN: TEAM + "/".repeat(200_000) + "x", POLICY_AUD: AUD },
+    }));
+    const elapsed = performance.now() - started;
+    assert.ok(elapsed < 1000, `mất ${Math.round(elapsed)} ms`);
+  });
 });
