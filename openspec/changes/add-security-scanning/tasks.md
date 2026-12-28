@@ -40,7 +40,7 @@
 
 ## 5. Thử tay trên Windows
 
-- [ ] 5.1 Viết `docs/windows-vm-test.md`: dựng VM (D152) và danh sách thử. Xác minh: có đủ bước cài uv/ffmpeg/Chrome, server, extension, ID extension, lưu/kiểm tra/xoá key, key còn sau khi khởi động lại Windows, tạo phụ đề có và không có phụ đề tác giả, A/S/D, dọn key
+- [x] 5.1 Viết `docs/windows-vm-test.md`: dựng VM (D152) và danh sách thử. Xác minh: có đủ bước cài uv/ffmpeg/Chrome, server, extension, ID extension, lưu/kiểm tra/xoá key, key còn sau khi khởi động lại Windows, tạo phụ đề có và không có phụ đề tác giả, A/S/D, dọn key
 - [ ] 5.2 Người bảo trì dựng VM; nếu VirtualBox không chạy thì chọn máy mượn hoặc cloud. Xác minh: Windows 11 mở được Chrome và có snapshot sạch
 - [ ] 5.3 Sau khi `add-voice-sub` merge, người bảo trì chạy hết danh sách, gồm cả voice sub. Xác minh: ghi ngày, bản Windows/Chrome, commit, kết quả từng mục; mục key thấy được trong Credential Manager và mất sau khi xoá. Chỉ đánh dấu khi người bảo trì xác nhận
 - [ ] 5.4 Cập nhật trạng thái Windows trong README theo kết quả; mục hỏng thì lập change sửa riêng. Xác minh: README khớp kết quả 5.3
