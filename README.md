@@ -1,5 +1,11 @@
 # Vietsub
 
+[![CI](https://github.com/thanhhaa/vietsub-youtube/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/thanhhaa/vietsub-youtube/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/thanhhaa/vietsub-youtube/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/thanhhaa/vietsub-youtube/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/thanhhaa/vietsub-youtube/badge)](https://scorecard.dev/viewer/?uri=github.com/thanhhaa/vietsub-youtube)
+
+Ý nghĩa từng badge: [Kiểm tra bảo mật](#kiểm-tra-bảo-mật).
+
 Tạo phụ đề tiếng Việt chất lượng cao cho video YouTube tiếng Anh (bài giảng công nghệ, giáo dục, nghiên cứu, cả vlog
 và nói chuyện đời thường) rồi hiển thị đè lên player YouTube. Bấm một từ tiếng Anh trên phụ đề để **tra nghĩa**, nghe
 phát âm và lưu vào **glossary của bạn**; khung thuật ngữ trên video nhắc lại các từ đó mỗi khi chúng xuất hiện.
@@ -184,6 +190,20 @@ tiêu cho key. Máy không có kho nào ở trên thì server không lưu key (k
   vụ, thu hồi key ngay khi nghi lộ.
 
 Phát hiện lỗ hổng bảo mật: báo riêng tư theo [`SECURITY.md`](SECURITY.md), đừng mở issue công khai.
+
+## Kiểm tra bảo mật
+
+Đây là **quét tự động**, không phải audit của chuyên gia. Badge xanh hay điểm cao không có nghĩa là app không có lỗ hổng.
+
+| Kiểm tra | Cho biết | Không cho biết |
+|---|---|---|
+| [CI](https://github.com/thanhhaa/vietsub-youtube/actions/workflows/ci.yml) | Test của server và extension đạt trên Windows, macOS và Linux, gồm lưu và xoá key giả trong kho key thật của hệ điều hành | Không tìm lỗ hổng |
+| [CodeQL](https://github.com/thanhhaa/vietsub-youtube/actions/workflows/codeql.yml) (GitHub) | Mã Python, JavaScript và workflow được phân tích ở mỗi pull request, mỗi lần đẩy lên `main` và hằng tuần | Badge xanh chỉ nói lần quét đã chạy xong, không nói là không có cảnh báo |
+| [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/thanhhaa/vietsub-youtube) | Điểm quy trình của repo: quyền workflow, ghim phụ thuộc, bảo vệ nhánh… kèm lý do từng mục | Không chấm chất lượng hay độ an toàn của mã |
+
+- Pull request có cảnh báo CodeQL mức cao trở lên thì không merge được. Chi tiết cảnh báo chỉ người có quyền ghi vào repo xem được.
+- Điểm Scorecard thấp ở các mục cần nhiều người (Code-Review, Contributors, Branch-Protection) vì dự án có một người bảo trì.
+- [gitleaks](https://github.com/thanhhaa/vietsub-youtube/actions/workflows/gitleaks.yml) quét key lộ trong toàn bộ lịch sử ở mỗi pull request và mỗi lần đẩy lên `main`.
 
 ## Giấy phép
 

@@ -78,10 +78,12 @@ trên repo private cần license trả phí.
 có các bước Scorecard cho phép. Badge dùng `api.scorecard.dev`, link tới `scorecard.dev/viewer`.
 - *Phương án khác:* OpenSSF Best Practices. Tự khai nên không phải bên khác kiểm. Ngoài phạm vi.
 
-### D150. SonarQube Cloud chạy phân tích tự động
-Dùng Automatic Analysis qua GitHub App, chỉ cấp cho repo này, không cần `SONAR_TOKEN`. `.sonarcloud.properties` loại fixture.
-Badge lấy từ trang dự án của SonarQube Cloud. Trước khi cấp quyền, ghi lại danh sách quyền app xin để người bảo trì duyệt.
-- *Phương án khác:* chạy scanner trong CI. Cần secret và không an toàn với PR từ fork. Bị loại.
+### D150. Không dùng SonarQube Cloud (2026-12-28)
+CodeQL đã đáp ứng yêu cầu "Phân tích mã bởi bên thứ ba"; Scorecard cho trang kết quả công khai. SonarQube Cloud miễn phí với repo
+public có giấy phép OSI, nhưng GitHub App của nó xin đọc email tài khoản và quyền ghi `checks`, `statuses`, `pull_requests`,
+`security_events` (`gh api apps/sonarqubecloud`). Lợi ích thêm (bộ quy tắc thứ hai, một badge) không đáng với quyền đó.
+Đánh đổi: trang cảnh báo chi tiết của CodeQL chỉ người có quyền ghi vào repo xem được; người ngoài chỉ thấy badge và lần chạy workflow.
+- *Phương án khác:* Automatic Analysis của SonarQube Cloud. Có trang kết quả mã công khai, nhưng cần các quyền trên. Bị loại.
 - *Phương án khác:* Snyk. Nguồn tra được mâu thuẫn về hạn mức miễn phí; trùng với Dependabot + CodeQL. Bị loại.
 
 ### D151. Ruleset `main` phù hợp dự án một người
