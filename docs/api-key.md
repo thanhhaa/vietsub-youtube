@@ -1,6 +1,6 @@
 # API key cho vietsub
 
-Có hai chỗ đặt key OpenAI, Deepgram, Rev.ai và AssemblyAI. Nếu có cả hai, server dùng key trong kho key.
+Có hai chỗ đặt key OpenAI, Deepgram, Rev.ai, AssemblyAI và Google Cloud. Nếu có cả hai, server dùng key trong kho key.
 
 1. **Kho key của hệ điều hành** (khuyên dùng), nhập qua popup của extension: mục 2.
 2. **File `server/.env`**, chữ thường trên đĩa: mục 3.
@@ -32,7 +32,8 @@ Mỗi kho bảo vệ key trước chương trình khác ở mức khác nhau: xe
 
 ## 3. Đặt key trong `server/.env`
 
-Tên biến: `OPENAI_API_KEY`, `DEEPGRAM_API_KEY`, `REVAI_ACCESS_TOKEN`, `ASSEMBLYAI_API_KEY` (không có tiền tố `VIETSUB_`).
+Tên biến: `OPENAI_API_KEY`, `DEEPGRAM_API_KEY`, `REVAI_ACCESS_TOKEN`, `ASSEMBLYAI_API_KEY`,
+`GOOGLE_TTS_API_KEY` (không có tiền tố `VIETSUB_`).
 
 Tạo file với quyền `600` ngay từ đầu (quyền `644` mặc định cho mọi tài khoản trên máy đọc được):
 
@@ -86,12 +87,6 @@ mở shell mới và kiểm tra lại — để không âm thầm dùng key củ
 - `VIETSUB_COST_WARN_USD` (mặc định 2.0) chỉ in cảnh báo khi chi phí một video vượt ngưỡng,
   **không** chặn việc gọi API.
 
-## 7. Khi lộ key
-
-1. Thu hồi key ngay ở trang của dịch vụ (OpenAI dashboard, Deepgram, Rev.ai, AssemblyAI).
-2. Tạo key mới, nhập lại qua popup (mục 2) hoặc ghi vào `server/.env` (mục 3).
-3. Xoá transcript hay lịch sử shell là **không đủ** — nội dung đã được gửi đi.
-
 ## 7. Key Google Cloud cho Voice sub
 
 `GOOGLE_TTS_API_KEY` cần cho Voice sub (đọc phụ đề tiếng Việt). Không dùng Voice sub thì không cần key này.
@@ -107,10 +102,16 @@ Làm trên <https://console.cloud.google.com>:
    Ngân sách này chỉ gửi email cảnh báo, **không** tự chặn việc gọi API.
 
 Nhập key ở tab **Dịch vụ AI** của popup, dòng **Google Cloud** → **Lưu** → **Kiểm tra** (chỉ đọc danh sách giọng, không
-tạo giọng nào). Hoặc thêm vào `server/.env` theo cách ở mục 2 rồi khởi động lại server:
+tạo giọng nào). Hoặc thêm vào `server/.env` theo cách ở mục 3 rồi khởi động lại server:
 
 ```
 GOOGLE_TTS_API_KEY=...
 ```
 
 Khi lộ key: xoá key ở trang Credentials, tạo key mới và giới hạn lại như bước 4.
+
+## 8. Khi lộ key
+
+1. Thu hồi key ngay ở trang của dịch vụ (OpenAI dashboard, Deepgram, Rev.ai, AssemblyAI).
+2. Tạo key mới, nhập lại qua popup (mục 2) hoặc ghi vào `server/.env` (mục 3).
+3. Xoá transcript hay lịch sử shell là **không đủ** — nội dung đã được gửi đi.
