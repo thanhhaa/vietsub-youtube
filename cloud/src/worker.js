@@ -37,7 +37,10 @@ let remoteJwks = null;
 let remoteJwksDomain = null;
 
 function teamDomain(env) {
-  return String(env.TEAM_DOMAIN || "").replace(/\/+$/, "");
+  const raw = String(env.TEAM_DOMAIN || "");
+  let end = raw.length;
+  while (end > 0 && raw[end - 1] === "/") end -= 1; // không dùng /\/+$/: O(n²) với chuỗi "/" dài
+  return raw.slice(0, end);
 }
 
 function defaultJwks(env) {

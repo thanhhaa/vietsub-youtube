@@ -196,3 +196,17 @@ test("Mọi thanh kéo của popup được áp ngay khi kéo: popup.js và cont
   assert.deepEqual(listed(content), ids);
   assert.deepEqual([...popup.matchAll(/bindSlider\("(\w+)"\)/g)].map((m) => m[1]).sort(), ids);
 });
+
+// Chữ từ .srt, cues.json và server chỉ được đưa vào DOM bằng textContent/createTextNode. `cleanCueText` (cues.js) bỏ thẻ
+// cho dễ đọc, không phải bộ lọc HTML an toàn; cảnh báo CodeQL js/incomplete-multi-character-sanitization ở đó
+// được bỏ qua dựa vào điều kiện này.
+test("mã chạy của extension không ghi chuỗi thành HTML", () => {
+  const HTML_SINK = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|DOMParser|createContextualFragment|srcdoc|setHTML/;
+  const files = fs.readdirSync(ROOT).filter((f) => /\.(js|html)$/.test(f));
+  assert.ok(files.includes("cues.js") && files.includes("popup.js") && files.includes("content.js"));
+  for (const file of files) {
+    fs.readFileSync(path.join(ROOT, file), "utf8").split("\n").forEach((line, i) => {
+      assert.ok(!HTML_SINK.test(line), `${file}:${i + 1} ghi HTML: ${line.trim()}`);
+    });
+  }
+});
