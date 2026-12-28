@@ -1,0 +1,43 @@
+# Chấm quy trình bảo mật của repo bằng OpenSSF Scorecard và công bố điểm (add-security-scanning D149).
+# Trang điểm: https://scorecard.dev/viewer/?uri=github.com/thanhhaa/vietsub-youtube
+# API của Scorecard từ chối kết quả nếu workflow có `env`/`defaults` chung, hoặc job này có bước `run` hay action
+# ngoài danh sách cho phép: https://github.com/ossf/scorecard-action#workflow-restrictions
+name: Scorecard
+
+on:
+  branch_protection_rule:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 4 * * 1" # thứ Hai hằng tuần, 04:41 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scorecard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.ref_name == github.event.repository.default_branch
+    permissions:
+      contents: read
+      security-events: write # gửi kết quả vào tab Security
+      id-token: write # ký kết quả khi công bố
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+          fail_on_publish_error: true
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: always()
+        with:
+          sarif_file: results.sarif

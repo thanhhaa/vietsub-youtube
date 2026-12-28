@@ -24,7 +24,7 @@
 - [x] 2.8 (Làm trước 2.4) Sửa tài liệu cho khớp code: `docs/api-key.md` (key đi qua popup, mã hoá, vào kho key), `server/README.md` (thiếu `Origin` thì xét `X-Vietsub-Extension`, D125), link tới `add-vietsub-mvp` đã archive; README clone bằng HTTPS; ghi công MIT OpenCourseWare (CC BY-NC-SA 4.0) cho các câu trích ngắn. Xác minh: đối chiếu từng câu với `api.py`; mọi link nội bộ mở được
 - [x] 2.9 (Làm trước 2.4) `asr_base.http_request` và client OpenAI SDK (dịch, Whisper) không đi theo chuyển hướng: 3xx là lỗi của dịch vụ. Trước khi sửa, đối chiếu tài liệu từng dịch vụ xem có endpoint nào trả 3xx hợp lệ. Xác minh: test với hai server local, server đầu trả 302 → server thứ hai không nhận request nào, thông báo lỗi và log không có key
 - [x] 2.4 Quét lại như 1.1 và 1.2 ngay trước khi chuyển public, gồm nhánh và PR mở sau lần quét đầu. Xác minh: báo cáo ghi commit mới nhất đã quét của từng ref; không có mục mới chưa xử lý
-- [ ] 2.5 Người bảo trì tự chuyển repo sang public, bật private vulnerability reporting, secret scanning, push protection, duyệt lần chạy của người ngoài. Hướng dẫn kèm đường dẫn menu. Xác minh: `gh api repos/thanhhaa/vietsub-youtube` cho thấy `private: false` và các mục đã bật
+- [x] 2.5 Người bảo trì tự chuyển repo sang public, bật private vulnerability reporting, secret scanning, push protection, duyệt lần chạy của người ngoài. Hướng dẫn kèm đường dẫn menu. Xác minh: `gh api repos/thanhhaa/vietsub-youtube` cho thấy `private: false` và các mục đã bật
 
 ## 3. Quét bởi bên thứ ba (sau khi public)
 
