@@ -55,6 +55,8 @@
 - 3.2: CodeQL #9 (`js/polynomial-redos`, `worker.js`) đã sửa kèm test; #10 (`js/incomplete-multi-character-sanitization`,
   `cues.js`) bỏ qua là false positive: chữ cue chỉ vào DOM qua `textContent`/`createTextNode`, `manifest.test.js` giữ điều
   kiện này. #9 đóng trên `main` ngày 2026-12-28.
+- 3.2: hai cảnh báo mức trung bình `py/stack-trace-exposure` (#7, #8, `api.py`) là báo nhầm: `/lookup` và `/subs/*/voice` chỉ trả câu
+  thông báo viết sẵn, không có stack trace. Vẫn mở trên GitHub.
 - 3.5: bỏ ngày 2026-12-28, không dùng SonarQube Cloud (D150); giữ nguyên số của 3.6.
 - 3.4: ruleset `main` bật ngày 2026-12-28, thêm check `cloud` ngoài D151; PR #11 bị chặn khi CI đang chạy, mở lại khi CI xanh.
 - 3.6: Scorecard v5.7.0 chấm 6.6/10 ở commit `9313c87` ngày 2026-12-28. Chín mục đạt 10: Dependency-Update-Tool, Security-Policy,
