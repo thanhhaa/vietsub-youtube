@@ -29,7 +29,7 @@
 ## 3. Quét bởi bên thứ ba (sau khi public)
 
 - [x] 3.1 `.github/workflows/codeql.yml` (D148). Xác minh: ba ngôn ngữ chạy xong trên `main`; test soát workflow xanh
-- [ ] 3.2 Xử lý cảnh báo CodeQL mức cao trở lên. Xác minh: không còn cảnh báo mở ở mức đó; mục bỏ qua có lý do. Sửa mã chạy thì kèm test
+- [x] 3.2 Xử lý cảnh báo CodeQL mức cao trở lên. Xác minh: không còn cảnh báo mở ở mức đó; mục bỏ qua có lý do. Sửa mã chạy thì kèm test
 - [x] 3.3 `.github/workflows/scorecard.yml` (D149). Xác minh: `scorecard.dev/viewer` mở được khi chưa đăng nhập và có điểm
 - [ ] 3.4 Người bảo trì tạo ruleset `main` theo D151. Xác minh: `gh api repos/thanhhaa/vietsub-youtube/rulesets` có đủ điều kiện; một PR thử bị chặn khi CI chưa xong
 - [ ] 3.5 Kiểm lại giá, ghi quyền GitHub App xin; người bảo trì đăng ký SonarQube Cloud; thêm `.sonarcloud.properties` (D150). Xác minh: trang dự án công khai có kết quả `main`, loại fixture
@@ -55,6 +55,6 @@
 - 2.6: đã thử trên Chrome thật ngày 2026-12-26: `Host` lạ → 400, dashboard và tab Dịch vụ AI của popup chạy như trước.
 - 3.2: CodeQL #9 (`js/polynomial-redos`, `worker.js`) đã sửa kèm test; #10 (`js/incomplete-multi-character-sanitization`,
   `cues.js`) bỏ qua là false positive: chữ cue chỉ vào DOM qua `textContent`/`createTextNode`, `manifest.test.js` giữ điều
-  kiện này. Đánh dấu xong khi #9 đóng trên `main`.
+  kiện này. #9 đóng trên `main` ngày 2026-12-28.
 - Hỏi người bảo trì trước khi sync spec lúc archive.
 - Cân nhắc audit của chuyên gia (OSTIF, NLnet hạn 03/01/2027) sau khi change xong.
