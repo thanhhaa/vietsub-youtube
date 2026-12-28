@@ -69,5 +69,7 @@
   - CII-Best-Practices 0: tự khai, ngoài phạm vi (D149).
   - Packaging, Signed-Releases không chấm: chưa phát hành gói nào (ngoài phạm vi).
   - Ngoài bảng điểm: Dependabot alerts và security updates bật ngày 2026-12-28, chưa có cảnh báo nào.
+- 5.2–5.4: tạm hoãn ngày 2026-12-28, chưa dựng VM. README giữ nguyên trạng thái Windows cho tới khi thử tay xong. Khi làm 5.4, bổ sung
+  vào README cách cài Git và tạo `.env` trên Windows (đã có trong `docs/windows-vm-test.md`).
 - Hỏi người bảo trì trước khi sync spec lúc archive.
 - Cân nhắc audit của chuyên gia (OSTIF, NLnet hạn 03/01/2027) sau khi change xong.
