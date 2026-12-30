@@ -3,7 +3,7 @@
 CI đã chạy test và lưu key giả vào Credential Manager thật trên Windows, nhưng không mở popup, không chạy Chrome thật và không
 gọi dịch vụ thật. Danh sách này kiểm những phần đó. README chỉ ghi Windows đã hỗ trợ khi **mọi mục đạt**.
 
-Thiết kế: D152 của change `add-security-scanning`.
+Thiết kế: D152 của change `test-windows-manually`.
 
 ## 1. Chuẩn bị
 

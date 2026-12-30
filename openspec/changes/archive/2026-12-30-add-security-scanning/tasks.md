@@ -41,9 +41,6 @@
 ## 5. Thử tay trên Windows
 
 - [x] 5.1 Viết `docs/windows-vm-test.md`: dựng VM (D152) và danh sách thử. Xác minh: có đủ bước cài uv/ffmpeg/Chrome, server, extension, ID extension, lưu/kiểm tra/xoá key, key còn sau khi khởi động lại Windows, tạo phụ đề có và không có phụ đề tác giả, A/S/D, dọn key
-- [ ] 5.2 Người bảo trì dựng VM; nếu VirtualBox không chạy thì chọn máy mượn hoặc cloud. Xác minh: Windows 11 mở được Chrome và có snapshot sạch
-- [ ] 5.3 Sau khi `add-voice-sub` merge, người bảo trì chạy hết danh sách, gồm cả voice sub. Xác minh: ghi ngày, bản Windows/Chrome, commit, kết quả từng mục; mục key thấy được trong Credential Manager và mất sau khi xoá. Chỉ đánh dấu khi người bảo trì xác nhận
-- [ ] 5.4 Cập nhật trạng thái Windows trong README theo kết quả; mục hỏng thì lập change sửa riêng. Xác minh: README khớp kết quả 5.3
 
 ## Workflow follow-up
 
@@ -71,7 +68,6 @@
   - CII-Best-Practices 0: tự khai, ngoài phạm vi (D149).
   - Packaging, Signed-Releases không chấm: chưa phát hành gói nào (ngoài phạm vi).
   - Ngoài bảng điểm: Dependabot alerts và security updates bật ngày 2026-12-28, chưa có cảnh báo nào.
-- 5.2–5.4: tạm hoãn ngày 2026-12-28, chưa dựng VM. README giữ nguyên trạng thái Windows cho tới khi thử tay xong. Khi làm 5.4, bổ sung
-  vào README cách cài Git và tạo `.env` trên Windows (đã có trong `docs/windows-vm-test.md`).
+- 5.2–5.4: chuyển sang change `test-windows-manually` ngày 2026-12-30.
 - Hỏi người bảo trì trước khi sync spec lúc archive.
 - Cân nhắc audit của chuyên gia (OSTIF, NLnet hạn 03/01/2027) sau khi change xong.

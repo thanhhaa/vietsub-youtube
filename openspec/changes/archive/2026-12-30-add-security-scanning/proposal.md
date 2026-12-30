@@ -16,7 +16,7 @@ báo lỗ hổng và lịch sử chưa được rà trước khi công khai.
 - CodeQL cho Python, JavaScript và workflow; OpenSSF Scorecard có công bố kết quả; Dependabot.
 - Server chỉ nhận `Host` loopback (D163) và không đi theo chuyển hướng khi gọi dịch vụ ngoài bằng key.
 - README có badge kèm mục "Kiểm tra bảo mật" nói rõ mỗi badge chứng minh gì và không chứng minh gì.
-- Thử tay trên Windows 11 trong VM: cài, popup lưu key, tạo phụ đề, dọn key.
+- `docs/windows-vm-test.md`: cách dựng VM và danh sách thử tay trên Windows 11.
 
 ## Capabilities
 
@@ -34,6 +34,7 @@ Không có.
 - Đưa extension lên Chrome Web Store, ký bản phát hành, SBOM.
 - Đạt một mức điểm Scorecard cụ thể; dự án một người sẽ mất điểm ở mục như Code-Review.
 - Sửa kho key và CI ba hệ điều hành: change `add-cross-platform-key-store` (phải xong trước).
+- Chạy danh sách thử trên Windows: change `test-windows-manually`.
 - Thử tay trên Linux desktop.
 
 ## Impact
