@@ -93,3 +93,4 @@ operations:
         server/.env cho worktree bằng đường dẫn tuyệt đối
       - Endpoint chỉ dành cho extension phải qua server/tests/test_extension_contract.py (request thật của api.js,
         header theo hành vi Chrome) và thử trên Chrome thật trước khi đánh dấu task xong
+skillsScope: project

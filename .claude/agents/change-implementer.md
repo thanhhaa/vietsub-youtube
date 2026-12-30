@@ -1,6 +1,6 @@
 ---
 name: change-implementer
-description: Làm trọn MỘT nhóm task của một change OpenSpec (code + test của nhóm đó) trong worktree được chỉ định, trả về tóm tắt ngắn. Dùng khi /opsx:apply gặp nhóm từ khoảng 3 task trở lên, hoặc khi phần server và phần extension làm được song song.
+description: Làm trọn MỘT nhóm task của một change OpenSpec (code + test của nhóm đó) trong worktree được chỉ định, trả về tóm tắt ngắn. Dùng khi openspec-apply-change gặp nhóm từ khoảng 3 task trở lên, hoặc khi phần server và phần extension làm được song song.
 tools: Read, Edit, Write, Bash
 model: inherit
 color: blue
