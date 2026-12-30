@@ -19,6 +19,7 @@
 ## Quy trình làm việc (chi tiết: `docs/parallel-work.md`)
 
 - Một phiên một việc: propose, 1–2 nhóm task, hoặc review/archive. Xong thì cập nhật `tasks.md` và nhắc người dùng `/clear`.
+  Giới hạn này áp dụng kể cả khi skill apply bảo làm tới hết task.
   Context quá khoảng 150K token thì dừng ở ranh giới task gần nhất.
 - Đọc code: `rg -n` rồi đọc đúng đoạn. Không `cat` nhiều file lớn trong một lệnh; cần khảo sát rộng thì giao `Explore`.
 - Được tự gọi agent khi apply/review change: `change-implementer` cho nhóm từ khoảng 3 task trở lên,
