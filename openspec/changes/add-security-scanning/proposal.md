@@ -14,6 +14,7 @@ báo lỗ hổng và lịch sử chưa được rà trước khi công khai.
 - `SECURITY.md`: phạm vi, cách báo riêng tư, phiên bản được hỗ trợ, giới hạn bảo vệ key theo hệ điều hành.
 - CI quét key bằng gitleaks; bật secret scanning và push protection của GitHub.
 - CodeQL cho Python, JavaScript và workflow; OpenSSF Scorecard có công bố kết quả; Dependabot.
+- Server chỉ nhận `Host` loopback (D163) và không đi theo chuyển hướng khi gọi dịch vụ ngoài bằng key.
 - README có badge kèm mục "Kiểm tra bảo mật" nói rõ mỗi badge chứng minh gì và không chứng minh gì.
 - Thử tay trên Windows 11 trong VM: cài, popup lưu key, tạo phụ đề, dọn key.
 
@@ -39,7 +40,9 @@ Không có.
 
 - **Repo:** `SECURITY.md`, `README.md`, `.github/workflows/{gitleaks,codeql,scorecard}.yml`, `.github/dependabot.yml`,
   `.gitleaks.toml` nếu cần; `docs/windows-vm-test.md`.
+- **Mã chạy:** `server/vietsub/` (`api.py`, `asr_base.py`, `llm.py`, `transcribe.py`) và `cloud/src/worker.js` (cảnh báo CodeQL). Không đổi mã
+  chạy của extension.
 - **Cài đặt GitHub (người bảo trì làm):** chuyển public, ruleset của `main`, secret scanning, push protection, private vulnerability
   reporting.
 - **Công khai:** mã, lịch sử, PR, issue, artifact OpenSpec và log Actions đều đọc được; bản người khác đã tải không thu hồi được.
-- **Chi phí:** 0 USD cho các dịch vụ trên khi repo public. Không đổi mã chạy của server và extension.
+- **Chi phí:** 0 USD cho các dịch vụ trên khi repo public.

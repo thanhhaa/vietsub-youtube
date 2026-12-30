@@ -197,7 +197,7 @@ Phát hiện lỗ hổng bảo mật: báo riêng tư theo [`SECURITY.md`](SECUR
 
 | Kiểm tra | Cho biết | Không cho biết |
 |---|---|---|
-| [CI](https://github.com/thanhhaa/vietsub-youtube/actions/workflows/ci.yml) | Test của server và extension đạt trên Windows, macOS và Linux, gồm lưu và xoá key giả trong kho key thật của hệ điều hành | Không tìm lỗ hổng |
+| [CI](https://github.com/thanhhaa/vietsub-youtube/actions/workflows/ci.yml) | Test của server và extension đạt trên Windows, macOS và Linux, gồm lưu và xoá key giả trong kho key thật của hệ điều hành; test của Worker `cloud/` đạt trên Linux | Không tìm lỗ hổng |
 | [CodeQL](https://github.com/thanhhaa/vietsub-youtube/actions/workflows/codeql.yml) (GitHub) | Mã Python, JavaScript và workflow được phân tích ở mỗi pull request, mỗi lần đẩy lên `main` và hằng tuần | Badge xanh chỉ nói lần quét đã chạy xong, không nói là không có cảnh báo |
 | [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/thanhhaa/vietsub-youtube) | Điểm quy trình của repo: quyền workflow, ghim phụ thuộc, bảo vệ nhánh… kèm lý do từng mục | Không chấm chất lượng hay độ an toàn của mã |
 
