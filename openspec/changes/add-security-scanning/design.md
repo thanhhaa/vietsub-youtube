@@ -119,4 +119,4 @@ Middleware từ chối (400) mọi `Host` ngoài `127.0.0.1`, `localhost`, `[::1
 ## Migration Plan
 
 1. Xong `add-cross-platform-key-store`. 2. Nhóm 1–2 khi còn private; viết lại lịch sử và tạo lại repo (D146) trước nhóm 2. 3. Người bảo trì chuyển public. 4. Nhóm 3–4. 5. Task
-5.1, 5.2 làm được bất cứ lúc nào sau bước 1; 5.3 chạy sau khi `add-voice-sub` merge để thử tay Windows một lần cho cả hai. Quay lại: gỡ workflow và badge được; việc công khai thì không.
+5.1 làm được bất cứ lúc nào sau bước 1; phần chạy thử chuyển sang `test-windows-manually`. Quay lại: gỡ workflow và badge được; việc công khai thì không.
