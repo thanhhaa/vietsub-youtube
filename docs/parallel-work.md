@@ -20,7 +20,7 @@ Vậy thứ cần giảm là phiên dài và việc đọc nguyên file vào phi
    `tasks.md` và `design.md` là nơi bàn giao, không dùng lại phiên cũ để nhớ.
 3. **Review và archive** một phiên mới, để đọc diff bằng con mắt mới.
 4. Context quá khoảng 150K token (xem bằng `/context`) thì dừng ở ranh giới task gần nhất rồi `/clear`.
-5. Nghỉ quá một giờ thì mở phiên mới và `/opsx:apply <change>`, đừng `--resume` phiên dài.
+5. Nghỉ quá một giờ thì mở phiên mới và `/openspec-apply-change <change>`, đừng `--resume` phiên dài.
 
 ## Dùng agent nào
 

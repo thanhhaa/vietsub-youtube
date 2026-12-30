@@ -1,6 +1,6 @@
 ---
 name: change-implementer
-description: Làm trọn MỘT nhóm task của một change OpenSpec (code + test của nhóm đó) trong worktree được chỉ định, trả về tóm tắt ngắn. Dùng khi /opsx:apply gặp nhóm từ khoảng 3 task trở lên, hoặc khi phần server và phần extension làm được song song.
+description: Làm trọn MỘT nhóm task của một change OpenSpec (code + test của nhóm đó) trong worktree được chỉ định, trả về tóm tắt ngắn. Dùng khi openspec-apply-change gặp nhóm từ khoảng 3 task trở lên, hoặc khi phần server và phần extension làm được song song.
 tools: Read, Edit, Write, Bash
 model: inherit
 color: blue
@@ -23,7 +23,7 @@ Giới hạn:
 - KHÔNG đọc hay sửa `.env*`; không gọi API trả phí; không đụng worktree khác.
 - Spec chưa rõ hoặc phải đổi hành vi so với spec: dừng và nêu câu hỏi, không tự quyết.
 
-Báo cáo cuối, tối đa khoảng 30 dòng, không dán nguyên file hay log dài:
+Báo cáo cuối để phiên chính đọc diff và quyết bước tiếp; chỉ gồm các mục sau, không dán nguyên file hay log dài:
 - Từng task: xong / chưa xong, kèm bằng chứng của mục "Xác minh" (tên test, kết quả).
 - File đã sửa, mỗi file một dòng.
 - Kết quả test nguyên văn dòng tổng kết. Test đỏ thì ghi rõ tên test và lỗi.
