@@ -552,6 +552,24 @@ def test_cli_uses_keychain_before_env(settings_factory: Any, monkeypatch: pytest
     assert s.provider_key("whisper") is not None  # OPENAI_API_KEY giả của conftest vẫn dùng được
 
 
+def test_cli_applies_chosen_transcriber(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scenario "Lệnh dòng lệnh" (add-transcriber-picker D211): `run` và `refresh-stale` dùng lựa chọn trong popup."""
+    from vietsub.user_settings import save_transcriber
+
+    default = ["deepgram", "revai", "assemblyai", "whisper"]
+    assert cli.with_keys(settings).transcribe_providers == default
+    save_transcriber(settings, "assemblyai")
+    chosen = ["assemblyai", "deepgram", "revai", "whisper"]
+    assert cli.with_keys(settings).transcribe_providers == chosen
+    assert settings.transcribe_providers == default
+
+    seen: list[list[str]] = []
+    for name in ("cmd_run", "cmd_refresh_stale"):
+        monkeypatch.setattr(cli, name, lambda s, *_, **__: (seen.append(s.transcribe_providers), 0)[1])
+    assert cli.main(["run", VID]) == 0 and cli.main(["refresh-stale", "--dry-run"]) == 0
+    assert seen == [chosen, chosen]
+
+
 # --- output UTF-8 (add-cross-platform-key-store D144) ------------------------------------------
 
 

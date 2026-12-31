@@ -1,7 +1,7 @@
 // Chạy: cd extension && node --test
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { PROVIDERS, PROVIDER_IDS, isProvider } = require("../providers.js");
+const { PROVIDERS, PROVIDER_IDS, isProvider, transcriberLabel } = require("../providers.js");
 
 test("providers: đúng 5 dịch vụ, chỉ id/nhãn/loại key/ghi chú, không có URL", () => {
   assert.deepEqual([...PROVIDER_IDS], ["openai", "deepgram", "revai", "assemblyai", "google"]);
@@ -13,4 +13,9 @@ test("providers: đúng 5 dịch vụ, chỉ id/nhãn/loại key/ghi chú, khôn
     assert.ok(!/https?:/.test(JSON.stringify(p)));
   }
   assert.ok(isProvider("openai") && !isProvider("gemini") && !isProvider("whisper"));
+});
+
+test("transcriberLabel: nhãn như hàng key, thêm Whisper; tên lạ hiện nguyên tên", () => {
+  assert.deepEqual(["deepgram", "revai", "assemblyai", "whisper", "newasr"].map(transcriberLabel),
+    ["Deepgram", "Rev.ai", "AssemblyAI", "Whisper", "newasr"]);
 });

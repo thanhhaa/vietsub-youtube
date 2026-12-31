@@ -12,6 +12,8 @@
  * - Key dịch vụ AI và tra từ (remove-glossary-add-word-lookup D109, D110, D124): `getKeys`, `getPublicKey`,
  *   `putKey` (payload đã mã hoá ở popup), `deleteKey`, `verifyKey`, `lookup` — CHỈ tới server local.
  *   Extension không bao giờ gửi key kèm job hay tra từ, và không gọi thẳng dịch vụ AI nào.
+ * - Dịch vụ chép lời ưu tiên (add-transcriber-picker D213): `setTranscriber` lưu tên dịch vụ, hoặc `null` để về mặc định
+ *   của server — CHỈ tới server local, extension không lưu lựa chọn này.
  * - Voice sub (add-voice-sub D154): `getVoice` lấy giọng đọc của một câu, chỉ gửi ID video và số thứ tự câu — CHỈ tới
  *   server local.
  * Payload được kiểm tra trước khi gọi mạng.
@@ -32,6 +34,7 @@
   const VOICE_TIMEOUT_MS = 45000; // server gọi Google tối đa hai lần, mỗi lần 20 giây (D161)
   const MAX_PAYLOAD_CHARS = 4096;
   const MODEL_RE = /^[A-Za-z0-9._:-]{1,64}$/;
+  const TRANSCRIBER_RE = /^[a-z0-9_-]{1,32}$/;
 
   const Providers = root.VietsubProviders || (typeof require === "function" ? require("./providers.js") : null);
   const Langs = root.VietsubLangs || (typeof require === "function" ? require("./langs.js") : null);
@@ -117,6 +120,12 @@
     if (!Providers.isProvider(provider)) throw new ApiError("invalid", `Dịch vụ không hỗ trợ: ${String(provider)}`);
   }
 
+  /** Tên dịch vụ chép lời, hoặc `null` (mặc định của server). Danh sách tên hợp lệ do server quyết định (D213). */
+  function checkTranscriber(name) {
+    if (name === null || (typeof name === "string" && TRANSCRIBER_RE.test(name))) return;
+    throw new ApiError("invalid", `Dịch vụ chép lời không hợp lệ: ${String(name)}`);
+  }
+
   /** Payload key đã mã hoá ở popup (D124): ba chuỗi base64, không trường nào khác. */
   function checkEncryptedKey(payload) {
     const fields = ["wrapped_key", "iv", "ciphertext"];
@@ -183,7 +192,7 @@
 
     /**
      * Chrome không gửi `Origin` cho GET/PUT/DELETE từ service worker có host_permissions, nên extension tự xưng bằng
-     * `X-Vietsub-Extension: <id>` để qua kiểm tra D125 của `/keys*`, `/lookup` và `/subs/{id}/voice`.
+     * `X-Vietsub-Extension: <id>` để qua kiểm tra D125 của `/keys*`, `/transcriber`, `/lookup` và `/subs/{id}/voice`.
      */
     function requestHeaders(hasBody) {
       const headers = {};
@@ -258,6 +267,7 @@
       putKey: (provider, payload) => request(`/keys/${provider}`, { method: "PUT", body: payload }),
       deleteKey: (provider) => request(`/keys/${provider}`, { method: "DELETE" }),
       verifyKey: (provider) => request(`/keys/${provider}/verify`, { method: "POST", timeout: VERIFY_TIMEOUT_MS }),
+      setTranscriber: (name) => request("/transcriber", { method: "PUT", body: { provider: name } }),
       lookup: (body) => request("/lookup", { method: "POST", body, timeout: LOOKUP_TIMEOUT_MS }),
       getVoice: (videoId, sid) =>
         request(`/subs/${encodeURIComponent(videoId)}/voice`, { method: "POST", body: { sid }, timeout: VOICE_TIMEOUT_MS }),
@@ -358,6 +368,10 @@
         checkProvider(provider);
         return local.verifyKey(provider);
       },
+      setTranscriber(name) {
+        checkTranscriber(name);
+        return local.setTranscriber(name);
+      },
       lookup(req) {
         return local.lookup(lookupBody(req));
       },
@@ -416,6 +430,9 @@
           break;
         case "verifyKey":
           result = await client.verifyKey(msg.provider);
+          break;
+        case "setTranscriber":
+          result = await client.setTranscriber(msg.provider);
           break;
         case "lookup":
           result = await client.lookup(msg.request);

@@ -31,7 +31,8 @@ ngắt câu sai. Vietsub làm khác:
 - **Kiểm tra bản dịch** bằng code ($0, không gọi model): phát hiện từ tiếng Anh sót lại, chữ ngôn ngữ khác, mất nhãn
   người nói, độ dài bất thường… rồi dịch lại từng câu ngay trên trang video. Thao tác tốn phí luôn cần bấm **Accept**.
 - **Video không có phụ đề**: tải audio và chép lời qua API (Deepgram, Rev.ai, AssemblyAI hoặc OpenAI Whisper, tự
-  chuyển dịch vụ khi thiếu key hay hết credit; máy không cần GPU), có thời gian từng từ để ngắt câu chính xác.
+  chuyển dịch vụ khi thiếu key hay hết credit; máy không cần GPU), có thời gian từng từ để ngắt câu chính xác. Dịch vụ
+  thử đầu tiên chọn được ở tab **Dịch vụ AI** của popup.
 
 ### Thành phần
 
@@ -103,6 +104,9 @@ Tạo `server/.env` với quyền `600` (Windows: tạo file bằng editor) và 
 Key nhập ở tab **Dịch vụ AI** của popup (khuyên dùng; server cất vào kho key của hệ điều hành). Cách cũ vẫn dùng được: thêm
 `OPENAI_API_KEY=sk-...` vào `server/.env` (chi tiết và các lưu ý an toàn: [`docs/api-key.md`](docs/api-key.md)). Nếu
 có cả hai, server dùng key trong kho key.
+
+Có key của nhiều dịch vụ chép lời thì chọn dịch vụ thử đầu tiên ở nhóm **Chép lời** của cùng tab, không cần sửa
+`server/.env` hay khởi động lại server (xem [`extension/README.md`](extension/README.md#dịch-vụ-ai)).
 
 Các biến tuỳ chọn (model, ngưỡng cảnh báo chi phí, thư mục xuất, đồng bộ Cloudflare…) liệt kê trong
 [`server/.env.example`](server/.env.example) và [`server/README.md`](server/README.md).

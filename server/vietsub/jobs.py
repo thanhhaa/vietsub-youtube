@@ -21,6 +21,7 @@ from vietsub.config import Settings
 from vietsub.key_store import KeyStore, redact, resolved_settings
 from vietsub.llm import openai_error_message
 from vietsub.models import JobKind, JobStatus
+from vietsub.user_settings import with_user_choice
 
 log = logging.getLogger(__name__)
 
@@ -65,9 +66,14 @@ Runner = Callable[[str, str | None, RunCallbacks], float]
 ReviewRunner = Callable[[JobSpec, RunCallbacks], float]
 
 
-def job_settings(settings: Settings, store: KeyStore | None) -> Settings:
-    """Key của mọi dịch vụ chụp một lần lúc job bắt đầu: kho key → `.env` (D117)."""
+def _with_store_keys(settings: Settings, store: KeyStore | None) -> Settings:
     return resolved_settings(store, settings) if store is not None else settings
+
+
+def job_settings(settings: Settings, store: KeyStore | None) -> Settings:
+    """Chụp một lần lúc job bắt đầu: key của mọi dịch vụ (kho key → `.env`, D117) và dịch vụ chép lời
+    người dùng đã chọn (D211)."""
+    return with_user_choice(_with_store_keys(settings, store))
 
 
 def default_runner(settings: Settings, store: KeyStore | None = None) -> Runner:
@@ -208,7 +214,8 @@ class JobManager:
     def _clean_error(self, exc: Exception) -> str:
         """Lỗi từ SDK có thể chứa một phần key: bỏ key trước khi lưu vào job/log (D117)."""
         try:
-            snapshot = job_settings(self.settings, self.key_store)
+            # chỉ cần key: không đọc `settings.json`, tránh lặp lại cảnh báo khi file hỏng
+            snapshot = _with_store_keys(self.settings, self.key_store)
         except Exception:  # noqa: BLE001 — kho key lỗi vẫn phải làm sạch theo mẫu
             snapshot = self.settings
         # `PipelineError` đã tự đổi; job dịch lại câu ném thẳng lỗi của SDK

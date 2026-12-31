@@ -57,7 +57,8 @@
     .gloss-notice { margin: 0; padding: 6px 12px; color: var(--warn); cursor: pointer; }
 
     /* ---------- tab Dịch vụ AI ---------- */
-    #panel-ai { grid-template-columns: 1fr 250px; }
+    /* Đủ chỗ khi có một thông báo; nhiều thông báo cùng lúc thì cuộn trong tab thay vì bị cắt ở mức 600px của Chrome. */
+    #panel-ai { grid-template-columns: 1fr 250px; max-height: 531px; padding-bottom: 1px; overflow-y: auto; }
     .keys-notice { margin: 0 0 8px 10px; color: var(--warn); white-space: pre-line; }
     .key-kind { font-weight: 400; }
     .key-status { max-width: 250px; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
@@ -70,6 +71,10 @@
     .key-toggle { padding: 3px 8px; }
     .key-msg { margin: 4px 0 0; }
     .ai-model { width: 130px; }
+    .transcriber-select { width: 100%; margin: 4px 0; text-overflow: ellipsis; }
+    .transcriber-select:disabled { opacity: 0.5; cursor: default; }
+    #transcriber-warn { color: var(--warn); }
+    #transcriber-msg { color: var(--bad); overflow-wrap: anywhere; }
     .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
     /* ---------- thẻ video (D38) ---------- */
@@ -378,6 +383,22 @@
       </section>
     </div>
     <div class="col">
+      <!-- Dịch vụ chép lời thử đầu tiên; lưu ở server, server bản cũ thì ẩn cả nhóm (add-transcriber-picker D216) -->
+      <section id="transcriber-section">
+        <h2 class="group-title">CHÉP LỜI</h2>
+        <div class="group">
+          <div class="row">
+            <div class="row-main"><label class="label" for="transcriber">Dịch vụ thử đầu tiên</label></div>
+            <select id="transcriber" class="popup-select transcriber-select" disabled></select>
+            <p id="transcriber-order" class="hint" hidden></p>
+            <div role="status">
+              <p id="transcriber-warn" class="hint" hidden></p>
+              <p id="transcriber-msg" class="hint" hidden></p>
+            </div>
+            <p class="hint">Chỉ dùng cho video không có phụ đề tác giả. Video đã chép lời giữ nguyên.</p>
+          </div>
+        </div>
+      </section>
       <section>
         <h2 class="group-title">TRA TỪ</h2>
         <div class="group">
