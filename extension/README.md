@@ -23,7 +23,8 @@ Bấm biểu tượng extension. Popup rộng 760px, có ba tab ở header (nh�
 - **Phụ đề**: hai cột, cột trái là **thẻ video**, **File phụ đề** và **Server**, cột phải là **Hiển thị**,
   **Vị trí và nền** và **Voice sub** (công tắc, segmented control, thanh kéo kiểu macOS; tự theo chế độ sáng/tối của hệ điều hành).
 - **Glossary**: các từ bạn đã lưu (xem [Glossary của bạn](#glossary-của-bạn)).
-- **Dịch vụ AI**: key của OpenAI, Deepgram, Rev.ai, AssemblyAI, Google Cloud và cài đặt tra từ (xem [Dịch vụ AI](#dịch-vụ-ai)).
+- **Dịch vụ AI**: key của OpenAI, Deepgram, Rev.ai, AssemblyAI, Google Cloud, dịch vụ chép lời thử đầu tiên và cài đặt
+  tra từ (xem [Dịch vụ AI](#dịch-vụ-ai)).
 
 Nút **⟳ Tải lại trang** nằm ở header, trước các tab, và chỉ hiện khi trang video được mở trước lúc extension được
 cài hoặc tải lại (trang chưa có content script).
@@ -283,8 +284,16 @@ Tab **Dịch vụ AI** của popup.
   - **Xoá** gỡ key khỏi kho key. Key đặt trong `server/.env` vẫn dùng được nhưng không có nút Xoá.
   - Máy chạy server không có kho key (vd. Linux chưa cài Secret Service): tab nêu cách khắc phục và khoá nút **Lưu**;
     **Kiểm tra** vẫn dùng được với key trong `server/.env`.
+- **Chép lời**: chọn dịch vụ thử đầu tiên cho video không có phụ đề tác giả, hoặc **Mặc định của server**. Các dịch vụ còn
+  lại vẫn dự phòng, dòng **Thứ tự thử** hiện thứ tự đang dùng.
+  - Danh sách chỉ gồm dịch vụ có trong `VIETSUB_TRANSCRIBE_PROVIDERS` của server. Dịch vụ chưa có key hiện "chưa có key"
+    và không chọn được; lưu key ở hàng tương ứng (Whisper dùng key OpenAI) thì chọn được ngay.
+  - Xoá key của dịch vụ đang chọn thì lựa chọn vẫn giữ, tab báo dịch vụ kế tiếp có key sẽ được dùng.
+  - Lựa chọn lưu ở server (`PUT /transcriber`), không lưu trong extension; có hiệu lực từ video xử lý sau đó, không cần
+    khởi động lại server. Video đã chép lời giữ nguyên. Không lưu được thì ô chọn về giá trị cũ kèm lý do.
+  - Server bản cũ chưa hỗ trợ thì nhóm này ẩn đi.
 - **Tra từ**: ngôn ngữ đích (hiện có tiếng Việt) và model (để trống là dùng model mặc định của server).
-- Server tắt thì tab báo cần chạy server và khoá mọi nút. Server từ chối extension (thiếu hoặc sai
+- Server tắt thì tab báo cần chạy server, khoá mọi nút và ô chọn dịch vụ chép lời. Server từ chối extension (thiếu hoặc sai
   `VIETSUB_EXTENSION_ID`) thì tab hiện đúng dòng cần thêm vào `server/.env`.
 
 ## Bảng "Kiểm tra bản dịch"
@@ -340,7 +349,7 @@ Trong khi video đang có job (dịch, dịch lại), server từ chối thao t�
 - `popup.html/js` — ba tab (`popup-tabs.js`); tab Phụ đề: thẻ video của tab đang mở (hỏi content script), khối File phụ
   đề (bản nháp `srtDraft`, Áp dụng ghi `srt:<id>`), tuỳ chọn hiển thị (`chrome.storage.sync`), địa chỉ server
   (`chrome.storage.local`). `popup-glossary.js` — tab Glossary; `popup-keys.js` + `providers.js` — tab Dịch vụ AI
-  (mã hoá key bằng Web Crypto trước khi gửi).
+  (mã hoá key bằng Web Crypto trước khi gửi, chọn dịch vụ chép lời).
 - `ui.css` — token màu và thành phần kiểu macOS (nút, công tắc, segmented, thanh kéo) của popup.
 - `icons/` — icon của extension (xem mục [Icon](#icon)).
 

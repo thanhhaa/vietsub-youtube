@@ -44,11 +44,11 @@ tuỳ chọn, ví dụ:
 | `VIETSUB_TRANSCRIBE_MODEL` | `whisper-1` | model của dịch vụ `whisper` (cần timestamp, xem design D2) |
 | `DEEPGRAM_API_KEY`, `REVAI_ACCESS_TOKEN`, `ASSEMBLYAI_API_KEY` | (trống) | key của Deepgram, Rev.ai, AssemblyAI (không có tiền tố `VIETSUB_`, như `OPENAI_API_KEY`). Trống hoặc chỉ có khoảng trắng = chưa cấu hình |
 | `GOOGLE_TTS_API_KEY` | (trống) | key Google Cloud, **cần cho Voice sub** (không có tiền tố `VIETSUB_`). Trống hoặc chỉ có khoảng trắng = chưa cấu hình. Cách tạo và giới hạn key: [`docs/api-key.md`](../docs/api-key.md#7-key-google-cloud-cho-voice-sub) |
-| `VIETSUB_TRANSCRIBE_PROVIDERS` | `deepgram,revai,assemblyai,whisper` | thứ tự thử dịch vụ transcription, phân tách bằng dấu phẩy. Để trống = mặc định; tên lạ hoặc trùng → lỗi khi khởi động |
+| `VIETSUB_TRANSCRIBE_PROVIDERS` | `deepgram,revai,assemblyai,whisper` | dịch vụ transcription được phép dùng và thứ tự thử, phân tách bằng dấu phẩy. Để trống = mặc định; tên lạ hoặc trùng → lỗi khi khởi động. Dịch vụ chọn trong popup được thử trước ([mục 2.1](#21-dịch-vụ-transcription)) |
 | `VIETSUB_TRANSCRIBE_MAX_ATTEMPTS` | `5` | số lần gọi tối đa một request khi gặp lỗi tạm thời (chờ 5 s, 15 s, 45 s, 135 s giữa các lần) |
 | `VIETSUB_TRANSCRIBE_TIMEOUT_SECONDS` | `600` | thời gian chờ tối đa của mỗi request tới dịch vụ transcription |
 | `VIETSUB_ALLOW_AUTO_CAPTIONS` | `false` | cho phép dùng phụ đề tự sinh của YouTube thay vì transcription |
-| `VIETSUB_EXTENSION_ID` | (trống) | ID của extension (xem ở `chrome://extensions`). **Cần cho tab "Dịch vụ AI", tra từ và Voice sub**: endpoint `/keys*`, `/lookup` và `/subs/{id}/voice` chỉ nhận request từ đúng extension này, trống thì luôn 403 (`vietsub serve` cảnh báo). Phụ đề và bảng Kiểm tra không cần biến này. Cài lại extension từ thư mục khác thì ID đổi, phải sửa lại |
+| `VIETSUB_EXTENSION_ID` | (trống) | ID của extension (xem ở `chrome://extensions`). **Cần cho tab "Dịch vụ AI", tra từ và Voice sub**: endpoint `/keys*`, `/transcriber`, `/lookup` và `/subs/{id}/voice` chỉ nhận request từ đúng extension này, trống thì luôn 403 (`vietsub serve` cảnh báo). Phụ đề và bảng Kiểm tra không cần biến này. Cài lại extension từ thư mục khác thì ID đổi, phải sửa lại |
 | `VIETSUB_COST_WARN_USD` | `2.0` | in cảnh báo khi chi phí một video vượt ngưỡng (không chặn) |
 | `VIETSUB_EXPORT_DIR` | `~/Documents/Vietsub` | thư mục xuất: mỗi lần dịch xong / dịch lại câu, server ghi `en.srt`, `vi.srt`, `cues.json` vào `<thư mục>/<video_id>/` để mang sang máy khác mà không phải mở `~/.vietsub` (thư mục ẩn). Đặt trong Google Drive/OneDrive để máy kia có sẵn file. Để trống (`VIETSUB_EXPORT_DIR=`) để tắt |
 | `VIETSUB_R2_ACCOUNT_ID`, `VIETSUB_R2_ACCESS_KEY_ID`, `VIETSUB_R2_SECRET_ACCESS_KEY`, `VIETSUB_R2_BUCKET` | (trống) | đủ bốn biến thì bật đồng bộ lên Cloudflare, xem [`docs/cloud-dashboard.md`](../docs/cloud-dashboard.md). Có một phần thì đồng bộ vẫn tắt và `vietsub serve` cảnh báo tên biến còn thiếu |
@@ -59,7 +59,8 @@ Kiểm tra biến môi trường shell không ghi đè `.env`: `printenv OPENAI_
 ### 2.1 Dịch vụ transcription
 
 Video không có phụ đề tác giả được chép lời bằng dịch vụ đầu tiên dùng được trong
-`VIETSUB_TRANSCRIBE_PROVIDERS` (mặc định Deepgram → Rev.ai → AssemblyAI → Whisper):
+`VIETSUB_TRANSCRIBE_PROVIDERS` (mặc định Deepgram → Rev.ai → AssemblyAI → Whisper). Dịch vụ chọn trong popup, nếu có,
+được thử trước (xem [Chọn dịch vụ trong popup](#chọn-dịch-vụ-trong-popup)):
 
 | Dịch vụ | Key | Cách gửi | Giá ước tính (`pricing.yaml`) |
 |---|---|---|---|
@@ -86,14 +87,34 @@ Quy tắc:
   `missing_key` / `auth` / `no_credit`); `review.md` có dòng "Dịch vụ transcription". Chi phí audio tính theo giá của
   dịch vụ đã dùng.
 
-Đổi thứ tự hay thêm key **không** làm video đã chép lời bị coi là cũ. Muốn chép lại một video bằng dịch vụ mới:
+Đổi thứ tự, đổi lựa chọn trong popup hay thêm key **không** làm video đã chép lời bị coi là cũ. Muốn chép lại một video bằng dịch vụ mới:
 `uv run vietsub run <id> --force source` (tốn phí chép lời lẫn dịch lại).
 
 Quay về cách cũ (chỉ Whisper): đặt `VIETSUB_TRANSCRIBE_PROVIDERS=whisper`, không cần sửa code hay cache.
 
-Thử tự chuyển dịch vụ mà không sửa `.env`: biến môi trường của lệnh thắng `.env`, ví dụ
+Thử tự chuyển dịch vụ mà không sửa `.env`: biến môi trường của lệnh thắng `.env`, ví dụ (khi Deepgram được thử đầu
+tiên, tức popup để "Mặc định của server" hoặc chọn Deepgram)
 `DEEPGRAM_API_KEY=invalid uv run vietsub run <id> --force source` → `meta.json` ghi `deepgram: auth` và dùng dịch vụ kế
 tiếp.
+
+#### Chọn dịch vụ trong popup
+
+Nhóm **CHÉP LỜI** ở tab **Dịch vụ AI** chọn một dịch vụ để thử đầu tiên; các dịch vụ còn lại giữ thứ tự của
+`VIETSUB_TRANSCRIBE_PROVIDERS` và vẫn là dự phòng. Ví dụ chọn Rev.ai với thứ tự mặc định thì server thử Rev.ai →
+Deepgram → AssemblyAI → Whisper.
+
+- **Áp dụng**: mọi job bắt đầu sau lúc chọn, và lệnh `vietsub run`, `refresh-stale`; không cần khởi động lại server. Job
+  đang chạy giữ thứ tự lúc bắt đầu.
+- **Nơi lưu**: `settings.json` cạnh thư mục cache, mặc định `~/.vietsub/settings.json`, nội dung
+  `{"transcriber": "revai"}`. Đặt `VIETSUB_CACHE_DIR` ở nơi khác thì file này cũng nằm cạnh thư mục đó, nên lựa chọn cũ
+  không còn hiệu lực. Bỏ chọn trong popup hoặc xoá file thì server theo đúng `VIETSUB_TRANSCRIBE_PROVIDERS`.
+- **Quan hệ với `VIETSUB_TRANSCRIBE_PROVIDERS`**: biến này quyết định dịch vụ nào được phép, popup chỉ đưa một dịch vụ
+  trong đó lên đầu. Lựa chọn không còn trong danh sách, hoặc file hỏng, thì bị bỏ qua: log có cảnh báo kèm đường dẫn file,
+  job vẫn chạy theo thứ tự của biến. Lần chọn kế tiếp trong popup ghi lại file.
+- **Ép dùng đúng một dịch vụ**: chỉ liệt kê dịch vụ đó, ví dụ `VIETSUB_TRANSCRIBE_PROVIDERS=whisper`. Chỉ đổi thứ tự trong
+  biến thì chưa đủ: `deepgram,revai` mà popup đang chọn Rev.ai thì Rev.ai vẫn được thử trước.
+- **Có thể trả phí hai lần**: job Rev.ai hoặc AssemblyAI đã gửi audio rồi bị dừng giữa chừng, sau đó chọn dịch vụ khác
+  (hoặc đổi thứ tự trong biến) và chạy lại, thì audio được gửi tới dịch vụ mới và tính phí lần nữa.
 
 ## 3. Dùng bằng dòng lệnh
 
@@ -227,11 +248,12 @@ Các endpoint dưới đây chỉ nhận request từ đúng extension có ID tr
 
 | Method | Path | Mô tả | Chi phí |
 |---|---|---|---|
-| GET | `/keys` | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, key_store: {label, available}, default_lookup_model}`; `mask` = tối đa 6 ký tự đầu + `****` | $0 |
+| GET | `/keys` | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, key_store: {label, available}, default_lookup_model, transcriber}`; `mask` = tối đa 6 ký tự đầu + `****`; `transcriber` = `{selected, order, options: [{name, key_provider}]}`, `selected` là `null` khi theo đúng `VIETSUB_TRANSCRIBE_PROVIDERS` | $0 |
 | GET | `/keys/public-key` | `{public_key}` (SPKI base64, đổi sau mỗi lần server khởi động) | $0 |
 | PUT | `/keys/{provider}` | `{wrapped_key, iv, ciphertext}` → cất vào kho key; payload hỏng, `provider` lệch hoặc quá 5 phút → 400; lỗi kho key → 503 | $0 |
 | DELETE | `/keys/{provider}` | xoá mục trong kho key, trả trạng thái mới (về `.env` nếu có); lỗi kho key → 503 | $0 |
 | POST | `/keys/{provider}/verify` | gửi request đọc tới dịch vụ (OpenAI `GET /v1/models`, Deepgram `GET /v1/projects`, Rev.ai `GET …/account`, AssemblyAI `GET /v2/transcript?limit=1`, Google Cloud `GET /v1/voices`) → `{valid, reason, message}`; `reason`: `ok \| no_key \| invalid_key \| api_disabled \| no_credit \| rate_limit \| network \| error` | $0 |
+| PUT | `/transcriber` | `{provider}` (tên trong `transcriber.options`, hoặc `null` để bỏ chọn) → lưu dịch vụ chép lời ưu tiên, trả đối tượng `transcriber`; dịch vụ chưa có key vẫn lưu được; tên khác → 422; không ghi được file → 500 `{error: "settings_write_failed", message}` | $0 |
 | POST | `/lookup` | `{text, sentence, src: "en", tgt: "vi", model?}` → `{lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error: no_key \| invalid_key \| quota \| rate_limit \| timeout \| bad_response, message}` | tốn phí rất nhỏ (một request ngắn) |
 | POST | `/subs/{id}/voice` | `{sid}` → `{sid, mime, audio, cached, usage: {chars, cost_usd}}`; `audio` là base64, `null` khi câu không có lời; 404 khi video chưa dịch hoặc không có câu đó; lỗi → `{error: no_key \| invalid_key \| api_disabled \| no_credit \| rate_limit \| timeout \| bad_response, message}` | tốn phí theo số ký tự khi câu chưa có trong cache |
 

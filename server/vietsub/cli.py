@@ -358,10 +358,11 @@ RunFn = Callable[[Settings, str], PipelineResult]
 
 
 def with_keys(settings: Settings) -> Settings:
-    """Key cho lệnh dòng lệnh: kho key → `server/.env`, chụp một lần (D117)."""
+    """Key (kho key → `server/.env`, D117) và dịch vụ chép lời đã chọn (D211) cho lệnh dòng lệnh, chụp một lần."""
     from vietsub.key_store import make_key_store, resolved_settings
+    from vietsub.user_settings import with_user_choice
 
-    return resolved_settings(make_key_store(settings), settings)
+    return with_user_choice(resolved_settings(make_key_store(settings), settings))
 
 
 def _default_run(settings: Settings, video_id: str) -> PipelineResult:

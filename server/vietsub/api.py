@@ -16,13 +16,14 @@
 | GET  | /dashboard | trang HTML tĩnh liệt kê video, gọi `/videos` cùng origin; kèm CSP (D77, D82) |
 | POST | /lookup | `{text, sentence, src, tgt, model?}` → `{text, lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error, message}` (D110) |
 | POST | /subs/{video_id}/voice | `{sid}` → `{sid, mime, audio, cached, usage: {chars, cost_usd}}`: giọng đọc của một câu, `audio` là base64 hoặc `null` khi câu không có lời; lỗi → `{error, message}`; 404 câu lạ hoặc chưa dịch (add-voice-sub D154) |
-| GET  | /keys | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, key_store: {label, available}, default_lookup_model}` — không bao giờ có key đầy đủ (D108, D141) |
+| GET  | /keys | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, key_store: {label, available}, default_lookup_model, transcriber}` — không bao giờ có key đầy đủ (D108, D141); `transcriber`: `{selected, order, options: [{name, key_provider}]}` (add-transcriber-picker D213) |
 | GET  | /keys/public-key | `{public_key}`: RSA 3072 SPKI base64 để popup mã hoá key (D124); khoá chỉ trong bộ nhớ, đổi sau mỗi lần khởi động (D138) |
 | PUT  | /keys/{provider} | `{wrapped_key, iv, ciphertext}` → cất vào kho key của hệ điều hành, trả trạng thái; payload hỏng → 400; lỗi kho key → 503 |
 | DELETE | /keys/{provider} | xoá mục trong kho key (key trong `server/.env` không xoá được), trả trạng thái; lỗi kho key → 503 |
 | POST | /keys/{provider}/verify | gửi request đọc tới dịch vụ bằng key đang dùng → `{valid, reason, message, status}` (D109) |
+| PUT  | /transcriber | `{provider}` (tên hoặc `null` = bỏ chọn) → lưu dịch vụ chép lời ưu tiên, trả đối tượng `transcriber`; 422 tên ngoài `VIETSUB_TRANSCRIBE_PROVIDERS`; không ghi được → 500 `{error: "settings_write_failed", message}` (D212, D213) |
 
-Endpoint `/keys*`, `/lookup` và `/subs/{video_id}/voice` chỉ nhận request có
+Endpoint `/keys*`, `/transcriber`, `/lookup` và `/subs/{video_id}/voice` chỉ nhận request có
 `Origin: chrome-extension://<extension_id>`, hoặc (Chrome không gửi `Origin` cho GET/PUT/DELETE của extension) không có
 `Origin` nhưng có `X-Vietsub-Extension: <extension_id>` và không cùng origin với server (D125); không thì 403
 `{error: "extension_id_missing" | "forbidden_origin", message}`. Lỗi kho key: 503
@@ -54,7 +55,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from vietsub import __version__
 from vietsub.cache import VideoCache, read_json
-from vietsub.config import Settings
+from vietsub.config import PROVIDER_KEY_ENV, Settings
 from vietsub.downloads import DOWNLOAD_MEDIA_TYPES, content_disposition, download_filename
 from vietsub.ids import is_valid_video_id
 from vietsub.asr_base import HttpRequest
@@ -65,6 +66,7 @@ from vietsub.key_store import KeyStore, KeyStoreError, make_key_store, now_iso
 from vietsub import key_store as ks
 from vietsub import providers
 from vietsub.transport_crypto import EncryptedKey, TransportError, TransportKeys
+from vietsub.user_settings import SettingsWriteError, effective_order, load_transcriber, save_transcriber
 from vietsub.library import VideoLibrary, list_videos
 from vietsub.pipeline import parse_force
 from vietsub.resegment import with_sentence_ids
@@ -152,6 +154,12 @@ class AllowRequest(BaseModel):
     word: str
 
 
+class TranscriberRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str | None  # bắt buộc có trường; `null` = theo thứ tự cấu hình (D213)
+
+
 def _check_video_id(video_id: str) -> None:
     if not is_valid_video_id(video_id):
         raise HTTPException(status_code=422, detail=f"ID video không hợp lệ: {video_id!r}")
@@ -220,6 +228,12 @@ def create_app(
     async def key_store_error(request: Request, exc: KeyStoreError) -> JSONResponse:
         """D141: `key_store_unavailable` (không có kho) hoặc `key_store_error` (bị khoá, từ chối, báo lỗi)."""
         return JSONResponse({"error": exc.code, "message": str(exc)}, status_code=503)
+
+    @app.exception_handler(SettingsWriteError)
+    async def settings_write_error(request: Request, exc: SettingsWriteError) -> JSONResponse:
+        """D212: không lưu được `settings.json`."""
+        log.warning("%s", exc)
+        return JSONResponse({"error": "settings_write_failed", "message": str(exc)}, status_code=500)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -437,13 +451,31 @@ def create_app(
     def _status(provider: str) -> dict[str, Any]:
         return ks.status(store, settings, provider).model_dump()
 
+    key_provider = {env: name for name, env in ks.ENV_NAMES.items()}  # `whisper` dùng key của `openai` (D214)
+
+    def _transcriber() -> dict[str, Any]:
+        order = settings.transcribe_providers
+        selected = load_transcriber(settings)
+        return {"selected": selected, "order": effective_order(order, selected),
+                "options": [{"name": n, "key_provider": key_provider[PROVIDER_KEY_ENV[n]]} for n in order]}
+
     @app.get("/keys", dependencies=extension_only)
     def get_keys() -> dict[str, Any]:
         return {"keys": [row.model_dump() for row in ks.status_all(store, settings)],
                 "dedicated_python": ks.dedicated_python_status(),
                 "key_store": {"label": store.label, "available": store.available},
                 # model tra từ khi request không chỉ định (placeholder của ô model trong popup)
-                "default_lookup_model": settings.translate_model}
+                "default_lookup_model": settings.translate_model,
+                "transcriber": _transcriber()}
+
+    @app.put("/transcriber", dependencies=extension_only)
+    def put_transcriber(req: TranscriberRequest) -> dict[str, Any]:
+        """Áp dụng cho job và lệnh dòng lệnh bắt đầu sau đó; dịch vụ chưa có key vẫn lưu được (D213)."""
+        try:
+            save_transcriber(settings, req.provider)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return _transcriber()
 
     @app.get("/keys/public-key", dependencies=extension_only)
     def get_public_key() -> dict[str, str]:

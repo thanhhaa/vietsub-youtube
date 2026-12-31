@@ -425,6 +425,38 @@ test("key và tra từ: URL, method, body đúng, chỉ tới server đã cấu 
   assert.ok(fetch.calls.every((x) => x.url.startsWith("http://localhost:9000/")));
 });
 
+test("setTranscriber: PUT /transcriber kèm tên dịch vụ hoặc null, trả nguyên phản hồi của server", async () => {
+  const reply = { selected: "revai", order: ["revai", "whisper"], options: [] };
+  const fetch = fakeFetch({ "PUT /transcriber": () => jsonResponse(200, reply) });
+  const c = client(fetch, "http://localhost:9000");
+  assert.deepEqual(await handleMessage(c, { type: "setTranscriber", provider: "revai" }), { ok: true, result: reply });
+  // tên do server quyết định: `whisper` không phải tên key nhưng là tên dịch vụ chép lời
+  for (const provider of ["whisper", null]) assert.equal((await handleMessage(c, { type: "setTranscriber", provider })).ok, true);
+  assert.deepEqual(fetch.calls.map((x) => [x.key, x.body]), [
+    ["PUT /transcriber", { provider: "revai" }],
+    ["PUT /transcriber", { provider: "whisper" }],
+    ["PUT /transcriber", { provider: null }],
+  ]);
+});
+
+test("setTranscriber: không phải chuỗi tên hoặc null → invalid, không gọi fetch", async () => {
+  const fetch = fakeFetch({});
+  const c = client(fetch);
+  for (const provider of [undefined, "", " ", "../jobs", "Rev.ai", "x".repeat(33), 1, true, ["revai"], { name: "revai" }]) {
+    const res = await handleMessage(c, { type: "setTranscriber", provider });
+    assert.equal(res.ok, false, String(provider));
+    assert.equal(res.error.kind, "invalid", String(provider));
+  }
+  assert.equal(fetch.calls.length, 0);
+});
+
+test("setTranscriber: server không ghi được file → giữ mã và thông báo", async () => {
+  const fetch = fakeFetch({ "PUT /transcriber": () => jsonResponse(500, { error: "settings_write_failed", message: "Không lưu được cài đặt vào settings.json" }) });
+  const res = await handleMessage(client(fetch), { type: "setTranscriber", provider: "revai" });
+  assert.deepEqual(res.error, { kind: "http", message: "Không lưu được cài đặt vào settings.json", status: 500, serverUrl: DEFAULT_SERVER_URL,
+    code: "settings_write_failed" });
+});
+
 test("tra từ không có model → body không có model (server dùng model mặc định)", async () => {
   const fetch = fakeFetch({ "POST /lookup": () => jsonResponse(200, {}) });
   await client(fetch).lookup({ text: "loss", sentence: "s", src: "en", tgt: "vi", model: "  " });

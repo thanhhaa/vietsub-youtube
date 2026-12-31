@@ -4,7 +4,7 @@ Test đơn vị của server tự đặt header `Origin`, nên không phát hi�
 `Origin`** cho GET/PUT/DELETE từ service worker có `host_permissions`, chỉ POST có. Test này:
 
 1. chạy `extension/api.js` thật bằng Node, ghi lại request (method, path, headers, body) mà nó tạo cho mọi thao tác
-   key, tra từ và tạo giọng đọc;
+   key, chọn dịch vụ chép lời, tra từ và tạo giọng đọc;
 2. thêm header theo đúng cách Chrome làm (`CHROME_ADDS_ORIGIN_FOR`);
 3. gửi lại vào server và đòi không có request nào bị 403.
 
@@ -54,6 +54,7 @@ const payload = { wrapped_key: "AAAA", iv: "AAAA", ciphertext: "AAAA" };
   await c.putKey("revai", payload);
   await c.verifyKey("revai");
   await c.deleteKey("revai");
+  await c.setTranscriber("revai");
   await c.lookup({ text: "loss", sentence: "We minimize the loss.", src: "en", tgt: "vi" });
   await c.getVoice("abcdefghijk", 12);
   process.stdout.write(JSON.stringify(calls));
@@ -115,6 +116,28 @@ def test_without_extension_header_get_is_rejected(client: TestClient) -> None:
         if send(client, c, headers) == 403:
             rejected.add(c["method"])
     assert rejected == {"GET", "PUT", "DELETE"}
+
+
+def test_set_transcriber_request_is_accepted_by_server(client: TestClient) -> None:
+    """Request `setTranscriber` thật của api.js (PUT, Chrome không gửi `Origin`) lưu được lựa chọn; trang web khác và request
+    thiếu header tự xưng bị 403, lựa chọn đã lưu không đổi (add-transcriber-picker D213, D215)."""
+    [call] = [c for c in extension_requests() if c["path"] == "/transcriber"]
+    assert call["method"] == "PUT" and call["body"] == {"provider": "revai"}
+    headers = as_chrome_sends(call)
+    assert "Origin" not in headers
+
+    def selected() -> str | None:
+        name: str | None = client.get("/keys", headers=headers).json()["transcriber"]["selected"]
+        return name
+
+    assert selected() is None
+    assert send(client, call, {**headers, "Origin": "https://example.com"}) == 403
+    assert send(client, call, {k: v for k, v in headers.items() if k != "X-Vietsub-Extension"}) == 403
+    assert selected() is None
+    assert send(client, call, headers) == 200
+    assert selected() == "revai"
+    assert send(client, {**call, "body": {"provider": None}}, headers) == 200
+    assert selected() is None
 
 
 def test_get_voice_request_is_accepted_by_server(settings_factory: SettingsFactory) -> None:

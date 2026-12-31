@@ -48,6 +48,14 @@ function fakeBackground(opts = {}) {
   // như api.js trả khi server phản hồi 503 {error, message}
   const storeError = (code) => ({ ok: false, error: { kind: "http", status: 503, code, message: STORE_MESSAGES[code] } });
   const ids = PROVIDER_IDS;
+  // Dịch vụ chép lời (D213): `opts.transcribers` là thứ tự trong server/.env; null = server bản cũ
+  const names = opts.transcribers === undefined ? ["deepgram", "revai", "assemblyai", "whisper"] : opts.transcribers;
+  const choice = { selected: opts.selected || null };
+  const transcriber = () => ({
+    selected: choice.selected,
+    order: choice.selected ? [choice.selected, ...names.filter((n) => n !== choice.selected)] : names,
+    options: names.map((name) => ({ name, key_provider: name === "whisper" ? "openai" : name })),
+  });
   async function send(msg) {
     sent.push(structuredClone(msg));
     if (opts.down) return { ok: false, error: { kind: "unreachable", message: "down" } };
@@ -56,7 +64,13 @@ function fakeBackground(opts = {}) {
       case "getKeys":
         return { ok: true, result: { keys: ids.map(status), dedicated_python: opts.dedicated === undefined ? true : opts.dedicated,
           ...(opts.keyStore === null ? {} : { key_store: opts.keyStore || { label: "macOS Keychain", available: true } }),
+          ...(names ? { transcriber: transcriber() } : {}),
           default_lookup_model: "gpt-5.4-mini" } };
+      case "setTranscriber":
+        if (opts.pickGate) await opts.pickGate;
+        if (opts.pickError) return { ok: false, error: opts.pickError };
+        choice.selected = msg.provider;
+        return { ok: true, result: transcriber() };
       case "getPublicKey":
         return { ok: true, result: { public_key: PAIR.spki } };
       case "putKey": {
@@ -83,7 +97,7 @@ function fakeBackground(opts = {}) {
         return { ok: false, error: { kind: "invalid", message: msg.type } };
     }
   }
-  return { send, sent, store };
+  return { send, sent, store, choice };
 }
 
 function setup(opts = {}) {
@@ -95,11 +109,24 @@ function setup(opts = {}) {
     model: fakeDocument.createElement("input"),
     modelMsg: fakeDocument.createElement("p"),
     storeLabel: fakeDocument.createElement("span"),
+    transcriber: {
+      section: fakeDocument.createElement("section"),
+      select: fakeDocument.createElement("select"),
+      order: fakeDocument.createElement("p"),
+      warn: fakeDocument.createElement("p"),
+      msg: fakeDocument.createElement("p"),
+    },
   };
   const storage = memoryStorage(opts.storage);
   const tab = createKeysTab({ doc: fakeDocument, els, send: bg.send, storage, crypto: globalThis.crypto, extensionId: EXT_ID });
   const row = (p) => tab.rows.get(p);
-  return { bg, els, storage, tab, row };
+  const pick = els.transcriber;
+  /** Người dùng đổi ô chọn: đặt giá trị rồi phát `change` như trình duyệt. */
+  const choose = (value) => {
+    pick.select.value = value;
+    return pick.select.dispatch("change");
+  };
+  return { bg, els, storage, tab, row, pick, choose };
 }
 
 test("encryptKey: định dạng Web Crypto, giải mã ra đúng {provider, key, ts}", async () => {
@@ -356,6 +383,206 @@ test("aiSettings: mặc định Tiếng Việt là lựa chọn duy nhất, mode
 test("statusText: nguồn và kết quả kiểm tra", () => {
   assert.equal(statusText(null).text, "Chưa có");
   assert.equal(statusText({ present: true, source: "keychain", mask: "sk-pro****" }).text, "Đã lưu · sk-pro****");
+});
+
+// --- add-transcriber-picker 2.2: nhóm "CHÉP LỜI" (D213–D216) ------------------------------------------------------
+
+const ALL_KEYS = { openai: "sk-env-0123456789", deepgram: "dg-env-123456789", revai: "rv-env-123456789", assemblyai: "aai-env-12345678" };
+const without = (...names) => Object.fromEntries(Object.entries(ALL_KEYS).filter(([p]) => !names.includes(p)));
+const choices = (pick) => pick.select.children.map((o) => [o.value, o.textContent, o.disabled]);
+const DEFAULT_ORDER = "Thứ tự thử: Deepgram → Rev.ai → AssemblyAI → Whisper";
+const REVAI_ORDER = "Thứ tự thử: Rev.ai → Deepgram → AssemblyAI → Whisper";
+
+test("Chép lời, chưa chọn gì: 'Mặc định của server' và bốn dịch vụ theo thứ tự server", async () => {
+  const { tab, pick } = setup({ env: ALL_KEYS });
+  await tab.refresh();
+  assert.equal(pick.section.hidden, false);
+  assert.equal(pick.select.disabled, false);
+  assert.equal(pick.select.value, "");
+  assert.deepEqual(choices(pick), [["", "Mặc định của server", false], ["deepgram", "Deepgram", false], ["revai", "Rev.ai", false],
+    ["assemblyai", "AssemblyAI", false], ["whisper", "Whisper", false]]);
+  assert.equal(pick.order.textContent, DEFAULT_ORDER);
+  assert.equal(pick.order.hidden, false);
+  assert.equal(pick.warn.hidden, true);
+  assert.equal(pick.msg.hidden, true);
+});
+
+test("Chép lời, chọn Rev.ai: lưu ngay ở server, hiện thứ tự mới, mở lại vẫn thấy, storage trống", async () => {
+  const { tab, pick, choose, bg, storage } = setup({ env: ALL_KEYS });
+  await tab.refresh();
+  await choose("revai");
+  assert.deepEqual(bg.sent.at(-1), { type: "setTranscriber", provider: "revai" });
+  assert.equal(pick.select.value, "revai");
+  assert.equal(pick.select.disabled, false);
+  assert.equal(pick.order.textContent, REVAI_ORDER);
+  await tab.refresh();
+  assert.equal(pick.select.value, "revai");
+  assert.deepEqual(storage.data, {});
+});
+
+test("Chép lời, quay về mặc định: gửi null, thứ tự trở lại như cấu hình", async () => {
+  const { tab, pick, choose, bg } = setup({ env: ALL_KEYS, selected: "revai" });
+  await tab.refresh();
+  assert.equal(pick.select.value, "revai");
+  assert.equal(pick.order.textContent, REVAI_ORDER);
+  await choose("");
+  assert.deepEqual(bg.sent.at(-1), { type: "setTranscriber", provider: null });
+  assert.equal(bg.choice.selected, null);
+  assert.equal(pick.select.value, "");
+  assert.equal(pick.order.textContent, DEFAULT_ORDER);
+});
+
+test("Chép lời, chưa có key OpenAI: mục Whisper ghi 'chưa có key' và không chọn được", async () => {
+  const { tab, pick } = setup({ env: without("openai") });
+  await tab.refresh();
+  assert.deepEqual(choices(pick).filter(([, , off]) => off), [["whisper", "Whisper · chưa có key", true]]);
+});
+
+test("Chép lời, cấu hình chỉ cho hai dịch vụ: đúng hai mục, đúng thứ tự", async () => {
+  const { tab, pick } = setup({ env: ALL_KEYS, transcribers: ["assemblyai", "deepgram"] });
+  await tab.refresh();
+  assert.deepEqual(choices(pick).map(([v]) => v), ["", "assemblyai", "deepgram"]);
+  assert.equal(pick.order.textContent, "Thứ tự thử: AssemblyAI → Deepgram");
+});
+
+test("Chép lời, thứ tự hiện ra lấy nguyên từ `order` của server, không tính lại ở popup", async () => {
+  const { tab, bg, els } = setup({ env: ALL_KEYS });
+  const odd = { selected: "revai", order: ["whisper", "revai"], options: [{ name: "revai", key_provider: "revai" }] };
+  const custom = createKeysTab({ doc: fakeDocument, els, storage: memoryStorage(), crypto: globalThis.crypto,
+    send: async (msg) => {
+      const res = await bg.send(msg);
+      return { ...res, result: { ...res.result, transcriber: odd } };
+    } });
+  await tab.refresh();
+  await custom.refresh();
+  assert.equal(els.transcriber.order.textContent, "Thứ tự thử: Whisper → Rev.ai");
+});
+
+test("Chép lời, xoá key của dịch vụ đang chọn: ô chọn giữ Rev.ai, báo ngay dịch vụ kế tiếp có key", async () => {
+  const { tab, row, pick, bg } = setup({ env: without("revai", "deepgram"), selected: "revai" });
+  await tab.refresh();
+  row("revai").input.value = "rv-chain-key-000";
+  await row("revai").save.dispatch("click");
+  assert.equal(pick.warn.hidden, true);
+  const before = bg.sent.length;
+  await row("revai").del.dispatch("click");
+  assert.deepEqual(bg.sent.slice(before).map((m) => m.type), ["deleteKey"]); // không cần thêm request
+  assert.equal(pick.select.value, "revai");
+  assert.deepEqual(choices(pick)[2], ["revai", "Rev.ai · chưa có key", true]);
+  assert.equal(pick.warn.hidden, false);
+  assert.equal(pick.warn.textContent, "Rev.ai chưa có key nên dịch vụ kế tiếp có key, AssemblyAI, sẽ được dùng."); // Deepgram cũng thiếu key
+});
+
+test("Chép lời, dịch vụ đang chọn và mọi dịch vụ khác đều chưa có key: báo chưa chép lời được", async () => {
+  const { tab, pick } = setup({ selected: "revai" });
+  await tab.refresh();
+  assert.equal(pick.select.value, "revai");
+  assert.equal(pick.warn.textContent, "Rev.ai chưa có key, các dịch vụ còn lại cũng vậy nên chưa chép lời được.");
+});
+
+test("Chép lời, xoá key trong kho mà server/.env còn key: dịch vụ vẫn có key, không báo gì", async () => {
+  const { tab, row, pick } = setup({ env: ALL_KEYS, selected: "revai" });
+  await tab.refresh();
+  row("revai").input.value = "rv-chain-key-000";
+  await row("revai").save.dispatch("click");
+  await row("revai").del.dispatch("click");
+  assert.match(row("revai").status.textContent, /^Từ server\/\.env/);
+  assert.deepEqual(choices(pick)[2], ["revai", "Rev.ai", false]);
+  assert.equal(pick.warn.hidden, true);
+});
+
+test("Chép lời, lưu key mới: mục AssemblyAI chọn được ngay, không gọi lại GET /keys", async () => {
+  const { tab, row, pick, bg } = setup({ env: without("assemblyai") });
+  await tab.refresh();
+  assert.deepEqual(choices(pick)[3], ["assemblyai", "AssemblyAI · chưa có key", true]);
+  row("assemblyai").input.value = "aai-chain-key-000";
+  await row("assemblyai").save.dispatch("click");
+  assert.deepEqual(choices(pick)[3], ["assemblyai", "AssemblyAI", false]);
+  assert.equal(bg.sent.filter((m) => m.type === "getKeys").length, 1);
+});
+
+test("Chép lời, server không chạy hoặc từ chối extension: ô chọn bị vô hiệu, đổi cũng không gửi", async () => {
+  for (const opts of [{ down: true }, { forbidden: "extension_id_missing" }]) {
+    const { tab, pick, choose, bg } = setup(opts);
+    assert.equal(pick.select.disabled, true); // cả trước khi server trả lời
+    await tab.refresh();
+    assert.equal(pick.section.hidden, false);
+    assert.equal(pick.select.disabled, true);
+    assert.equal(pick.order.hidden, true);
+    await choose("");
+    assert.ok(!bg.sent.some((m) => m.type === "setTranscriber"));
+  }
+});
+
+test("Chép lời, server tắt sau khi đã đọc: ô chọn bị vô hiệu, chạy lại thì dùng được", async () => {
+  const opts = { env: ALL_KEYS, selected: "revai" };
+  const { tab, pick } = setup(opts);
+  await tab.refresh();
+  opts.down = true;
+  await tab.refresh();
+  assert.equal(pick.select.disabled, true);
+  opts.down = false;
+  await tab.refresh();
+  assert.equal(pick.select.disabled, false);
+  assert.equal(pick.select.value, "revai");
+});
+
+test("Chép lời, server bản cũ: ẩn cả nhóm, các hàng key vẫn dùng được", async () => {
+  const { tab, row, els, pick } = setup({ transcribers: null });
+  assert.equal(await tab.refresh(), true);
+  assert.equal(pick.section.hidden, true);
+  assert.equal(els.notice.hidden, true);
+  row("openai").input.value = KEY;
+  await row("openai").save.dispatch("click");
+  assert.equal(row("openai").status.textContent, "Đã lưu · sk-pro****");
+});
+
+test("Chép lời, server không lưu được: ô chọn về giá trị trước, hiện lý do; lưu lại được thì lý do biến mất", async () => {
+  const message = "Không lưu được cài đặt vào /tmp/vietsub/settings.json: Permission denied";
+  const opts = { env: ALL_KEYS, selected: "assemblyai", pickError: { kind: "http", status: 500, code: "settings_write_failed", message } };
+  const { tab, pick, choose } = setup(opts);
+  await tab.refresh();
+  await choose("revai");
+  assert.equal(pick.select.value, "assemblyai");
+  assert.equal(pick.select.disabled, false);
+  assert.equal(pick.order.textContent, "Thứ tự thử: AssemblyAI → Deepgram → Rev.ai → Whisper");
+  assert.equal(pick.msg.hidden, false);
+  assert.equal(pick.msg.textContent, message);
+  opts.pickError = { kind: "unreachable", message: "down" };
+  await choose("revai");
+  assert.equal(pick.select.value, "assemblyai");
+  assert.equal(pick.msg.textContent, "Không lưu được: Không kết nối được server local.");
+  opts.pickError = null;
+  await choose("revai");
+  assert.equal(pick.select.value, "revai");
+  assert.equal(pick.msg.hidden, true);
+});
+
+test("Chép lời, trong lúc lưu: ô chọn bị khoá, giữ giá trị vừa chọn; GET /keys cũ về sau không ghi đè", async () => {
+  let release;
+  const opts = { env: ALL_KEYS, pickGate: new Promise((resolve) => (release = resolve)) };
+  const { tab, pick, choose, bg } = setup(opts);
+  await tab.refresh();
+  const saving = choose("revai");
+  assert.equal(pick.select.disabled, true);
+  assert.equal(pick.select.value, "revai");
+  await tab.refresh(); // server chưa lưu xong nên vẫn trả `selected: null`
+  assert.equal(pick.select.value, "revai");
+  assert.equal(pick.select.disabled, true);
+  release();
+  await saving;
+  assert.equal(pick.select.value, "revai");
+  assert.equal(pick.select.disabled, false);
+  assert.equal(bg.sent.filter((m) => m.type === "setTranscriber").length, 1);
+});
+
+test("popup.html có đủ phần tử của nhóm CHÉP LỜI, đứng trước TRA TỪ, nói rõ phạm vi áp dụng", () => {
+  const html = require("node:fs").readFileSync(path.join(__dirname, "..", "popup.html"), "utf8");
+  for (const id of ["transcriber-section", "transcriber", "transcriber-order", "transcriber-warn", "transcriber-msg"]) {
+    assert.equal(html.split(`id="${id}"`).length, 2, id);
+  }
+  assert.ok(html.indexOf(">CHÉP LỜI<") > 0 && html.indexOf(">CHÉP LỜI<") < html.indexOf(">TRA TỪ<"));
+  assert.match(html, /Chỉ dùng cho video không có phụ đề tác giả\. Video đã chép lời giữ nguyên\./);
 });
 
 // --- test chéo: payload do Node tạo giải mã được bằng transport_crypto.py ----------------------

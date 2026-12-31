@@ -416,3 +416,102 @@ def test_cors_allows_put_for_extension(client_for: Any) -> None:
         **ORIGIN, "Access-Control-Request-Method": "PUT", "Access-Control-Request-Headers": "content-type"})
     assert pre.headers.get("access-control-allow-origin") == ORIGIN["Origin"]
     assert "PUT" in pre.headers.get("access-control-allow-methods", "")
+
+
+# --- dịch vụ chép lời ưu tiên (add-transcriber-picker 1.3, D213, D215) -------------------
+
+
+def settings_file(client: TestClient) -> Any:
+    from vietsub.user_settings import settings_path
+
+    return settings_path(client.app.state.jobs.settings)  # type: ignore[attr-defined]
+
+
+DEFAULT_TRANSCRIBER = {
+    "selected": None,
+    "order": ["deepgram", "revai", "assemblyai", "whisper"],
+    "options": [{"name": "deepgram", "key_provider": "deepgram"}, {"name": "revai", "key_provider": "revai"},
+                {"name": "assemblyai", "key_provider": "assemblyai"}, {"name": "whisper", "key_provider": "openai"}],
+}
+
+
+def test_keys_lists_transcriber_options(client_for: Any) -> None:
+    """`whisper` dùng key của `openai`; `google` không chép lời nên không có trong danh sách."""
+    client = client_for()
+    assert client.get("/keys", headers=ORIGIN).json()["transcriber"] == DEFAULT_TRANSCRIBER
+    assert not settings_file(client).exists()
+
+
+def test_choose_and_clear_transcriber(client_for: Any) -> None:
+    """Chọn được cả khi dịch vụ chưa có key; phản hồi của `PUT` giống phần `transcriber` của `GET /keys`."""
+    client = client_for()
+    resp = client.put("/transcriber", json={"provider": "revai"}, headers=ORIGIN)
+    want = {**DEFAULT_TRANSCRIBER, "selected": "revai", "order": ["revai", "deepgram", "assemblyai", "whisper"]}
+    assert resp.status_code == 200 and resp.json() == want
+    assert json.loads(settings_file(client).read_text(encoding="utf-8")) == {"transcriber": "revai"}
+    # Scenario "Khởi động lại server"
+    assert client_for().get("/keys", headers=ORIGIN).json()["transcriber"] == want
+    resp = client.put("/transcriber", json={"provider": None}, headers=ORIGIN)
+    assert resp.status_code == 200 and resp.json() == DEFAULT_TRANSCRIBER
+    assert client.get("/keys", headers=ORIGIN).json()["transcriber"] == DEFAULT_TRANSCRIBER
+
+
+@pytest.mark.parametrize("body", [{"provider": "whisper"}, {"provider": "google"}, {"provider": "SECRET123"},
+                                  {"provider": ""}, {"provider": 5}, {"provider": ["deepgram"]}, {}, [], None,
+                                  {"provider": "deepgram", "x": 1}])
+def test_bad_transcriber_is_422_and_keeps_choice(client_for: Any, body: Any) -> None:
+    """Scenario "Dịch vụ không có trong cấu hình": tên lạ, tên ngoài `.env`, sai kiểu, trường lạ."""
+    client = client_for(transcribe_providers=["assemblyai", "deepgram"])
+    assert client.put("/transcriber", json={"provider": "deepgram"}, headers=ORIGIN).status_code == 200
+    before = settings_file(client).read_bytes()
+    resp = client.put("/transcriber", json=body, headers=ORIGIN)
+    assert resp.status_code == 422 and "SECRET123" not in resp.text  # 422 không lặp lại giá trị đã gửi (D117)
+    assert settings_file(client).read_bytes() == before
+
+
+def test_transcriber_options_follow_env(client_for: Any, caplog: pytest.LogCaptureFixture) -> None:
+    client = client_for(transcribe_providers=["whisper", "deepgram"])
+    settings_file(client).write_text('{"transcriber": "revai"}', encoding="utf-8")
+    data = client.get("/keys", headers=ORIGIN).json()["transcriber"]  # lựa chọn không còn được phép → bỏ qua
+    assert data == {"selected": None, "order": ["whisper", "deepgram"],
+                    "options": [{"name": "whisper", "key_provider": "openai"},
+                                {"name": "deepgram", "key_provider": "deepgram"}]}
+    assert str(settings_file(client)) in caplog.text
+
+
+def test_broken_settings_file_does_not_break_keys_tab(client_for: Any) -> None:
+    client = client_for()
+    settings_file(client).write_bytes(b"\xff[1")
+    assert client.get("/keys", headers=ORIGIN).json()["transcriber"] == DEFAULT_TRANSCRIBER
+    assert client.put("/transcriber", json={"provider": "revai"}, headers=ORIGIN).json()["selected"] == "revai"
+
+
+def test_settings_write_error_is_500_with_code(client_for: Any) -> None:
+    client = client_for()
+    settings_file(client).mkdir()  # đường dẫn là thư mục: không ghi đè được
+    resp = client.put("/transcriber", json={"provider": "revai"}, headers=ORIGIN)
+    assert resp.status_code == 500 and set(resp.json()) == {"error", "message"}
+    assert resp.json()["error"] == "settings_write_failed" and str(settings_file(client)) in resp.json()["message"]
+    assert resp.headers["access-control-allow-origin"] == ORIGIN["Origin"]  # popup đọc được lý do
+
+
+@pytest.mark.parametrize("headers", [
+    {}, {"Origin": "https://example.com"}, {"Origin": "http://127.0.0.1:8765"},
+    {**EXT_HEADER, "Origin": "https://example.com"}, {**EXT_HEADER, "Sec-Fetch-Site": "same-origin"},
+    {"X-Vietsub-Extension": "otherextensionidxxxxxxxxxxxxxxxx"},
+])
+def test_transcriber_only_from_extension(client_for: Any, headers: dict[str, str]) -> None:
+    """Scenario "Trang web khác đổi dịch vụ chép lời" và thiếu cả hai header → 403, file không đổi."""
+    client = client_for()
+    assert client.put("/transcriber", json={"provider": "deepgram"}, headers=EXT_HEADER).status_code == 200
+    before = settings_file(client).read_bytes()
+    resp = client.put("/transcriber", json={"provider": "revai"}, headers=headers)
+    assert resp.status_code == 403 and resp.json()["error"] == "forbidden_origin"
+    assert settings_file(client).read_bytes() == before
+
+
+def test_transcriber_needs_extension_id(client_for: Any) -> None:
+    client = client_for(extension_id="")
+    resp = client.put("/transcriber", json={"provider": "revai"}, headers=ORIGIN)
+    assert resp.status_code == 403 and resp.json()["error"] == "extension_id_missing"
+    assert not settings_file(client).exists()

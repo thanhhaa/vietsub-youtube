@@ -10,6 +10,8 @@
  *   được → báo cách khắc phục và khoá "Lưu"; "Kiểm tra" vẫn dùng được với key trong `server/.env`.
  * - Server tắt → báo cần chạy server, mọi nút và ô bị vô hiệu. Server từ chối origin (403 D125) → chỉ dòng
  *   `VIETSUB_EXTENSION_ID=<id của extension>` cần thêm vào `server/.env`.
+ * - Nhóm "CHÉP LỜI" (add-transcriber-picker D213–D216): dịch vụ thử đầu tiên lưu ở server (`PUT /transcriber`), extension
+ *   không lưu. Dịch vụ nào có key lấy từ các hàng key ở trên; thứ tự thử lấy nguyên từ server.
  * - Cài đặt không bí mật `aiSettings = {targetLang, lookupModel}` ở `chrome.storage.local`.
  *
  * `createKeysTab(deps)` nhận DOM, hàm `send` (message tới background), storage và Web Crypto qua tham số để test
@@ -32,6 +34,7 @@
     "Linux: cài và mở khoá Secret Service (vd. sudo apt install gnome-keyring) hoặc KWallet rồi khởi động lại server. " +
     "Nếu đã đặt PYTHON_KEYRING_BACKEND hoặc keyringrc.cfg thì bỏ cấu hình đó.\n" +
     "Hoặc đặt key trong server/.env (vd. OPENAI_API_KEY=…) rồi khởi động lại server.";
+  const DEFAULT_TRANSCRIBER_LABEL = "Mặc định của server";
   const ORIGIN_CODES = new Set(["extension_id_missing", "forbidden_origin"]);
 
   /** Server từ chối vì `VIETSUB_EXTENSION_ID` trống/khác (D125): chỉ đúng dòng cần thêm vào `server/.env`. */
@@ -96,11 +99,18 @@
     return { text: `${base} · không hợp lệ: ${why}`, cls: "bad" };
   }
 
+  /** Phần `transcriber` của server (D213), hoặc null khi server bản cũ không trả hay trả sai dạng. */
+  function parseTranscriber(raw) {
+    if (!raw || typeof raw !== "object" || !Array.isArray(raw.options) || !Array.isArray(raw.order)) return null;
+    return { selected: typeof raw.selected === "string" ? raw.selected : null, order: raw.order, options: raw.options };
+  }
+
   // ------------------------------------------------------------------ controller
 
   /**
    * @param {{doc: Document, els: {list: Element, notice: Element, target: HTMLSelectElement,
-   *          model: HTMLInputElement, modelMsg: Element, storeLabel?: Element}, send: (msg: object) => Promise<{ok: boolean, result?: any,
+   *          model: HTMLInputElement, modelMsg: Element, storeLabel?: Element,
+   *          transcriber: {section: Element, select: HTMLSelectElement, order: Element, warn: Element, msg: Element}}, send: (msg: object) => Promise<{ok: boolean, result?: any,
    *          error?: any}>, storage: {get: Function, set: Function}, crypto?: Crypto, now?: () => number,
    *          extensionId?: string}} deps (`extensionId`: hiện trong gợi ý khi server từ chối origin)
    */
@@ -112,6 +122,10 @@
     let busy = false;
     let storeLabel = DEFAULT_STORE_LABEL;
     let storeAvailable = true;
+    const picker = els.transcriber;
+    let transcriber = null; // trạng thái server trả gần nhất; null = chưa đọc được hoặc server bản cũ
+    let pendingChoice; // giá trị đang lưu (undefined = không có gì đang lưu)
+    let pickerRev = 0; // tăng mỗi lần bắt đầu và kết thúc lưu: bỏ qua `GET /keys` cũ về sau đó
 
     function el(tag, cls, text) {
       const node = doc.createElement(tag);
@@ -146,8 +160,77 @@
 
     function renderAll() {
       for (const p of rows.keys()) renderRow(p);
+      renderTranscriber();
       els.target.disabled = false;
       els.model.disabled = false;
+    }
+
+    /** Key của dịch vụ chép lời theo hàng key đang hiện, gồm cả key từ `server/.env` (D214). */
+    function lacksKey(name) {
+      const option = transcriber.options.find((o) => o.name === name);
+      const row = option && rows.get(option.key_provider);
+      return Boolean(row) && !(row.state.status && row.state.status.present);
+    }
+
+    function addChoice(value, text, disabled) {
+      const opt = el("option", null, text);
+      opt.value = value;
+      opt.disabled = disabled;
+      picker.select.append(opt);
+    }
+
+    function renderTranscriber() {
+      picker.select.disabled = !serverUp || busy || !transcriber;
+      picker.select.textContent = "";
+      picker.order.hidden = !transcriber;
+      picker.warn.hidden = true;
+      if (!transcriber) {
+        addChoice("", "—", false); // chưa biết server đang dùng gì
+        picker.select.value = "";
+        return;
+      }
+      addChoice("", DEFAULT_TRANSCRIBER_LABEL, false);
+      for (const { name } of transcriber.options) {
+        const missing = lacksKey(name);
+        addChoice(name, Providers.transcriberLabel(name) + (missing ? " · chưa có key" : ""), missing);
+      }
+      picker.select.value = (pendingChoice === undefined ? transcriber.selected : pendingChoice) || "";
+      picker.order.textContent = `Thứ tự thử: ${transcriber.order.map(Providers.transcriberLabel).join(" → ")}`;
+
+      const { selected, order } = transcriber;
+      if (selected === null || !lacksKey(selected)) return;
+      const next = order.find((name) => !lacksKey(name));
+      const label = Providers.transcriberLabel(selected);
+      picker.warn.textContent = next
+        ? `${label} chưa có key nên dịch vụ kế tiếp có key, ${Providers.transcriberLabel(next)}, sẽ được dùng.`
+        : `${label} chưa có key, các dịch vụ còn lại cũng vậy nên chưa chép lời được.`;
+      picker.warn.hidden = false;
+    }
+
+    function setTranscriberMsg(text) {
+      picker.msg.textContent = text;
+      picker.msg.hidden = !text;
+    }
+
+    /** Lưu lựa chọn ngay khi đổi; lỗi thì ô chọn về giá trị server đang giữ. */
+    async function onTranscriberChange() {
+      if (busy || !serverUp || !transcriber) return;
+      const hadFocus = doc.activeElement === picker.select;
+      pendingChoice = picker.select.value || null;
+      pickerRev += 1;
+      setTranscriberMsg("");
+      await withBusy(async () => {
+        const res = await send({ type: "setTranscriber", provider: pendingChoice });
+        const saved = res && res.ok ? parseTranscriber(res.result) : null;
+        const code = res && res.error && res.error.code;
+        if (saved) transcriber = saved;
+        else if (code === "settings_write_failed") setTranscriberMsg(errorText(res)); // đã nêu "Không lưu được…" kèm đường dẫn
+        else setTranscriberMsg(`Không lưu được: ${res && res.ok ? "server trả dữ liệu không hợp lệ." : errorText(res)}`);
+        pendingChoice = undefined;
+        pickerRev += 1;
+      });
+      // ô bị khoá lúc lưu nên mất focus: trả lại cho người dùng bàn phím
+      if (hadFocus && (!doc.activeElement || doc.activeElement === doc.body)) picker.select.focus();
     }
 
     function build() {
@@ -229,6 +312,7 @@
 
     /** Tải trạng thái từ server. Server tắt → báo và vô hiệu mọi nút. */
     async function refresh() {
+      const rev = pickerRev;
       const res = await send({ type: "getKeys" });
       if (!res || !res.ok) {
         serverUp = false;
@@ -242,6 +326,11 @@
       serverUp = true;
       for (const st of res.result.keys || []) applyStatus(st);
       applyStore(res.result.key_store);
+      if (rev === pickerRev) {
+        transcriber = parseTranscriber(res.result.transcriber);
+        picker.section.hidden = !transcriber;
+        setTranscriberMsg("");
+      }
       setNotice([storeAvailable ? "" : NO_STORE_HINT, res.result.dedicated_python === false ? PYTHON_HINT : ""]);
       if (typeof res.result.default_lookup_model === "string") els.model.placeholder = res.result.default_lookup_model;
       renderAll();
@@ -356,6 +445,8 @@
     }
 
     build();
+    renderTranscriber();
+    picker.select.addEventListener("change", onTranscriberChange);
     els.target.addEventListener("change", saveAiSettings);
     els.model.addEventListener("change", saveAiSettings);
 
@@ -377,6 +468,13 @@
         model: document.getElementById("ai-model"),
         modelMsg: document.getElementById("ai-model-msg"),
         storeLabel: document.getElementById("keys-store-label"),
+        transcriber: {
+          section: document.getElementById("transcriber-section"),
+          select: document.getElementById("transcriber"),
+          order: document.getElementById("transcriber-order"),
+          warn: document.getElementById("transcriber-warn"),
+          msg: document.getElementById("transcriber-msg"),
+        },
       },
       send: (msg) => new Promise((resolve) => chrome.runtime.sendMessage(msg, (res) => resolve(res || { ok: false, error: {} }))),
       storage: chrome.storage.local,

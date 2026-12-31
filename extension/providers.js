@@ -17,7 +17,17 @@
 
   const isProvider = (id) => PROVIDER_IDS.includes(id);
 
-  const api = { PROVIDERS, PROVIDER_IDS, isProvider };
+  /**
+   * Nhãn của một dịch vụ chép lời (add-transcriber-picker D214, D216). Danh sách chép lời của server gọi Whisper là
+   * `whisper`, còn key của nó nằm ở hàng `openai`. Tên chưa biết (server mới hơn extension) thì hiện nguyên tên.
+   */
+  function transcriberLabel(name) {
+    if (name === "whisper") return "Whisper";
+    const p = PROVIDERS.find((x) => x.id === name);
+    return p ? p.label : String(name);
+  }
+
+  const api = { PROVIDERS, PROVIDER_IDS, isProvider, transcriberLabel };
   root.VietsubProviders = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof self !== "undefined" ? self : globalThis);
