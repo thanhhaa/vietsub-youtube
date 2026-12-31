@@ -71,12 +71,12 @@ Bàn giao từ nhóm 4 (`extension/voice-track.js`, `extension/voice-duck.js`):
 ## 5. Kiểm tra chung
 
 - [x] 5.1 `scripts/test-all.sh` và test trong `cloud/`. Xác minh: mọi phần xanh.
-- [ ] 5.2 Thử trọn luồng trên Chrome thật với video đã đủ giọng trong cache (không tốn phí): tạo file → tải từ dashboard → nạp trên profile không có server → nghe 5 phút. Xác minh: độ lệch đo được dưới 0,3 giây, không có request tới server.
+- [x] 5.2 Thử trọn luồng trên Chrome thật với video đã đủ giọng trong cache (không tốn phí): tạo file → tải từ dashboard → nạp trên profile không có server → nghe 5 phút. Xác minh: độ lệch đo được dưới 0,3 giây, không có request tới server.
 - [x] 5.3 Tạo file cho một video còn thiếu giọng bằng Google thật. Cần người dùng đồng ý chi phí trước. Xác minh: số ký tự tăng đúng bằng số đã xác nhận.
 
 Kết quả 5.2 đo ngày 2026-12-31 (Chrome for Testing, YouTube thật, đã tắt tiếng): tạo từ popup không tốn phí, tải ở dashboard, nạp trên profile mới,
-phát 300 giây trong đó 60 giây tab ẩn: lệch tối đa 0,155 giây, không lần nào phải đặt lại vị trí, không có request tới server khi phát. Còn chờ
-nghe bằng tai trên Chrome thật thì mới đánh dấu.
+phát 300 giây trong đó 60 giây tab ẩn: lệch tối đa 0,155 giây, không lần nào phải đặt lại vị trí, không có request tới server khi phát. Nghe
+bằng tai trên Chrome thật cùng ngày: đạt.
 
 Kết quả 5.3 ngày 2026-12-31 (`Ib5GBkD555M`, Google thật, đồng bộ R2 tắt): xác nhận 858 ký tự ($0.02574) cho 22/298 câu còn thiếu; `usage.json` tăng từ
 21.169 lên 22.027, đúng 858; thêm đúng 22 file giọng, 276 file cũ không đổi. Đọc mất khoảng 6 giây, ghép 43 giây, file 4,4 MB dài 18:55. Lần chạy trước đó
