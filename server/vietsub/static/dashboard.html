@@ -1,7 +1,8 @@
 <!doctype html>
 <!--
   Dashboard video đã vietsub (add-video-dashboard D77, D82, D83).
-  Một file, CSS/JS nội tuyến, không tải tài nguyên ngoài. Dữ liệu lấy từ GET /videos cùng server.
+  Một file, CSS/JS nội tuyến. Dữ liệu lấy từ GET /videos cùng server. Tài nguyên ngoài duy nhất là ảnh
+  thumbnail của YouTube (add-dashboard-thumbnails D168–D173); CSP chỉ mở đúng host đó cho ảnh.
   Mọi chữ lấy từ dữ liệu gán bằng textContent; link dùng href + textContent (không dùng HTML thô).
   Lọc, sắp xếp và dòng tổng chạy ở trình duyệt trên dữ liệu của một lần gọi /videos.
   Bố cục theo độ rộng (D83): ≥1024px bảng đủ cột; 720–1023px bảng gọn (nguồn dưới tiêu đề);
@@ -35,6 +36,7 @@
     --bad-soft: rgba(255, 59, 48, 0.1);
     --shadow-group: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05);
     --radius: 10px;
+    --thumb-w: 112px;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -126,7 +128,17 @@
 
   td.date { color: var(--muted); }
   td.title { width: 100%; overflow-wrap: anywhere; }
-  .tline { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 8px; }
+  .tline { display: grid; grid-template-columns: var(--thumb-w) 8px minmax(0, 1fr); column-gap: 8px; }
+  /* Ảnh thumbnail 16:9 (D173). Không có ảnh thì khung trống giữ nguyên chỗ (D171). */
+  .thumb {
+    display: block;
+    width: var(--thumb-w);
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--separator);
+  }
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
   /* Chấm trạng thái (D84): canh giữa dòng chữ đầu tiên của tiêu đề. */
   .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; background: var(--muted); }
   .dot.done { background: var(--ok-dot); }
@@ -176,6 +188,7 @@
 
   /* --- 720–1023px: bảng gọn — nguồn chuyển xuống dòng phụ, ngày/giờ hai dòng (D83) --- */
   @media (max-width: 1023.98px) {
+    :root { --thumb-w: 80px; }
     th { white-space: normal; }
     th.source, td.source { display: none; }
     .src-inline { display: inline; }
@@ -185,6 +198,7 @@
 
   /* --- < 720px: mỗi video là một thẻ (D83) --- */
   @media (max-width: 719.98px) {
+    :root { --thumb-w: 112px; }
     main { padding-top: 20px; }
     header > div:first-child { flex: 1 1 100%; }
     .grow { display: none; }
@@ -355,6 +369,29 @@ function td(cls, children = [], opts = {}) {
   return el("td", { ...opts, cls }, children);
 }
 
+/** Ảnh thumbnail: link phụ cùng đích với tiêu đề, ẩn với bàn phím và trình đọc màn hình (D172). */
+function renderThumb(v) {
+  const img = el("img");
+  img.alt = "";
+  img.width = 320;
+  img.height = 180;
+  // Đặt trước `src`: không gửi địa chỉ dashboard cho Google, chỉ tải khi hàng sắp hiện ra (D170).
+  img.referrerPolicy = "no-referrer";
+  img.loading = "lazy";
+  img.decoding = "async";
+  img.addEventListener("error", () => img.remove());
+  // Video không có ảnh: YouTube trả 404 kèm ảnh xám nhỏ, trình duyệt vẫn báo `load` (D171).
+  img.addEventListener("load", () => { if (img.naturalWidth < 320) img.remove(); });
+  img.src = `https://i.ytimg.com/vi/${encodeURIComponent(v.video_id)}/mqdefault.jpg`;
+  const link = el("a", { cls: "thumb" }, [img]);
+  link.href = v.url;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.tabIndex = -1;
+  link.setAttribute("aria-hidden", "true");
+  return link;
+}
+
 function renderRow(v) {
   const tr = el("tr");
   const source = v.source ? (SOURCE_LABELS[v.source] || v.source) : null;
@@ -377,7 +414,7 @@ function renderRow(v) {
   dot.setAttribute("role", "img");
   dot.setAttribute("aria-label", label);
   const text = el("div", {}, sub.childElementCount ? [link, sub] : [link]);
-  tr.append(td("title", [el("div", { cls: "tline" }, [dot, text])]));
+  tr.append(td("title", [el("div", { cls: "tline" }, [renderThumb(v), dot, text])]));
 
   tr.append(v.duration === null || v.duration === undefined
     ? td("num duration empty muted", [], { text: "—" })

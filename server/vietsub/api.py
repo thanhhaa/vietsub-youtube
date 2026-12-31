@@ -110,9 +110,10 @@ class ExtensionOriginError(Exception):
         self.code, self.message = code, message
 
 DASHBOARD_HTML = Path(__file__).parent / "static" / "dashboard.html"
-# Trình duyệt chặn mọi tài nguyên không đến từ chính server (D82, spec "Trang dashboard").
+# Trình duyệt chặn mọi tài nguyên không đến từ chính server, trừ ảnh thumbnail của YouTube (D82, D169,
+# spec "Trang dashboard"). `cloud/src/worker.js` có bản giống hệt.
 DASHBOARD_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; "
-                 "style-src 'self' 'unsafe-inline'; img-src 'self'")
+                 "style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com")
 
 
 class JobRequest(BaseModel):

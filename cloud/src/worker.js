@@ -8,7 +8,7 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 // Phải giống nguyên văn DASHBOARD_CSP trong server/vietsub/api.py (test_cloud_worker.py kiểm).
-export const DASHBOARD_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'";
+export const DASHBOARD_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com";
 
 export const INDEX_KEY = "index.json";
 export const FILE_NAMES = new Set(["en.srt", "vi.srt", "cues.json"]);

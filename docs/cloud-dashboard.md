@@ -238,13 +238,50 @@ có email nào được gửi tới địa chỉ đó.
   `response_checksum_validation="when_required"` trong `server/vietsub/cloud.py` (rủi ro đã ghi trong design).
 - **"This One-Time PIN has already been used"**: phần mềm quét mail đã mở link trong mail.
   Chọn **Request new code**, hoặc đăng ký passkey để không cần mã.
-- **Sửa `dashboard.html` mà trang trên cloud không đổi**: trang được đóng gói lúc deploy — chạy lại
-  `cd cloud && npx wrangler deploy`.
+- **Sửa `dashboard.html` mà trang trên cloud không đổi**: trang được đóng gói lúc deploy — xem
+  [Deploy lại khi trang hoặc Worker đổi](#deploy-lại-khi-trang-hoặc-worker-đổi).
 - **"Wrangler requires at least Node.js v22.12.0"**: shell đang dùng Node 20; xem bước 0.
 - **`wrangler` đòi đăng nhập lại**: đã `wrangler logout` hoặc token hết hạn; chạy lại lệnh `wrangler login` ở
   bước 3.
 
 ## Bảo trì
+
+### Deploy lại khi trang hoặc Worker đổi
+
+Cần làm sau khi `main` có thay đổi ở `server/vietsub/static/dashboard.html` hoặc `cloud/`. Dữ liệu trên R2, Access
+và hai secret (`TEAM_DOMAIN`, `POLICY_AUD`) giữ nguyên, không phải đặt lại.
+
+1. Lấy code mới, từ thư mục gốc của repo, đang ở nhánh `main`:
+
+   ```bash
+   git pull --ff-only
+   cd cloud
+   npm ci
+   npm test
+   ```
+
+2. Kiểm đăng nhập. Lệnh dưới phải in đúng tài khoản; nếu báo chưa đăng nhập thì chạy lại `wrangler login` ở bước 3:
+
+   ```bash
+   npx wrangler whoami
+   ```
+
+3. Đóng gói thử, rồi deploy:
+
+   ```bash
+   npx wrangler deploy --dry-run --outdir .wrangler/dry-run
+   npx wrangler deploy
+   ```
+
+4. Mở `https://vietsub-dashboard.<subdomain>.workers.dev/dashboard`, đăng nhập Access rồi kiểm với DevTools, tab Network:
+   - Danh sách video hiện đủ, mỗi video có ảnh thumbnail.
+   - Phản hồi `/dashboard` có `Content-Security-Policy` chứa `img-src 'self' https://i.ytimg.com`.
+   - Request chỉ tới địa chỉ của Worker và `https://i.ytimg.com`; request ảnh không có header `Referer`.
+     Request tới `cloudflareaccess.com` lúc đăng nhập là của Access, không phải của trang.
+   - Mở cùng địa chỉ trong cửa sổ ẩn danh vẫn thấy trang đăng nhập Access, không thấy dashboard.
+
+Bản mới có lỗi thì quay về bản trước: `npx wrangler deployments list` để xem các lần deploy, rồi
+`npx wrangler rollback`. Lệnh này không đổi dữ liệu trên R2.
 
 ### Token R2 bị lộ
 
