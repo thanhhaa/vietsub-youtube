@@ -20,11 +20,20 @@ Bàn giao từ nhóm 1 (`server/vietsub/voice_track.py`):
 
 ## 2. Server, dashboard và cloud
 
-- [ ] 2.1 Job `voice_track` với worker riêng, thử lại và mã lỗi (D193, D194). Xác minh: test tạo đủ câu, chỉ gửi câu thiếu, hết hạn mức giữa chừng rồi tạo lại, lỗi tạm thời được thử lại, video khác vẫn dịch trong lúc tạo giọng, dịch cùng video trả 409.
-- [ ] 2.2 `GET`/`POST /subs/{video_id}/voice-track` (D192). Xác minh: test cho mọi `state`, `chars_changed`, `busy`, 404, origin lạ bị 403; log và phản hồi không có key (`test_key_leaks.py`).
-- [ ] 2.3 `vi.ogg` trong `GET /videos`, endpoint tải file và link `Giọng` ở dashboard, sau khi lấy `main` có thumbnail. Xác minh: test cho file còn khớp, đã cũ, chưa có; `GET /videos` không ghi gì vào cache; ảnh chụp dashboard ở 1280, 760, 390px không cuộn ngang.
+- [x] 2.1 Job `voice_track` với worker riêng, thử lại và mã lỗi (D193, D194). Xác minh: test tạo đủ câu, chỉ gửi câu thiếu, hết hạn mức giữa chừng rồi tạo lại, lỗi tạm thời được thử lại, video khác vẫn dịch trong lúc tạo giọng, dịch cùng video trả 409.
+- [x] 2.2 `GET`/`POST /subs/{video_id}/voice-track` (D192). Xác minh: test cho mọi `state`, `chars_changed`, `busy`, 404, origin lạ bị 403; log và phản hồi không có key (`test_key_leaks.py`).
+- [x] 2.3 `vi.ogg` trong `GET /videos`, endpoint tải file và link `Giọng` ở dashboard, sau khi lấy `main` có thumbnail. Xác minh: test cho file còn khớp, đã cũ, chưa có; `GET /videos` không ghi gì vào cache; ảnh chụp dashboard ở 1280, 760, 390px không cuộn ngang.
 - [ ] 2.4 Đẩy `vi.ogg` lên R2 sau job và trong `vietsub push`; Worker nhận `vi.ogg` (D195). Xác minh: `test_cloud.py`, `cloud/tests` cho thứ tự ghi, lỗi mạng chỉ cảnh báo, file cũ không vào danh sách. Đẩy thử file khoảng 17 MB lên R2 thật cần người dùng đồng ý trước.
-- [ ] 2.5 `server/README.md`, `cloud/README.md`: tạo, tải, chi phí, dung lượng, "cần cho file giọng: `GOOGLE_TTS_API_KEY`". Xác minh: đọc lại, không có đường dẫn máy.
+- [x] 2.5 `server/README.md`, `cloud/README.md`: tạo, tải, chi phí, dung lượng, "cần cho file giọng: `GOOGLE_TTS_API_KEY`". Xác minh: đọc lại, không có đường dẫn máy.
+
+Bàn giao từ nhóm 2:
+
+- Task 2.4 còn thiếu bước đẩy thử file khoảng 17 MB lên R2 thật; code và test đã xong.
+- `stage` của job: `voice` (0–90%), `track` (90–100%), `done`. `code` là `null` khi lỗi không đến từ dịch vụ đọc (ffmpeg, phụ đề).
+- `POST /subs/{id}/voice-track` trả `{job_id, status}`; 409 trả `{error: "chars_changed" | "busy", message}`; 404 trả `{detail}`, server cũ có
+  `detail` là "Not Found".
+- Mọi 409 do video đang bận (`/jobs`, `retranslate`, `review/ignore`) giờ cùng dạng `{error: "busy", message}`.
+- Job kiểm lại `confirmed_chars` lúc bắt đầu chạy; vượt thì job lỗi với `code` là `null` và không gửi gì.
 
 ## 3. Extension: nạp và lưu file
 

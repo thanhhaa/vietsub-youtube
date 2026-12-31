@@ -25,7 +25,7 @@ from vietsub.config import Settings
 from vietsub.transcribe import parse_silencedetect
 from vietsub.voice import SentenceNotFound, audio_path, sentence_text, spoken_text, voice_dir
 from vietsub.voice_track import (
-    MAX_CATCH_UP, SAMPLE_RATE, TrackSentence, VoiceTrackError, build_track, fresh_track, lay_out, track_key,
+    MAX_CATCH_UP, SAMPLE_RATE, TrackInfo, TrackSentence, VoiceTrackError, build_track, fresh_track, lay_out, track_key,
     track_path, track_sentences,
 )
 
@@ -283,6 +283,15 @@ def ready_cache(cache: VideoCache, rows: Sequence[Row]) -> None:
     for sentence in track_sentences(cache):
         if sentence.text is not None:
             audio_path(cache, sentence.text).write_bytes(b"giong")
+
+
+def write_track(cache: VideoCache, data: bytes = b"OggS\x00\xff giong") -> bytes:
+    """`track.ogg` có nội dung bất kỳ nhưng khớp phụ đề hiện tại, không cần ffmpeg."""
+    track_path(cache).parent.mkdir(parents=True, exist_ok=True)
+    track_path(cache).write_bytes(data)
+    atomic_write_json(voice_dir(cache) / "track.json",
+                      TrackInfo(v=1, key=track_key(track_sentences(cache)), bytes=len(data), duration=1.0))
+    return data
 
 
 def leftovers(cache: VideoCache) -> list[str]:

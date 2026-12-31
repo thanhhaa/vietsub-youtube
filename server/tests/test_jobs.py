@@ -56,7 +56,7 @@ def test_retranslate_rejected_while_translating(make_manager: Any) -> None:
     assert runner.started.wait(5)
     n_jobs = len(manager.jobs)
     with pytest.raises(JobConflict) as exc:
-        manager.submit_review(JobSpec(kind="retranslate", video_id=VID, ids=(10,)))
+        manager.submit_exclusive(JobSpec(kind="retranslate", video_id=VID, ids=(10,)))
     assert exc.value.job.job_id == job["job_id"]
     assert len(manager.jobs) == n_jobs and manager.review_runner.specs == []
     runner.release.set()
@@ -66,7 +66,7 @@ def test_retranslate_rejected_while_translating(make_manager: Any) -> None:
 def test_retranslate_job_kind_progress_and_cost(make_manager: Any) -> None:
     review = ControlledReviewRunner()
     client, manager = make_manager(review)
-    job = manager.submit_review(JobSpec(kind="retranslate", video_id=VID, ids=(5,)))
+    job = manager.submit_exclusive(JobSpec(kind="retranslate", video_id=VID, ids=(5,)))
     assert job.kind == "retranslate" and job.status in ("queued", "running")
     assert review.started.wait(5)
     running = manager.get(job.job_id)
@@ -81,7 +81,7 @@ def test_retranslate_job_kind_progress_and_cost(make_manager: Any) -> None:
 def test_translate_submit_during_retranslate_returns_that_job(make_manager: Any) -> None:
     review = ControlledReviewRunner()
     client, manager = make_manager(review)
-    job = manager.submit_review(JobSpec(kind="retranslate", video_id=VID, ids=(1, 2)))
+    job = manager.submit_exclusive(JobSpec(kind="retranslate", video_id=VID, ids=(1, 2)))
     assert review.started.wait(5)
     again = client.post("/jobs", json={"video_id": VID}).json()
     assert again["job_id"] == job.job_id
@@ -94,7 +94,7 @@ def test_translate_submit_during_retranslate_returns_that_job(make_manager: Any)
 def test_review_job_error_message(make_manager: Any) -> None:
     review = ControlledReviewRunner(fail="Không dịch được câu 152–152 (02:32–02:33): rỗng")
     _, manager = make_manager(review)
-    job = manager.submit_review(JobSpec(kind="retranslate", video_id=VID, ids=(152,)))
+    job = manager.submit_exclusive(JobSpec(kind="retranslate", video_id=VID, ids=(152,)))
     review.release.set()
     failed = wait_job(manager, job.job_id, "error")
     assert "câu 152" in (failed.message or "")

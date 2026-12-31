@@ -15,6 +15,10 @@ const INDEX = JSON.stringify({ videos: [{ video_id: VID }], totals: { count: 1, 
 const VI_DISPOSITION = "attachment; filename=\"Lec 1_ Dot product _ MIT [abc123def45].vi.srt\"; " +
   "filename*=UTF-8''Lec%201%EF%BC%9A%20Dot%20product%20%EF%BD%9C%20MIT%20%5Babc123def45%5D.vi.srt";
 
+const OGG = new Uint8Array([0x4f, 0x67, 0x67, 0x53, 0x00, 0xff, 0x80, 0x0a]); // "OggS" kèm byte không phải UTF-8
+const OGG_DISPOSITION = "attachment; filename=\"Intro to LLMs [abc123def45].vi.ogg\"; " +
+  "filename*=UTF-8''Intro%20to%20LLMs%20%5Babc123def45%5D.vi.ogg";
+
 /** R2 giả: ghi lại mọi key được `get`; không có put/delete. */
 function fakeBucket(objects = {}) {
   const gets = [];
@@ -42,6 +46,7 @@ function fullBucket() {
     "index.json": { body: INDEX, contentType: "application/json" },
     [`videos/${VID}/vi.srt`]: { body: "1\n00:00:01,000 --> 00:00:02,000\nXin chào\n",
       contentType: "application/x-subrip; charset=utf-8", contentDisposition: VI_DISPOSITION },
+    [`videos/${VID}/vi.ogg`]: { body: OGG, contentType: "audio/ogg", contentDisposition: OGG_DISPOSITION },
   });
 }
 
@@ -133,12 +138,24 @@ describe("Tải file từ Worker", () => {
     assert.deepEqual(bucket.gets, [`videos/${VID}/vi.srt`]);
   });
 
+  it("file giọng: trả nguyên từng byte với header đã lưu", async () => {
+    const bucket = fullBucket();
+    const r = await call(`/videos/${VID}/files/vi.ogg`, { bucket });
+    assert.equal(r.status, 200);
+    assert.deepEqual(new Uint8Array(await r.arrayBuffer()), OGG);
+    assert.equal(r.headers.get("Content-Type"), "audio/ogg");
+    assert.equal(r.headers.get("Content-Disposition"), OGG_DISPOSITION);
+    assert.deepEqual(bucket.gets, [`videos/${VID}/vi.ogg`]);
+  });
+
   it("file chưa có trên R2 trả 404", async () => {
     const r = await call(`/videos/${VID}/files/en.srt`);
     assert.equal(r.status, 404);
+    const voice = await call(`/videos/${VID}/files/vi.ogg`, { bucket: fakeBucket() });
+    assert.equal(voice.status, 404);
   });
 
-  for (const name of ["index.json", "..%2F..%2Findex.json", "meta.json", "review.md", "%2E%2E"]) {
+  for (const name of ["index.json", "..%2F..%2Findex.json", "meta.json", "review.md", "track.ogg", "%2E%2E"]) {
     it(`không đọc object khác: ${name} trả 404`, async () => {
       const bucket = fullBucket();
       const r = await call(`/videos/${VID}/files/${name}`, { bucket });

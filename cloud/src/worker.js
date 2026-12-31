@@ -11,7 +11,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 export const DASHBOARD_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com";
 
 export const INDEX_KEY = "index.json";
-export const FILE_NAMES = new Set(["en.srt", "vi.srt", "cues.json"]);
+export const FILE_NAMES = new Set(["en.srt", "vi.srt", "cues.json", "vi.ogg"]);
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/; // cùng quy tắc với server/vietsub/ids.py
 const FILE_ROUTE = /^\/videos\/([^/]+)\/files\/([^/]+)$/;
 const EMPTY_LIBRARY = { videos: [], totals: { count: 0, duration: 0, cost_usd: 0 } };

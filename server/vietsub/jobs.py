@@ -5,16 +5,19 @@
 - Video đã có `cues.json` và không yêu cầu làm lại → job `done` ngay, không vào hàng đợi
   (trạng thái `done` suy từ cache, kể cả sau khi server khởi động lại).
 - Hàng đợi chứa `JobSpec` theo loại (D32): `translate` → `Pipeline`; `retranslate` →
-  `review_actions`. Mỗi video tối đa một job chưa xong, dùng chung cho mọi loại.
+  `review_actions`; `voice_track` → `voice_jobs`. Mỗi video tối đa một job chưa xong, dùng chung cho mọi loại.
+- Job `voice_track` có hàng đợi và worker riêng, để video khác vẫn dịch được trong lúc tạo giọng (add-voice-audio-file
+  D193). Yêu cầu dịch khi video đang tạo file giọng → `JobConflict`, không trả lại job giọng.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from vietsub.cache import VideoCache
 from vietsub.config import Settings
@@ -22,6 +25,7 @@ from vietsub.key_store import KeyStore, redact, resolved_settings
 from vietsub.llm import openai_error_message
 from vietsub.models import JobKind, JobStatus
 from vietsub.user_settings import with_user_choice
+from vietsub.voice import VoiceError
 
 log = logging.getLogger(__name__)
 
@@ -34,16 +38,25 @@ STAGE_SPANS: dict[str, tuple[float, float]] = {
     "translation": (0.2, 0.97),
     "cues": (0.97, 1.0),
     "retranslate": (0.0, 1.0),
+    "voice": (0.0, 0.9),  # đọc từng câu (D194)
+    "track": (0.9, 1.0),  # ghép và mã hoá file giọng
     "done": (1.0, 1.0),
 }
 
 
+KIND_LABELS: dict[JobKind, str] = {
+    "translate": "dịch video",
+    "retranslate": "dịch lại câu",
+    "voice_track": "tạo file giọng Việt",
+}
+
+
 class JobConflict(RuntimeError):
-    """Video đang có job chưa xong — yêu cầu sửa dữ liệu bị từ chối (409)."""
+    """Video đang có job chưa xong — yêu cầu mới bị từ chối (409). Thông báo hiện thẳng trong extension."""
 
     def __init__(self, job: JobStatus) -> None:
         self.job = job
-        super().__init__(f"Video {job.video_id} đang có job {job.kind} chưa xong ({job.job_id})")
+        super().__init__(f"Video đang có việc khác chưa xong ({KIND_LABELS[job.kind]}). Hãy thử lại khi việc đó xong.")
 
 
 @dataclass(frozen=True)
@@ -52,17 +65,19 @@ class JobSpec:
     video_id: str
     force: str | None = None
     ids: tuple[int, ...] = ()
+    confirmed_chars: int = 0  # số ký tự người dùng đã đồng ý trả phí (D192), chỉ cho `voice_track`
 
 
 @dataclass
 class RunCallbacks:
     on_progress: Callable[[str, float], None]
     on_cost: Callable[[float], None]
+    stop: threading.Event = field(default_factory=threading.Event)  # bật khi server tắt: runner nên dừng sớm
 
 
 # (video_id, force, callbacks) → chi phí cuối (USD). Raise khi lỗi.
 Runner = Callable[[str, str | None, RunCallbacks], float]
-# (spec, callbacks) → chi phí của riêng job. Raise khi lỗi.
+# (spec, callbacks) → chi phí của riêng job. Raise khi lỗi. Dùng cho `retranslate` và `voice_track`.
 ReviewRunner = Callable[[JobSpec, RunCallbacks], float]
 
 
@@ -108,6 +123,9 @@ def default_review_runner(settings: Settings, store: KeyStore | None = None) -> 
     return run
 
 
+_Queue = asyncio.Queue[tuple[str, JobSpec]]
+
+
 class JobManager:
     def __init__(
         self,
@@ -115,33 +133,40 @@ class JobManager:
         runner: Runner | None = None,
         review_runner: ReviewRunner | None = None,
         *,
+        voice_runner: ReviewRunner | None = None,
         key_store: KeyStore | None = None,
     ) -> None:
         self.settings = settings
         self.key_store = key_store
         self.runner = runner or default_runner(settings, key_store)
         self.review_runner = review_runner or default_review_runner(settings, key_store)
+        # `create_app` gắn vào, vì job phải dùng chung `VoiceService` với endpoint `/voice` (D194)
+        self.voice_runner = voice_runner
         self.jobs: dict[str, JobStatus] = {}
         self._active: dict[str, str] = {}  # video_id → job_id chưa xong
-        self._queue: asyncio.Queue[tuple[str, JobSpec]] = asyncio.Queue()
-        self._worker: asyncio.Task[None] | None = None
+        self._running: dict[str, RunCallbacks] = {}  # job_id → callbacks của job đang chạy
+        # Endpoint sync chạy trong threadpool: "video đang rảnh → đưa vào hàng đợi" phải là một bước.
+        self._submit_lock = threading.Lock()
+        self._queue: _Queue = asyncio.Queue()
+        self._voice_queue: _Queue = asyncio.Queue()
+        self._workers: list[asyncio.Task[None]] = []
         self._loop: asyncio.AbstractEventLoop | None = None
 
     # --- vòng đời --------------------------------------------------------------
 
     def start(self) -> None:
-        if self._worker is None:
+        if not self._workers:
             self._loop = asyncio.get_running_loop()
-            self._worker = self._loop.create_task(self._work())
+            self._workers = [self._loop.create_task(self._work(q)) for q in (self._queue, self._voice_queue)]
 
     async def stop(self) -> None:
-        if self._worker is not None:
-            self._worker.cancel()
-            try:
-                await self._worker
-            except asyncio.CancelledError:
-                pass
-            self._worker = None
+        # Huỷ task không dừng được thread đang chạy runner, mà asyncio chờ thread đó khi đóng event loop.
+        for cb in self._running.values():
+            cb.stop.set()
+        for worker in self._workers:
+            worker.cancel()
+        await asyncio.gather(*self._workers, return_exceptions=True)
+        self._workers = []
 
     # --- API -------------------------------------------------------------------
 
@@ -149,40 +174,44 @@ class JobManager:
         return VideoCache(self.settings.cache_dir, video_id).step_path("cues").exists()
 
     def submit(self, video_id: str, force: str | None) -> JobStatus:
-        active = self._active.get(video_id)
-        if active is not None:
-            return self.jobs[active]
-        job_id = uuid.uuid4().hex[:12]
-        cache = VideoCache(self.settings.cache_dir, video_id)
-        # Cache đầy đủ và mọi bước còn khớp → xong ngay. Có bước cũ (D75) thì chạy job để pipeline
-        # tự làm lại từ bước đó; extension chỉ gửi yêu cầu này khi người dùng bấm (D76).
-        if force is None and self.is_cached(video_id) and cache.stale_from(self.settings) is None:
-            meta = cache.load_meta()
-            job = JobStatus(job_id=job_id, video_id=video_id, status="done", stage="done",
-                            progress=1.0, cost_usd=meta.cost_usd)
-            self.jobs[job_id] = job
-            return job
-        return self._enqueue(JobSpec(kind="translate", video_id=video_id, force=force))
+        """Job dịch; video đang có job dịch thì trả lại job đó, đang tạo file giọng → `JobConflict`."""
+        with self._submit_lock:
+            active = self.active_job(video_id)
+            if active is not None:
+                if active.kind == "voice_track":
+                    raise JobConflict(active)
+                return active
+            cache = VideoCache(self.settings.cache_dir, video_id)
+            # Cache đầy đủ và mọi bước còn khớp → xong ngay. Có bước cũ (D75) thì chạy job để pipeline
+            # tự làm lại từ bước đó; extension chỉ gửi yêu cầu này khi người dùng bấm (D76).
+            if force is None and self.is_cached(video_id) and cache.stale_from(self.settings) is None:
+                job = JobStatus(job_id=uuid.uuid4().hex[:12], video_id=video_id, status="done", stage="done",
+                                progress=1.0, cost_usd=cache.load_meta().cost_usd)
+                self.jobs[job.job_id] = job
+                return job
+            return self._enqueue(JobSpec(kind="translate", video_id=video_id, force=force))
 
-    def submit_review(self, spec: JobSpec) -> JobStatus:
-        """Job `retranslate` (D32). Video có job chưa xong → `JobConflict`."""
+    def submit_exclusive(self, spec: JobSpec) -> JobStatus:
+        """Job `retranslate` (D32) hoặc `voice_track` (D193). Video có job chưa xong → `JobConflict`."""
         if spec.kind == "translate":
             raise ValueError("Dùng submit() cho job dịch")
-        busy = self.active_job(spec.video_id)
-        if busy is not None:
-            raise JobConflict(busy)
-        return self._enqueue(spec)
+        with self._submit_lock:
+            busy = self.active_job(spec.video_id)
+            if busy is not None:
+                raise JobConflict(busy)
+            return self._enqueue(spec)
 
     def _enqueue(self, spec: JobSpec) -> JobStatus:
+        """Người gọi giữ `_submit_lock`."""
         job_id = uuid.uuid4().hex[:12]
         job = JobStatus(job_id=job_id, video_id=spec.video_id, kind=spec.kind, status="queued",
                         stage=None, progress=0.0)
         self.jobs[job_id] = job
         self._active[spec.video_id] = job_id
-        self._put((job_id, spec))
+        self._put(self._voice_queue if spec.kind == "voice_track" else self._queue, (job_id, spec))
         return job
 
-    def _put(self, item: tuple[str, JobSpec]) -> None:
+    def _put(self, queue: _Queue, item: tuple[str, JobSpec]) -> None:
         """`asyncio.Queue` không an toàn đa luồng: endpoint sync chạy trong threadpool nên phải
         chuyển việc đưa vào hàng đợi về thread của event loop."""
         loop = self._loop
@@ -191,9 +220,9 @@ class JobManager:
         except RuntimeError:
             running = None
         if loop is not None and running is not loop and not loop.is_closed():
-            loop.call_soon_threadsafe(self._queue.put_nowait, item)
+            loop.call_soon_threadsafe(queue.put_nowait, item)
         else:
-            self._queue.put_nowait(item)
+            queue.put_nowait(item)
 
     def active_job(self, video_id: str) -> JobStatus | None:
         """Job chưa xong của video (mọi loại), dùng để trả 409 cho thao tác ghi (D32)."""
@@ -221,32 +250,42 @@ class JobManager:
         # `PipelineError` đã tự đổi; job dịch lại câu ném thẳng lỗi của SDK
         return redact(openai_error_message(exc) or str(exc), snapshot)
 
-    async def _work(self) -> None:
+    def _run(self, spec: JobSpec, cb: RunCallbacks) -> float:
+        if spec.kind == "translate":
+            return self.runner(spec.video_id, spec.force, cb)
+        if spec.kind == "retranslate":
+            return self.review_runner(spec, cb)
+        if self.voice_runner is None:
+            raise RuntimeError("JobManager chưa có voice_runner")
+        return self.voice_runner(spec, cb)
+
+    async def _work(self, queue: _Queue) -> None:
         while True:
-            job_id, spec = await self._queue.get()
+            job_id, spec = await queue.get()
             job = self.jobs[job_id]
             job.status = "running"
             cb = RunCallbacks(
                 on_progress=lambda stage, p, job=job: self._update_progress(job, stage, p),
                 on_cost=lambda c, job=job: setattr(job, "cost_usd", round(c, 6)),
             )
+            self._running[job_id] = cb
+            cost, error = 0.0, None
             try:
-                if spec.kind == "translate":
-                    cost = await asyncio.to_thread(self.runner, job.video_id, spec.force, cb)
-                else:
-                    cost = await asyncio.to_thread(self.review_runner, spec, cb)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:  # thông điệp nêu bước và nguyên nhân (PipelineError)
-                message = self._clean_error(exc)
-                log.warning("Job %s (%s) lỗi: %s", job_id, job.video_id, message)
+                cost = await asyncio.to_thread(self._run, spec, cb)
+            except Exception as exc:  # noqa: BLE001 — thông điệp nêu bước và nguyên nhân (PipelineError)
+                error = exc
+            finally:
+                # trước khi đổi trạng thái: ai thấy job kết thúc thì gửi được việc mới cho video đó ngay
+                self._running.pop(job_id, None)
+                self._active.pop(job.video_id, None)
+                queue.task_done()
+            if error is not None:
+                job.message = self._clean_error(error)
+                job.code = error.code if isinstance(error, VoiceError) else None
+                log.warning("Job %s (%s) lỗi: %s", job_id, job.video_id, job.message)
                 job.status = "error"
-                job.message = message
             else:
-                job.status = "done"
                 job.stage = "done"
                 job.progress = 1.0
                 job.cost_usd = round(cost, 6)
-            finally:
-                self._active.pop(job.video_id, None)
-                self._queue.task_done()
+                job.status = "done"

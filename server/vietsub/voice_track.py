@@ -17,13 +17,14 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ValidationError
 
@@ -46,6 +47,9 @@ _SAMPLE_BYTES = 2  # s16le, một kênh
 _SILENCE = bytes(SAMPLE_RATE * _SAMPLE_BYTES)  # im lặng ghi từng giây một: khoảng trống có thể dài nhiều phút
 _FFMPEG: tuple[str, ...] = ("ffmpeg",)
 _PCM_ARGS = ("-f", "s16le", "-ar", str(SAMPLE_RATE), "-ac", "1")
+
+
+TrackState = Literal["none", "stale", "ready"]
 
 
 class VoiceTrackError(RuntimeError):
@@ -98,6 +102,24 @@ def track_sentences(cache: VideoCache) -> list[TrackSentence]:
         raise SentenceNotFound("Phụ đề không ghi câu của từng dòng, cần làm mới phụ đề") from None
 
 
+def missing_voices(cache: VideoCache, sentences: Sequence[TrackSentence]) -> dict[str, int]:
+    """Chữ chưa có giọng → `sid` của câu đầu tiên đọc chữ đó.
+
+    Hai câu trùng chữ dùng chung một file giọng nên chỉ tính một lần: tổng độ dài các khoá đúng bằng số ký tự mà
+    `VoiceService.speak` sẽ gửi và cộng vào `usage.json`.
+    """
+    first: dict[str, int] = {}
+    for s in sentences:
+        if s.text is not None:
+            first.setdefault(s.text, s.sid)
+    return {text: sid for text, sid in first.items() if not _has_voice(audio_path(cache, text))}
+
+
+def _has_voice(path: Path) -> bool:
+    """File giọng 0 byte tính là chưa có, như `VoiceService.speak`."""
+    return path.is_file() and path.stat().st_size > 0
+
+
 def track_key(sentences: Sequence[TrackSentence]) -> str:
     """Khoá nội dung: đổi khi chữ được đọc hoặc thời gian của bất kỳ câu nào đổi.
 
@@ -129,6 +151,26 @@ def fresh_track(cache: VideoCache) -> TrackInfo | None:
         return info if info.key == track_key(track_sentences(cache)) else None
     except (OSError, ValueError, ValidationError, SentenceNotFound):
         return None
+
+
+def track_state(cache: VideoCache) -> TrackState:
+    """`none`: chưa tạo file; `stale`: file không còn khớp phụ đề; `ready`: tải được. Chỉ đọc."""
+    if fresh_track(cache) is not None:
+        return "ready"
+    return "stale" if track_path(cache).is_file() else "none"
+
+
+def read_track(cache: VideoCache) -> bytes | None:
+    """Nội dung `track.ogg` khi file còn khớp phụ đề hiện tại, không thì `None`. Chỉ đọc."""
+    info = fresh_track(cache)
+    if info is None:
+        return None
+    try:
+        data = track_path(cache).read_bytes()
+    except OSError as exc:
+        log.warning("Không đọc được file giọng của video %s: %s", cache.video_id, exc)
+        return None
+    return data if len(data) == info.bytes else None  # file vừa bị thay giữa hai lần đọc
 
 
 # --- Lịch đọc (D189) -------------------------------------------------------------------------------------
@@ -187,6 +229,12 @@ def _command(*args: str) -> list[str]:
 
 def _missing_ffmpeg() -> VoiceTrackError:
     return VoiceTrackError(f"Không tìm thấy `ffmpeg` — {ffmpeg_install_hint()}.")
+
+
+def require_ffmpeg() -> None:
+    """`VoiceTrackError` kèm lệnh cài khi máy không có ffmpeg; gọi trước khi tốn phí đọc."""
+    if shutil.which(_FFMPEG[0]) is None:
+        raise _missing_ffmpeg()
 
 
 def _ffmpeg_failed(what: str, stderr: bytes) -> VoiceTrackError:
@@ -306,7 +354,7 @@ def build_track(cache: VideoCache, on_progress: Callable[[int, int], None] | Non
     if not voices:
         raise VoiceTrackError("Phụ đề không có câu nào có lời để đọc")
     for sid, path in voices.items():
-        if not path.is_file() or path.stat().st_size == 0:
+        if not _has_voice(path):
             raise VoiceTrackError(f"Câu {sid} chưa có giọng")
 
     segments: list[tuple[int, float, float]] = []

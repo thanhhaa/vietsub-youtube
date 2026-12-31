@@ -12,6 +12,7 @@ import pytest
 from tests.conftest import SettingsFactory
 from tests.fakes import FakeLLM
 from tests.test_pipeline import CountingSource, Responder
+from tests.test_voice_track import write_cues, write_track
 from vietsub.cache import VideoCache, atomic_write_json
 from vietsub.config import Settings
 from vietsub.library import list_videos
@@ -77,7 +78,34 @@ def test_done_video_fields(settings: Settings) -> None:
         "Intro to LLMs", 3588, "transcribed", 0.546765, 95, "done")
     assert set(v.model_dump()) == {"video_id", "url", "title", "duration", "updated_at", "status",
                                    "source", "cost_usd", "review_open", "stale_from", "files"}
-    assert v.files == ["cues.json", "en.srt", "vi.srt"]
+    assert v.files == ["en.srt", "vi.srt", "cues.json"]
+
+
+def test_voice_file_listed_only_while_fresh(settings: Settings) -> None:
+    """Scenario "Có file giọng"; file cũ thì không còn trong danh sách."""
+    cache = make_video(settings, A, meta=Meta())
+    write_cues(cache, [(1, 0, 2, "Một.")])
+    write_track(cache)
+    before = snapshot(settings.cache_dir)
+    assert by_id(settings)[A]["files"] == ["en.srt", "vi.srt", "cues.json", "vi.ogg"]
+    assert snapshot(settings.cache_dir) == before
+    write_cues(cache, [(1, 0, 2, "Hai.")])
+    assert by_id(settings)[A]["files"] == ["en.srt", "vi.srt", "cues.json"]
+
+
+@pytest.mark.parametrize(("name", "content"), [
+    ("voice/track.json", "{hỏng"), ("voice/track.json", "[]"), ("voice/track.json", '{"v": 1}'),
+    ("cues.json", "{hỏng"), ("cues.json", '{"cues": [1]}'), ("cues.json", "[]"),
+])
+def test_broken_voice_track_does_not_break_list(settings: Settings, name: str, content: str) -> None:
+    for video_id in (A, B):
+        cache = make_video(settings, video_id, meta=Meta(title=video_id))
+        write_cues(cache, [(1, 0, 2, "Một.")])
+        write_track(cache)
+    VideoCache(settings.cache_dir, A).path(name).write_text(content, encoding="utf-8")
+    videos = by_id(settings)
+    assert videos[A]["files"] == ["en.srt", "vi.srt", "cues.json"]
+    assert videos[B]["files"] == ["en.srt", "vi.srt", "cues.json", "vi.ogg"]
 
 
 def test_missing_meta(settings: Settings) -> None:
