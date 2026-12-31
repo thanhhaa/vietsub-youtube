@@ -46,7 +46,12 @@ npx wrangler login --use-keyring --scopes account:read user:read workers:write w
 npx wrangler deploy         # deploy lên <name>.<subdomain>.workers.dev
 ```
 
-`dashboard.html` được đóng gói lúc deploy: sửa trang dashboard của server thì chạy lại `npx wrangler deploy`.
+`dashboard.html` và CSP (trong `src/worker.js`) được đóng gói lúc deploy: sửa một trong hai thì phải deploy lại, chưa
+deploy thì dashboard cloud giữ bản cũ. Các bước deploy lại, kiểm tra và quay về bản trước:
+[`docs/cloud-dashboard.md`](../docs/cloud-dashboard.md#deploy-lại-khi-trang-hoặc-worker-đổi).
+
+Ảnh thumbnail do trình duyệt tải thẳng từ Google, không qua Worker: xem mục "Dashboard" trong
+[`server/README.md`](../server/README.md#7-dashboard).
 
 Vì sao chỉ bốn scope và xử lý khi deploy báo thiếu quyền: xem mục "Quyền của `wrangler login`" trong
 [`docs/cloud-dashboard.md`](../docs/cloud-dashboard.md).

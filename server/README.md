@@ -318,13 +318,19 @@ Khi server đang chạy (`uv run vietsub serve`), mở trong trình duyệt:
 http://127.0.0.1:8765/dashboard
 ```
 
-Trang liệt kê mọi video trong cache (`VIETSUB_CACHE_DIR`), mới cập nhật nhất ở trên: thời điểm cập nhật, tiêu đề
-(link YouTube) với chấm trạng thái phía trước (xanh lá: xong, xanh dương: đang dịch, đỏ: dở dang), thời lượng, nguồn
+Trang liệt kê mọi video trong cache (`VIETSUB_CACHE_DIR`), mới cập nhật nhất ở trên: thời điểm cập nhật, ảnh thumbnail,
+tiêu đề (link YouTube) với chấm trạng thái phía trước (xanh lá: xong, xanh dương: đang dịch, đỏ: dở dang), thời lượng, nguồn
 transcript, số mục kiểm tra còn mở, bước có kết quả cũ, chi phí và cột **Tải về** (`EN`, `VI`, `JSON` → `en.srt`,
 `vi.srt`, `cues.json`, tên file `<tiêu đề> [<id>].vi.srt` giống tên file yt-dlp đặt mặc định). Có ô tìm theo tiêu đề
 hoặc ID, bấm tiêu đề cột để sắp xếp. Cửa sổ hẹp (chia đôi màn hình) thì bảng gọn lại; dưới 720px mỗi video là một thẻ. Trang **chỉ đọc**: không sửa
-cache, không tạo job, không gọi dịch vụ ngoài. Muốn dịch lại hay làm mới thì vẫn dùng extension hoặc CLI. Trang không
+cache, không tạo job, không gọi dịch vụ AI. Muốn dịch lại hay làm mới thì vẫn dùng extension hoặc CLI. Trang không
 tự làm mới; tải lại để xem dữ liệu mới. Đổi `VIETSUB_PORT` thì URL đổi theo.
+
+**Ảnh thumbnail** do trình duyệt tải thẳng từ `https://i.ytimg.com` (máy chủ ảnh của YouTube), không lưu trong cache và
+không qua server vietsub. Vì vậy khi mở dashboard, Google thấy địa chỉ IP của bạn và ID của các video đang hiện trên màn
+hình (ảnh ở xa chỉ tải khi cuộn tới gần); địa chỉ dashboard không được gửi kèm (không có `Referer`). Đây là tài nguyên
+duy nhất trang tải từ máy khác. Video không có ảnh, hoặc máy không có mạng, thì chỗ ảnh là khung trống, phần còn lại
+vẫn dùng bình thường.
 
 Dữ liệu dạng JSON: `curl -s http://127.0.0.1:8765/videos | python3 -m json.tool`.
 Tải file bằng dòng lệnh: `curl -OJ http://127.0.0.1:8765/videos/<id>/files/vi.srt`.

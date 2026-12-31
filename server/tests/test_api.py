@@ -414,17 +414,24 @@ def test_dashboard_html_with_csp(make_client: Any) -> None:
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/html")
     csp = r.headers["content-security-policy"]
-    assert "default-src 'self'" in csp and "img-src 'self'" in csp
+    # Chỉ ảnh được đến từ một host ngoài (D169); các chỉ thị khác vẫn chỉ cho chính server.
+    assert dict(d.strip().split(" ", 1) for d in csp.split(";")) == {
+        "default-src": "'self'",
+        "script-src": "'self' 'unsafe-inline'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' https://i.ytimg.com",
+    }
     assert r.headers["cache-control"] == "no-cache"  # không hiện bản cũ sau khi cập nhật server
     assert "fetch(\"/videos\"" in r.text
     assert manager.jobs == {} and not s.cache_dir.exists()  # chỉ đọc
 
 
-def test_dashboard_loads_nothing_external(make_client: Any) -> None:
+def test_dashboard_loads_only_thumbnails_externally(make_client: Any) -> None:
     client, _, _ = make_client()
     text = client.get("/dashboard").text
     urls = re.findall(r"https?://[^\s\"'<>)]*", text)
-    assert all(u.startswith("https://www.youtube.com/watch?v=") for u in urls), urls
+    allowed = ("https://www.youtube.com/watch?v=", "https://i.ytimg.com/vi/")
+    assert all(u.startswith(allowed) for u in urls), urls
     assert "innerHTML" not in text and "outerHTML" not in text and "insertAdjacentHTML" not in text
     assert "document.write" not in text
 
