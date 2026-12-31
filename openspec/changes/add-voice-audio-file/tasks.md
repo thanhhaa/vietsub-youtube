@@ -22,7 +22,7 @@ Bàn giao từ nhóm 1 (`server/vietsub/voice_track.py`):
 
 - [x] 2.1 Job `voice_track` với worker riêng, thử lại và mã lỗi (D193, D194). Xác minh: test tạo đủ câu, chỉ gửi câu thiếu, hết hạn mức giữa chừng rồi tạo lại, lỗi tạm thời được thử lại, video khác vẫn dịch trong lúc tạo giọng, dịch cùng video trả 409.
 - [x] 2.2 `GET`/`POST /subs/{video_id}/voice-track` (D192). Xác minh: test cho mọi `state`, `chars_changed`, `busy`, 404, origin lạ bị 403; log và phản hồi không có key (`test_key_leaks.py`).
-- [x] 2.3 `vi.ogg` trong `GET /videos`, endpoint tải file và link `Giọng` ở dashboard, sau khi lấy `main` có thumbnail. Xác minh: test cho file còn khớp, đã cũ, chưa có; `GET /videos` không ghi gì vào cache; ảnh chụp dashboard ở 1280, 760, 390px không cuộn ngang.
+- [x] 2.3 `vi.ogg` trong `GET /videos`, endpoint tải file và link `Audio` ở dashboard, sau khi lấy `main` có thumbnail. Xác minh: test cho file còn khớp, đã cũ, chưa có; `GET /videos` không ghi gì vào cache; ảnh chụp dashboard ở 1280, 760, 390px không cuộn ngang.
 - [x] 2.4 Đẩy `vi.ogg` lên R2 sau job và trong `vietsub push`; Worker nhận `vi.ogg` (D195). Xác minh: `test_cloud.py`, `cloud/tests` cho thứ tự ghi, lỗi mạng chỉ cảnh báo, file cũ không vào danh sách. Đẩy thử file khoảng 17 MB lên R2 thật cần người dùng đồng ý trước.
 - [x] 2.5 `server/README.md`, `cloud/README.md`: tạo, tải, chi phí, dung lượng, "cần cho file giọng: `GOOGLE_TTS_API_KEY`". Xác minh: đọc lại, không có đường dẫn máy.
 
@@ -90,6 +90,7 @@ Kết quả review ngày 2026-12-31:
   giảm đúng các đoạn có giọng; file của video khác bị từ chối; gỡ riêng file giọng thì phụ đề còn nguyên. Dashboard ở 1280, 760, 390px không cuộn ngang.
 - Sửa: `GET /subs/{id}/voice-track` trả `last_error`, nên mở lại popup vẫn thấy lý do job lỗi (D201).
 - Sửa: danh sách cloud chỉ nêu `vi.ogg` khi đã đẩy đúng bản hiện tại (D202). File đã đẩy trước thay đổi này cần chạy `vietsub push <id>` một lần.
+- Sau merge: đổi nhãn link thành `Audio`; dashboard ghi thêm chi phí tạo giọng (D203).
 
 ## Workflow follow-up
 

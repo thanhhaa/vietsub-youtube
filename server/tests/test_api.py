@@ -372,7 +372,7 @@ def test_videos_done_video_fields(make_client: Any) -> None:
     assert body["totals"]["count"] == 1
     (v,) = body["videos"]
     assert set(v) == {"video_id", "url", "title", "duration", "updated_at", "status", "source",
-                      "cost_usd", "review_open", "stale_from", "files"}
+                      "cost_usd", "voice_cost_usd", "review_open", "stale_from", "files"}
     assert sorted(v["files"]) == ["cues.json", "en.srt", "vi.srt"]
     assert v["video_id"] == VID and v["url"] == f"https://www.youtube.com/watch?v={VID}"
     assert v["status"] == "done" and v["stale_from"] is None

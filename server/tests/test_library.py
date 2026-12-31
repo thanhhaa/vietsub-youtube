@@ -77,7 +77,7 @@ def test_done_video_fields(settings: Settings) -> None:
     assert (v.title, v.duration, v.source, v.cost_usd, v.review_open, v.status) == (
         "Intro to LLMs", 3588, "transcribed", 0.546765, 95, "done")
     assert set(v.model_dump()) == {"video_id", "url", "title", "duration", "updated_at", "status",
-                                   "source", "cost_usd", "review_open", "stale_from", "files"}
+                                   "source", "cost_usd", "voice_cost_usd", "review_open", "stale_from", "files"}
     assert v.files == ["en.srt", "vi.srt", "cues.json"]
 
 
@@ -211,3 +211,15 @@ def test_stale_from_matches_video_cache(settings_factory: SettingsFactory) -> No
     expected = VideoCache(changed.cache_dir, A).stale_from(changed)
     assert expected == "sentences"
     assert by_id(changed)[A]["stale_from"] == expected
+
+
+def test_voice_cost_is_separate(settings: Settings) -> None:
+    """D203: tiền tạo giọng tính theo `usage.json`, không cộng vào `cost_usd` hay tổng."""
+    cache = make_video(settings, A, meta=Meta(cost_usd=0.1))
+    make_video(settings, B, meta=Meta(cost_usd=0.2))
+    (cache.dir / "voice").mkdir()
+    atomic_write_json(cache.dir / "voice" / "usage.json", {"chars": 22_027})
+    videos = by_id(settings)
+    assert (videos[A]["voice_cost_usd"], videos[A]["cost_usd"]) == (0.66081, 0.1)
+    assert videos[B]["voice_cost_usd"] == 0
+    assert abs(list_videos(settings, active=idle).totals.cost_usd - 0.3) <= 1e-9

@@ -7,11 +7,11 @@ Khi đồng bộ bật và một video vừa tạo xong file giọng, server SHA
 
 #### Scenario: Tạo xong file giọng
 - **WHEN** đồng bộ bật và file giọng của `abc123def45` vừa tạo xong
-- **THEN** dashboard cloud có link `Giọng` ở dòng của video, tải được file giống bản trên máy
+- **THEN** dashboard cloud có link `Audio` ở dòng của video, tải được file giống bản trên máy
 
 #### Scenario: Dịch lại sau khi đã đẩy file giọng
 - **WHEN** file giọng đã ở trên R2 và người dùng dịch lại một câu
-- **THEN** sau lần đồng bộ kế tiếp dashboard cloud không còn link `Giọng` ở dòng của video, và không object nào trên R2 bị xoá
+- **THEN** sau lần đồng bộ kế tiếp dashboard cloud không còn link `Audio` ở dòng của video, và không object nào trên R2 bị xoá
 
 #### Scenario: Mất mạng khi đẩy
 - **WHEN** file giọng vừa tạo xong nhưng R2 không truy cập được
@@ -19,7 +19,7 @@ Khi đồng bộ bật và một video vừa tạo xong file giọng, server SHA
 
 #### Scenario: Video khác đồng bộ sau khi đẩy lỗi
 - **WHEN** đẩy file giọng của video A bị lỗi, rồi video B dịch xong và được đồng bộ
-- **THEN** danh sách trên cloud không có link `Giọng` ở video A, kể cả khi R2 còn file giọng cũ của A; chạy `vietsub push` cho A thì link có lại
+- **THEN** danh sách trên cloud không có link `Audio` ở video A, kể cả khi R2 còn file giọng cũ của A; chạy `vietsub push` cho A thì link có lại
 
 ## MODIFIED Requirements
 
@@ -58,5 +58,5 @@ Lệnh `vietsub push` SHALL đẩy lên R2 ba file phụ đề, và file giọng
 - **THEN** Worker trả 422
 
 #### Scenario: Tải file giọng
-- **WHEN** file giọng của `abc123def45` đã đồng bộ và người dùng bấm link `Giọng` trên dashboard cloud
+- **WHEN** file giọng của `abc123def45` đã đồng bộ và người dùng bấm link `Audio` trên dashboard cloud
 - **THEN** trình duyệt lưu file `vi.ogg` của video, tên và nội dung giống khi tải từ server local

@@ -257,7 +257,7 @@ Các endpoint dưới đây chỉ nhận request từ đúng extension có ID tr
 | PUT | `/transcriber` | `{provider}` (tên trong `transcriber.options`, hoặc `null` để bỏ chọn) → lưu dịch vụ chép lời ưu tiên, trả đối tượng `transcriber`; dịch vụ chưa có key vẫn lưu được; tên khác → 422; không ghi được file → 500 `{error: "settings_write_failed", message}` | $0 |
 | POST | `/lookup` | `{text, sentence, src: "en", tgt: "vi", model?}` → `{lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error: no_key \| invalid_key \| quota \| rate_limit \| timeout \| bad_response, message}` | tốn phí rất nhỏ (một request ngắn) |
 | POST | `/subs/{id}/voice` | `{sid}` → `{sid, mime, audio, cached, usage: {chars, cost_usd}}`; `audio` là base64, `null` khi câu không có lời; 404 khi video chưa dịch hoặc không có câu đó; lỗi → `{error: no_key \| invalid_key \| api_disabled \| no_credit \| rate_limit \| timeout \| bad_response, message}` | tốn phí theo số ký tự khi câu chưa có trong cache |
-| GET | `/subs/{id}/voice-track` | `{state: none \| stale \| ready, missing_chars, cost_usd, sentences, job}`: tình trạng file giọng Việt, số ký tự còn phải đọc và chi phí; `job` là việc tạo file chưa xong hoặc `null`; 404 khi không có phụ đề dùng được | $0 |
+| GET | `/subs/{id}/voice-track` | `{state: none \| stale \| ready, missing_chars, cost_usd, sentences, job, last_error}`: tình trạng file giọng Việt, số ký tự còn phải đọc và chi phí; `job` là việc tạo file chưa xong hoặc `null`; `last_error` là `{code, message}` của lần tạo gần nhất bị lỗi hoặc `null`; 404 khi không có phụ đề dùng được | $0 |
 | POST | `/subs/{id}/voice-track` | `{confirmed_chars}` → `{job_id, status}`, theo dõi bằng `GET /jobs/{job_id}`; 409 `{error: chars_changed \| busy, message}` khi cần đọc nhiều ký tự hơn số đã xác nhận, hoặc video đang có việc khác | tốn phí theo số ký tự chưa có giọng |
 
 Tra từ gọi model trong request (mặc định `VIETSUB_TRANSLATE_MODEL`), timeout 20 giây, không retry; chi phí không ghi
@@ -269,7 +269,7 @@ gửi tới Google Cloud Text-to-Speech (giọng `vi-VN-Chirp3-HD-Achernar`; ch�
 5xx). Cần `GOOGLE_TTS_API_KEY` hoặc key nhập ở tab "Dịch vụ AI"; không có key thì `vietsub serve` cảnh báo. Giọng đã tạo nằm ở
 `~/.vietsub/cache/<id>/voice/<sha256>.ogg`, số ký tự đã gửi thành công ở `voice/usage.json`. Nghe lại không tốn phí; xoá thư mục
 `voice/` thì mất cả giọng lẫn số đếm. `cost_usd` ước tính theo mục `speech` của `pricing.yaml`, chưa trừ phần miễn phí hằng tháng,
-và không cộng vào `meta.json` hay trang `/dashboard`.
+và không cộng vào `meta.json`; trang `/dashboard` ghi riêng cho video có file giọng ([mục 8](#8-file-giọng-việt)).
 
 ## 5. Kiểm tra bản dịch (add-translation-review)
 
@@ -346,7 +346,7 @@ http://127.0.0.1:8765/dashboard
 Trang liệt kê mọi video trong cache (`VIETSUB_CACHE_DIR`), mới cập nhật nhất ở trên: thời điểm cập nhật, ảnh thumbnail,
 tiêu đề (link YouTube) với chấm trạng thái phía trước (xanh lá: xong, xanh dương: đang dịch, đỏ: dở dang), thời lượng, nguồn
 transcript, số mục kiểm tra còn mở, bước có kết quả cũ, chi phí và cột **Tải về** (`EN`, `VI`, `JSON` → `en.srt`,
-`vi.srt`, `cues.json`, tên file `<tiêu đề> [<id>].vi.srt` giống tên file yt-dlp đặt mặc định; thêm `Giọng` → `vi.ogg` khi
+`vi.srt`, `cues.json`, tên file `<tiêu đề> [<id>].vi.srt` giống tên file yt-dlp đặt mặc định; thêm `Audio` → `vi.ogg` khi
 video có file giọng còn khớp bản dịch, xem [mục 8](#8-file-giọng-việt)). Có ô tìm theo tiêu đề
 hoặc ID, bấm tiêu đề cột để sắp xếp. Cửa sổ hẹp (chia đôi màn hình) thì bảng gọn lại; dưới 720px mỗi video là một thẻ. Trang **chỉ đọc**: không sửa
 cache, không tạo job, không gọi dịch vụ AI. Muốn dịch lại hay làm mới thì vẫn dùng extension hoặc CLI. Trang không
@@ -372,21 +372,23 @@ từng câu, để nghe Voice sub trên máy không chạy server.
 - **Tạo:** từ popup của extension, với video đã dịch. Server chỉ bắt đầu sau khi bạn xác nhận số ký tự và chi phí, và từ
   chối nếu lúc đó cần đọc nhiều hơn số đã xác nhận. Việc tạo chạy nền; video khác vẫn dịch được, còn dịch chính video đó thì
   phải chờ (409 `busy`).
-- **Tải:** link `Giọng` ở [dashboard](#7-dashboard), hoặc
+- **Tải:** link `Audio` ở [dashboard](#7-dashboard), hoặc
   `curl -OJ http://127.0.0.1:8765/videos/<id>/files/vi.ogg`. File giọng không được chép vào thư mục xuất.
 - **Chi phí:** theo số ký tự, tính bằng mục `speech` của `pricing.yaml` (30 USD mỗi 1 triệu ký tự: 10.000 ký tự khoảng
   $0.30). Chỉ gửi câu chưa có giọng: câu đã nghe bằng Voice sub, hay đã đọc trong lần tạo bị lỗi trước đó, không tốn phí
-  lại. Hai câu giống hệt nhau chỉ tính một lần. Chi phí này không cộng vào `meta.json` hay dashboard.
+  lại. Hai câu giống hệt nhau chỉ tính một lần. Chi phí này không cộng vào `meta.json`;
+  dashboard ghi riêng ở cột chi phí của video có link `Audio`, vd. `$0.15 + $0.66`: số sau gồm mọi lần đọc giọng của video, kể
+  cả lúc nghe Voice sub.
 - **Dung lượng:** khoảng 4 MB cho video 17 phút, 17 MB cho video 72 phút.
 - **Thời gian:** server đọc ba câu cùng lúc, rồi ghép. Riêng bước ghép mất khoảng 2 phút với video 72 phút (950 câu); lúc đó
   tiến độ đứng khá lâu trong khoảng 90–100%.
 - **Lỗi:** giới hạn tốc độ, quá giờ và phản hồi hỏng được thử lại sau 5, 15 rồi 45 giây. Sai key, API chưa bật và hết hạn mức
   thì dừng ngay. Câu đã đọc vẫn được giữ, sửa lỗi xong tạo lại thì chỉ đọc phần còn thiếu. Mở lại popup vẫn thấy lý do của
   lần lỗi gần nhất, cho tới khi tạo lại hoặc khởi động lại server.
-- **File cũ:** chữ được đọc hoặc thời gian của một câu đổi thì link `Giọng` biến mất và phải tạo lại. Bỏ qua mục trong bảng
+- **File cũ:** chữ được đọc hoặc thời gian của một câu đổi thì link `Audio` biến mất và phải tạo lại. Bỏ qua mục trong bảng
   Kiểm tra không làm file cũ.
 - **Cloudflare:** đồng bộ bật thì file được đẩy lên R2 ngay sau khi tạo. Đẩy lỗi chỉ ghi cảnh báo, file trên máy vẫn dùng được;
-  dashboard cloud chưa có link `Giọng` cho tới khi chạy `uv run vietsub push <id>`. File tạo lúc đồng bộ đang tắt cũng vậy.
+  dashboard cloud chưa có link `Audio` cho tới khi chạy `uv run vietsub push <id>`. File tạo lúc đồng bộ đang tắt cũng vậy.
 
 File nằm ở `~/.vietsub/cache/<id>/voice/track.ogg`, kèm `track.json` để biết còn khớp bản dịch hay không và
 `pushed.json` để biết bản nào đang có trên R2.

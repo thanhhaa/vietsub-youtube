@@ -11,7 +11,7 @@ Việt trọn video cho phép tải về từ dashboard rồi nạp vào extensi
   video và mốc từng câu.
 - **Tạo file từ popup:** nút "Tạo file giọng Việt" nêu số ký tự còn thiếu giọng và chi phí ước tính, chỉ tạo sau khi người dùng xác nhận.
   Câu đã nghe trước đó dùng lại, không trả tiền lần nữa.
-- **Dashboard:** link "Giọng" ở cột "Tải về" khi video có file còn khớp bản dịch. Dashboard vẫn chỉ đọc.
+- **Dashboard:** link "Audio" ở cột "Tải về" khi video có file còn khớp bản dịch. Cột chi phí ghi thêm tiền tạo giọng của video đó. Dashboard vẫn chỉ đọc.
 - **Dashboard cloud:** file giọng được đẩy lên R2 cùng ba file phụ đề khi đồng bộ bật.
 - **Extension:** dòng "Giọng Việt" trong khối FILE PHỤ ĐỀ của popup để chọn, áp dụng và gỡ file. File của video khác bị từ chối.
 - **Phát từ file:** khi video có file giọng nạp tay, nút "Voice sub" phát file đó, theo đúng tua, dừng, tốc độ và mức giảm tiếng gốc. Không

@@ -13,7 +13,7 @@ Số đo ngày 2026-12-31, dùng giọng có sẵn của một video 17,5 phút 
 - Mã hoá mất 14–17 giây cho cả hai định dạng. Trên Chrome, tua mất vài ms và vị trí phát đúng như nhau.
 - Tag Ogg 19 KB (950 câu) nằm trên hai trang Ogg: đọc lại đúng bằng JavaScript, Chrome phát và tua bình thường.
 
-Số quyết định của change này: D188–D207 (đã dùng tới D202).
+Số quyết định của change này: D188–D207 (đã dùng tới D203).
 
 ## Goals / Non-Goals
 
@@ -128,6 +128,12 @@ biết R2 đang giữ bản nào. `index.json` bỏ `vi.ogg` khi khoá đã đ�
 `vietsub push <id>`. `GET /videos` không đổi.
 - **Phương án khác: đẩy lại `vi.ogg` mỗi lần đồng bộ video.** Tải lên tới 17 MB mỗi lần, và danh sách vẫn sai khi video khác đồng bộ.
 - **Phương án khác: hỏi R2 bằng `HEAD`.** Đồng bộ chỉ ghi, không đọc R2 (D87), và phải hỏi cho mọi video ở mỗi lần ghi danh sách.
+
+### D203: Dashboard ghi riêng tiền tạo audio
+`GET /videos` thêm `voice_cost_usd`, tính từ `voice/usage.json` theo bảng giá hiện tại; `cost_usd` và `totals` giữ nguyên nghĩa. Trang hiện `$0.15 + $0.66` ở
+video có link `Audio` và ở dòng tổng; xếp theo chi phí dùng tổng hai số. Số tiền gồm cả giọng đã đọc khi nghe Voice sub, vì file được ghép từ chính các câu đó.
+- **Phương án khác: cộng thẳng vào `cost_usd`.** Không còn thấy tiền dịch là bao nhiêu, và lệch với chi phí trong `meta.json`.
+- **Phương án khác: chỉ tính tiền của lần bấm "Tạo".** Video đã nghe hết sẽ ghi $0 dù đã tốn phí đọc.
 
 ## Hợp đồng giữa server và extension
 
