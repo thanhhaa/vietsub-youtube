@@ -151,6 +151,11 @@ const QUOTE = { state: "none", missing_chars: 10000, cost_usd: 0.3, sentences: 2
 const ok = (result) => ({ ok: true, result });
 const fail = (error) => ({ ok: false, error: { kind: "http", message: "lý do", ...error } });
 const jobOf = (over) => ({ job_id: "j1", kind: "voice_track", status: "running", stage: "voice", progress: 0.4, message: null, code: null, ...over });
+/** Phản hồi của `GET /jobs/{id}`: như server thật (`JobView`), không có `job_id`. */
+const polled = (over) => {
+  const { job_id: _, ...view } = jobOf(over);
+  return view;
+};
 
 /** `replies[type]`: danh sách phản hồi lần lượt; phản hồi cuối được dùng lại. */
 function setupMaker(replies, extra = {}) {
@@ -220,10 +225,10 @@ test("file đã cũ: có nút tạo lại; đã có file còn khớp: nêu tải
 });
 
 test("Tạo: bấm hai lần chỉ gửi một yêu cầu, kèm số ký tự đã xác nhận → tiến độ → xong", async () => {
-  const { maker, els, calls, shown, tick, pending, types } = setupMaker({
+  const { maker, els, calls, shown, tick, pending } = setupMaker({
     getVoiceTrack: [ok(QUOTE)],
     createVoiceTrack: [ok({ job_id: "j1", status: "queued" })],
-    getJob: [ok(jobOf()), ok(jobOf({ stage: "track", progress: 0.95 })), ok(jobOf({ status: "done", progress: 1 }))],
+    getJob: [ok(polled()), ok(polled({ stage: "track", progress: 0.95 })), ok(polled({ status: "done", progress: 1 }))],
   });
   await maker.setVideo(VID);
   await els.start.dispatch("click");
@@ -239,11 +244,12 @@ test("Tạo: bấm hai lần chỉ gửi một yêu cầu, kèm số ký tự đ
   assert.match(els.text.textContent, /ghép file giọng: 95%/);
   await tick();
   assert.match(els.text.textContent, /Đã có file giọng/);
-  assert.deepEqual([pending(), types().filter((t) => t === "getJob").length], [0, 3]);
+  assert.equal(pending(), 0);
+  assert.deepEqual(calls.filter((c) => c.type === "getJob").map((c) => c.jobId), ["j1", "j1", "j1"]);
 });
 
 test("mở lại popup khi đang tạo: hiện ngay tiến độ hiện tại", async () => {
-  const { maker, els, tick, calls } = setupMaker({ getVoiceTrack: [ok({ ...QUOTE, job: jobOf() })], getJob: [ok(jobOf({ progress: 0.5 }))] });
+  const { maker, els, tick, calls } = setupMaker({ getVoiceTrack: [ok({ ...QUOTE, job: jobOf() })], getJob: [ok(polled({ progress: 0.5 }))] });
   await maker.setVideo(VID);
   assert.match(els.text.textContent, /40%/);
   await tick();
@@ -303,7 +309,7 @@ test("job lỗi: lỗi phải sửa dùng câu của Voice sub, lỗi khác dùn
   for (const [error, extra, text] of cases) {
     const { maker, els, shown, tick, pending } = setupMaker({
       getVoiceTrack: [ok({ ...QUOTE, job: jobOf() }), ok({ ...QUOTE, missing_chars: 6000, cost_usd: 0.18 })],
-      getJob: [ok(jobOf({ status: "error", ...error }))],
+      getJob: [ok(polled({ status: "error", ...error }))],
     }, extra);
     await maker.setVideo(VID);
     await tick();
@@ -317,7 +323,7 @@ test("job lỗi: lỗi phải sửa dùng câu của Voice sub, lỗi khác dùn
 test("mất kết nối khi đang tạo: vẫn hỏi tiếp; server khởi động lại (404): xem lại tình trạng", async () => {
   const { maker, els, tick, shown } = setupMaker({
     getVoiceTrack: [ok({ ...QUOTE, job: jobOf() }), ok({ ...QUOTE, missing_chars: 500 })],
-    getJob: [fail({ kind: "unreachable", message: "Không kết nối được" }), ok(jobOf({ progress: 0.6 })), fail({ status: 404 })],
+    getJob: [fail({ kind: "unreachable", message: "Không kết nối được" }), ok(polled({ progress: 0.6 })), fail({ status: 404 })],
   });
   await maker.setVideo(VID);
   await tick();

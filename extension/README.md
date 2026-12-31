@@ -39,13 +39,14 @@ script mỗi giây, nên tiến độ dịch tự cập nhật khi popup đang m
 | Trạng thái | Đang kiểm tra / Chưa có phụ đề / Đang xử lý — 42% (kèm bước: lấy transcript, dịch…) / Đang bật / Đang tắt / Lỗi / Không kết nối được server (kèm lệnh khởi động server) |
 | Video | ID video |
 | Nguồn | nơi lấy phụ đề + số cue: **Server local** (server vietsub trên máy này), **File .srt** (nạp tay, kèm tên file EN/VI) hoặc **File cues.json** (nạp tay, kèm tên file) |
-| Voice sub | chỉ khi đã bật [Voice sub](#voice-sub) trên video này: Đang chuẩn bị / Đang bật / Đã tắt, kèm số ký tự đã tạo giọng và chi phí ước tính của video, vd. "Đang bật · 12.345 ký tự · ≈ $0.37" |
+| Voice sub | chỉ khi đã bật [Voice sub](#voice-sub) trên video này: Đang chuẩn bị / Đang bật / Đã tắt, kèm số ký tự đã tạo giọng và chi phí ước tính của video, vd. "Đang bật · 12.345 ký tự · ≈ $0.37". Phát từ [file giọng](#file-giọng-việt) thì chỉ có trạng thái, vì không tốn phí |
 
 | Nút | Khi nào | Tác dụng |
 |---|---|---|
 | **Tắt** / **Bật** | video đã có phụ đề | như bấm nút Vietsub trên player; popup không có nút dịch — dịch video vẫn bắt đầu từ nút trên player |
 | **Kiểm tra** (kèm "n mục cần xem") | phụ đề từ server local | mở bảng Kiểm tra bản dịch trên trang |
 | **Tải cues.json** | phụ đề từ server local | lưu `cues.json` của video vào thư mục tải về (`<video_id>.cues.json`) để nạp ở dòng **Đầy đủ** trên máy khác |
+| **Tạo file giọng Việt** | phụ đề từ server local | tạo một file giọng đọc trọn video để nghe trên máy không chạy server; hiện chi phí và chờ xác nhận trước, xem [File giọng Việt](#file-giọng-việt) |
 | **Làm mới** (kèm dòng "⚠ Phụ đề tạo bằng phiên bản cũ (từ bước …) — làm mới có thể tốn phí.") | phụ đề từ server local được tạo bằng phiên bản cũ (server trả `stale_from`) | bấm là đồng ý chi phí: server chạy lại từ bước đã cũ (bước Ghép câu trở đi thường chỉ tốn phí dịch lại, không chép lời lại). Trong lúc chạy, thẻ và nút Vietsub hiện tiến độ, phụ đề cũ vẫn hiện trên video; xong thì phụ đề mới thay vào, không cần tải lại trang. Lỗi (vd. API key hết hạn) → thẻ ghi "Làm mới thất bại: …", phụ đề cũ giữ nguyên. Phụ đề nạp tay không bao giờ có dòng này |
 | **Đóng hộp nổi** | hộp phụ đề nổi đang mở (thẻ ghi "Hộp nổi: đang mở") | đóng hộp, phụ đề hiện lại trên video. Khi hộp đóng, thẻ chỉ có dòng hướng dẫn bấm nút **Hộp nổi** trên player — popup không mở được hộp (xem [Hộp phụ đề nổi](#hộp-phụ-đề-nổi)) |
 
@@ -55,7 +56,8 @@ vẫn dùng được.
 ### File phụ đề
 
 Nằm ngay dưới thẻ video, gồm hai dòng **Tiếng Anh** / **Tiếng Việt** (file `.srt`), chữ "hoặc", rồi dòng **Đầy đủ**
-(file `cues.json`) — xem [Nạp file phụ đề thủ công](#nạp-file-phụ-đề-thủ-công).
+(file `cues.json`) — xem [Nạp file phụ đề thủ công](#nạp-file-phụ-đề-thủ-công). Dòng cuối **Giọng Việt** nhận file giọng đọc
+trọn video, dùng cùng lúc được với mọi file phụ đề — xem [File giọng Việt](#file-giọng-việt).
 
 ### Server
 
@@ -202,7 +204,8 @@ Giới hạn:
 Nghe bản dịch tiếng Việt thay vì nhìn phụ đề: giọng đọc từng câu, khớp thời gian video. Nghe được cả khi tab YouTube bị
 ẩn và khi phụ đề Vietsub đang tắt.
 
-**Cần có:** server đang chạy và key Google Cloud, nhập ở tab **Dịch vụ AI** hoặc đặt `GOOGLE_TTS_API_KEY` trong
+**Cần có:** server đang chạy và phụ đề từ server đó, hoặc một [file giọng Việt](#file-giọng-việt) đã nạp cho video. Đọc từ
+server cần thêm key Google Cloud, nhập ở tab **Dịch vụ AI** hoặc đặt `GOOGLE_TTS_API_KEY` trong
 `server/.env`. Cách tạo key: [`docs/api-key.md`](../docs/api-key.md#7-key-google-cloud-cho-voice-sub).
 
 - **Bật / tắt:** nút **Voice sub** trên thanh điều khiển player, ngay sau nút Hộp nổi. Mờ là đang tắt, vạch vàng nhấp nháy
@@ -218,7 +221,42 @@ Nghe bản dịch tiếng Việt thay vì nhìn phụ đề: giọng đọc từ
   nghe. Server lưu giọng từng câu, nghe lại không tốn thêm. Số trong thẻ video là ước tính, chưa trừ phần miễn phí.
 - **Dữ liệu gửi đi:** chữ tiếng Việt của các câu được đọc được server gửi tới Google Cloud Text-to-Speech. Extension chỉ gửi
   cho server ID video và số thứ tự câu.
-- **Không dùng được với phụ đề nạp tay** (`.srt`, `cues.json`): video đó không có nút Voice sub.
+- **Phụ đề nạp tay** (`.srt`, `cues.json`) không đọc từ server được: video đó chỉ có nút Voice sub khi đã nạp file giọng.
+
+### File giọng Việt
+
+Một file `.vi.ogg` chứa giọng đọc của cả video. Nạp vào popup thì Voice sub phát từ file: không cần server, không cần key,
+không gửi gì đi và không tốn phí, kể cả khi video chưa có phụ đề.
+
+**Tạo và tải, trên máy có server:**
+
+1. Mở video đã dịch → popup → **Tạo file giọng Việt**. Popup hiện số ký tự còn phải đọc và chi phí ước tính; bấm **Tạo** để
+   bắt đầu, **Huỷ** thì không có gì được gửi. Câu đã nghe bằng Voice sub không tính phí lại.
+2. Chờ tới khi popup báo **Đã có file giọng**. Đóng popup thì server vẫn làm tiếp.
+3. Mở dashboard của server (`http://127.0.0.1:8765/dashboard`), bấm link **Giọng** ở hàng của video để tải file.
+
+Điều kiện, chi phí và cách xử lý lỗi: [server/README](../server/README.md#8-file-giọng-việt).
+
+**Nạp, trên máy cần nghe:**
+
+1. Chép file sang máy đó (USB, AirDrop, Drive…). Đổi tên file cũng được, vì ID video nằm trong file.
+2. Mở đúng video đó → popup → khối **FILE PHỤ ĐỀ**, dòng **Giọng Việt** → **Chọn file…**. File của video khác, file hỏng hoặc
+   file không do vietsub tạo thì bị từ chối kèm lý do.
+3. Bấm **Áp dụng**. Nút **Voice sub** hiện ngay trên player, không phải tải lại trang; bấm nút để nghe. Có thể chọn
+   `cues.json` cùng lúc để vừa nghe vừa có phụ đề.
+
+**Thay hoặc gỡ:** **Đổi file…** để thay, **×** ở dòng **Giọng Việt** để gỡ. Giọng đang đọc thì dừng, tiếng gốc trở lại bình
+thường, phụ đề không đổi. **Gỡ file** ở cuối khối chỉ gỡ phụ đề.
+
+Khác với đọc từ server:
+
+- Đã nạp file thì Voice sub **luôn phát từ file**, kể cả khi server đang chạy. Gỡ file để quay về đọc từ server. Dịch lại video
+  thì file không tự đổi theo: tạo, tải và nạp lại.
+- Video **không dừng chờ** giọng. Ở đoạn nói dày, giọng có thể trễ tới khoảng 2 giây so với phụ đề.
+- Tua vào giữa câu thì nghe tiếp từ giữa câu đó. Phím **S** đưa về đầu câu đang nghe, và vẫn cần phụ đề đang bật.
+- Tiếng gốc trở lại bình thường ở khoảng lặng dài hơn 1,5 giây.
+- File nặng khoảng 14 MB mỗi giờ video, lưu trong trình duyệt này, không tính vào hạn mức của phụ đề nạp tay. Chrome có thể dọn
+  khi máy gần hết chỗ; lúc đó Voice sub báo cần nạp lại, nên giữ file gốc.
 
 ## Phím tắt
 
@@ -339,7 +377,11 @@ Trong khi video đang có job (dịch, dịch lại), server từ chối thao t�
   `Từ /IPA/ (từ loại): Nghĩa` dùng chung cho overlay, hộp nổi và popup; `langs.js` — cặp ngôn ngữ, giọng đọc.
 - `floating.js` — hộp phụ đề nổi (cửa sổ Document Picture-in-Picture): DOM và CSS trong cửa sổ, vòng đồng bộ bằng
   `requestAnimationFrame` của cửa sổ đó; đọc trạng thái phụ đề từ `content.js` mỗi khung hình.
-- `voice-sub.js` — Voice sub: chọn câu, tải giọng quanh chỗ đang phát, đọc khớp thời gian video, giảm tiếng gốc.
+- `voice-file.js` — file giọng Việt: đọc và kiểm file, kho IndexedDB (chỉ popup và service worker dùng), chuyển file sang trang
+  theo từng mảnh; `popup-voice.js` — dòng **Giọng Việt** và phần tạo file trong popup.
+- `voice-track.js` — Voice sub phát từ file giọng theo video, và chọn giữa phát từ file với đọc từ server; `voice-duck.js` —
+  giảm rồi trả âm lượng tiếng gốc, dùng chung với `voice-sub.js`.
+- `voice-sub.js` — Voice sub từ server: chọn câu, tải giọng quanh chỗ đang phát, đọc khớp thời gian video, giảm tiếng gốc.
 - `cues.js` — hàm thuần (binary search, chọn câu hiển thị cho hộp nổi `captionWindow`, nhóm câu và câu đích cho A/S/D, tách từ trên dòng EN, so khớp
   từ trong glossary, cài đặt, ID video, tên bước job, đọc `.srt` và `cues.json`, ghép track EN/VI).
 - `shortcuts.js` — phím tắt A/S/D (bộ nghe `keydown` capture trên `window`, điều kiện bắt phím; câu đích tính bằng

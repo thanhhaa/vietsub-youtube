@@ -7,7 +7,9 @@
  * dùng (`glossary:<src>-<tgt>` trong storage.local, D112) và vẽ lại khi glossary đổi.
  * Popup hỏi trạng thái qua message `getStatus` và bật/tắt qua `setEnabled` (D38). Phụ đề nạp tay
  * (`srt:<id>` trong storage.local, D42) đổi thì tải lại phụ đề của video đang xem.
- * Voice sub (add-voice-sub D158): bộ điều khiển ở voice-sub.js; file này chỉ báo phụ đề, quảng cáo, cài đặt và vẽ nút.
+ * Voice sub: hai bộ điều khiển, voice-sub.js đọc từng câu từ server (add-voice-sub D158) và voice-track.js phát file giọng
+ * nạp tay (`voice:<id>` trong storage.local, add-voice-audio-file D199); file này chỉ báo phụ đề, file giọng, quảng cáo,
+ * cài đặt và vẽ nút.
  */
 (() => {
   "use strict";
@@ -263,26 +265,32 @@
 
   // ---------------------------------------------------------------- Voice sub (add-voice-sub D158, D159)
 
-  const voice = self.VietsubVoiceSub.createController({
+  const voiceDeps = {
     send,
     getVideo,
     isAd,
     getDuck: () => settings.voiceDuck,
     notify: (text) => showNotice(text),
     onChange: () => renderVoiceButton(),
-    serverHint: SERVER_HINT,
+  };
+  const voiceKey = (videoId) => `voice:${videoId}`; // voice-file.js ghi, D196
+  const voice = self.VietsubVoiceTrack.createVoiceSwitch({
+    server: self.VietsubVoiceSub.createController({ ...voiceDeps, serverHint: SERVER_HINT }),
+    file: self.VietsubVoiceTrack.createTrackController(voiceDeps),
+    readFile: async (videoId) => (await chrome.storage.local.get(voiceKey(videoId)))[voiceKey(videoId)],
+    onChange: voiceDeps.onChange,
   });
 
-  /** Có phụ đề từ server local, kể cả đang tắt hoặc đang "Làm mới": điều kiện hiện nút "Voice sub". */
+  /** Điều kiện hiện nút "Voice sub": có file giọng, hoặc có phụ đề từ server local kể cả đang tắt hay đang "Làm mới". */
   function voiceAvailable() {
+    if (voice.hasFile()) return true;
     const hasSubs = state.status === "on" || state.status === "off" || (state.status === "processing" && !!state.refresh);
     return hasSubs && state.source === "local";
   }
 
-  /** Gọi mỗi khi `state.cues` được thay. Phụ đề nạp tay không có dữ liệu câu trên server nên không có voice sub. */
+  /** Gọi mỗi khi `state.cues` được thay. Phụ đề nạp tay không có dữ liệu câu trên server nên không đọc từ server được. */
   function syncVoice() {
-    if (state.source === "local") voice.setVideo(state.videoId, state.cues);
-    else voice.clearVideo();
+    voice.setSubs(state.source === "local" ? state.cues : null);
   }
 
   /** Báo ngay khi quảng cáo bắt đầu/kết thúc; class khác của player đổi liên tục nên chỉ xét `ad-showing`. */
@@ -471,7 +479,7 @@
     on: "Voice sub đang bật — bấm để tắt",
   };
 
-  /** Nút "Voice sub": chỉ khi phụ đề lấy từ server local; ba trạng thái theo bộ điều khiển. */
+  /** Nút "Voice sub": ẩn khi không có gì để đọc (`voiceAvailable`); ba trạng thái theo bộ điều khiển đang chọn. */
   function renderVoiceButton() {
     if (!ui.voiceButton) return;
     const voiceState = voice.snapshot().state;
@@ -719,7 +727,7 @@
     const session = state.session;
     const videoId = state.videoId;
     stopPolling();
-    voice.clearVideo();
+    voice.setSubs(null); // giọng từ server dừng; giọng từ file không phụ thuộc phụ đề nên vẫn đọc
     setStatus("checking");
     const res = await send({ type: "getSubs", videoId });
     if (session !== state.session) return;
@@ -813,7 +821,7 @@
 
   function teardown() {
     state.session += 1;
-    voice.clearVideo(); // trước khi đóng hộp tra từ: đóng hộp có thể phát lại video cũ
+    voice.closeVideo(); // trước khi đóng hộp tra từ: đóng hộp có thể phát lại video cũ
     if (lookupBox.isOpen()) closeLookup();
     panel.setVideo(null, true); // đang chuyển video: bảng mở lại nếu video mới đã dịch
     stopPolling();
@@ -841,6 +849,7 @@
       removeButton();
       return;
     }
+    voice.openVideo(videoId);
     ensureUi();
     loadSubs();
   }
@@ -861,6 +870,9 @@
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
+    // áp dụng, thay hoặc gỡ file giọng của video đang xem: nút "Voice sub" đổi theo ngay, không đụng tới phụ đề
+    const voiceChange = area === "local" && state.videoId && changes[voiceKey(state.videoId)];
+    if (voiceChange) voice.fileChanged(voiceChange.newValue);
     if (area === "sync") {
       const next = { ...settings };
       for (const [key, change] of Object.entries(changes)) next[key] = change.newValue;
@@ -870,6 +882,7 @@
       loadGlossary(); // thêm/sửa/xoá từ ở hộp tra từ hoặc tab Glossary → khung thuật ngữ vẽ lại ngay
     } else if (area === "local" && changes.serverUrl && state.videoId) {
       teardown(); // đổi địa chỉ server → tải lại phụ đề theo địa chỉ mới
+      voice.openVideo(state.videoId);
       ensureUi();
       loadSubs();
     } else if (area === "local" && state.videoId && changes[`srt:${state.videoId}`]) {

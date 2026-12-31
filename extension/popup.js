@@ -309,12 +309,13 @@
     card.voiceNote.hidden = true;
   }
 
-  /** Voice sub: trạng thái và lượng đã dùng khi đã bật trên video này; phụ đề nạp tay → nêu vì sao không có nút. */
+  /** Voice sub: trạng thái và lượng đã dùng khi đã bật trên video này; phụ đề nạp tay mà không có file giọng → nêu
+   *  vì sao không có nút. */
   function renderVoice(s, hasSubs) {
     const text = voiceStatusText(s.voice);
     card.voiceRow.hidden = !text;
     card.voice.textContent = text || "";
-    card.voiceNote.hidden = !(hasSubs && s.source === "file");
+    card.voiceNote.hidden = !(hasSubs && s.source === "file" && !(s.voice && s.voice.fromFile));
   }
 
   function render(s) {

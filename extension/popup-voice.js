@@ -225,7 +225,7 @@
       if (mine !== session) return;
       if (res.ok && res.result.status === "done") return go("ready");
       if (res.ok && res.result.status === "error") return go("idle", errorNote(res.result));
-      if (res.ok) return watch(res.result);
+      if (res.ok) return watch({ ...job, ...res.result }); // `GET /jobs/{id}` không trả lại `job_id`
       if (res.error.status === 404) return ask(false); // server vừa khởi động lại nên không còn job này
       watch(job); // mất kết nối tạm thời: job vẫn chạy trên server
       note = { text: `Chưa hỏi được tiến độ: ${res.error.message}`, cls: "bad" };

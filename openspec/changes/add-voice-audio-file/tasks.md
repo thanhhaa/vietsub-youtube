@@ -56,15 +56,27 @@ Bàn giao từ nhóm 3 (`extension/voice-file.js`, `extension/popup-voice.js`):
 
 ## 4. Extension: phát từ file
 
-- [ ] 4.1 Tách phần âm lượng dùng chung và viết `voice-track.js` (D198). Xác minh: `voice-sub.test.js` xanh mà không sửa kỳ vọng; test mới cho phát, dừng, tua giữa câu, đổi tốc độ, lệch quá 0,25 giây, quảng cáo, khoảng lặng dài và ngắn, tắt giữa câu.
-- [ ] 4.2 `content.js` chọn bộ phát (D199), nút "Voice sub" khi có file giọng, phím S dùng mốc câu trong file, popup đổi câu giải thích. Xác minh: test, và chạy trên YouTube thật với server tắt: nghe được, tua, 1,5×, gỡ file giữa chừng.
-- [ ] 4.3 `extension/README.md` và `README.md`: cách nạp file giọng, giới hạn so với phát từ server. Xác minh: làm theo từng bước trong README trên một profile Chrome mới.
+- [x] 4.1 Tách phần âm lượng dùng chung và viết `voice-track.js` (D198). Xác minh: `voice-sub.test.js` xanh mà không sửa kỳ vọng; test mới cho phát, dừng, tua giữa câu, đổi tốc độ, lệch quá 0,25 giây, quảng cáo, khoảng lặng dài và ngắn, tắt giữa câu.
+- [x] 4.2 `content.js` chọn bộ phát (D199), nút "Voice sub" khi có file giọng, phím S dùng mốc câu trong file, popup đổi câu giải thích. Xác minh: test, và chạy trên YouTube thật với server tắt: nghe được, tua, 1,5×, gỡ file giữa chừng.
+- [x] 4.3 `extension/README.md` và `README.md`: cách nạp file giọng, giới hạn so với phát từ server. Xác minh: làm theo từng bước trong README trên một profile Chrome mới.
+
+Bàn giao từ nhóm 4 (`extension/voice-track.js`, `extension/voice-duck.js`):
+
+- Đo trên YouTube thật bằng Chrome for Testing, địa chỉ server không có ai nghe: lệch tối đa 0,068 giây ở 1×, 0,021 giây ở 1,5×; tua giữa câu, dừng,
+  giảm tiếng gốc và gỡ file giữa chừng đều đúng.
+- `GET /jobs/{id}` không trả `job_id`: popup phải giữ ID từ lần tạo. Test giả trong `popup-voice.test.js` trả đúng dạng này.
+- Phím S vẫn cần phụ đề đang bật, theo spec `playback-shortcuts`; video chỉ có file giọng thì S không có tác dụng.
+- Quảng cáo, mạng chậm và đổi phần tử video mới có test với media giả.
 
 ## 5. Kiểm tra chung
 
-- [ ] 5.1 `scripts/test-all.sh` và test trong `cloud/`. Xác minh: mọi phần xanh.
+- [x] 5.1 `scripts/test-all.sh` và test trong `cloud/`. Xác minh: mọi phần xanh.
 - [ ] 5.2 Thử trọn luồng trên Chrome thật với video đã đủ giọng trong cache (không tốn phí): tạo file → tải từ dashboard → nạp trên profile không có server → nghe 5 phút. Xác minh: độ lệch đo được dưới 0,3 giây, không có request tới server.
 - [ ] 5.3 Tạo file cho một video còn thiếu giọng bằng Google thật. Cần người dùng đồng ý chi phí trước. Xác minh: số ký tự tăng đúng bằng số đã xác nhận.
+
+Kết quả 5.2 đo ngày 2026-12-31 (Chrome for Testing, YouTube thật, đã tắt tiếng): tạo từ popup không tốn phí, tải ở dashboard, nạp trên profile mới,
+phát 300 giây trong đó 60 giây tab ẩn: lệch tối đa 0,155 giây, không lần nào phải đặt lại vị trí, không có request tới server khi phát. Còn chờ
+nghe bằng tai trên Chrome thật thì mới đánh dấu.
 
 ## Workflow follow-up
 
