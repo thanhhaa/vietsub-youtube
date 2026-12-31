@@ -16,6 +16,8 @@
  *   của server — CHỈ tới server local, extension không lưu lựa chọn này.
  * - Voice sub (add-voice-sub D154): `getVoice` lấy giọng đọc của một câu, chỉ gửi ID video và số thứ tự câu — CHỈ tới
  *   server local.
+ * - File giọng Việt trọn video (add-voice-audio-file D192): `getVoiceTrack` xem tình trạng và chi phí, `createVoiceTrack` tạo
+ *   file với số ký tự người dùng đã xác nhận — CHỈ tới server local.
  * Payload được kiểm tra trước khi gọi mạng.
  *
  * Script thường (không module): background nạp bằng `importScripts`, popup nạp bằng
@@ -112,6 +114,10 @@
     if (!Number.isInteger(sid) || sid < 0) throw new ApiError("invalid", `Số thứ tự câu không hợp lệ: ${String(sid)}`);
   }
 
+  function checkConfirmedChars(chars) {
+    if (!Number.isInteger(chars) || chars < 0) throw new ApiError("invalid", `Số ký tự đã xác nhận không hợp lệ: ${String(chars)}`);
+  }
+
   function checkWord(word) {
     if (!isText(word) || word.length > 100) throw new ApiError("invalid", "Từ không hợp lệ.");
   }
@@ -192,7 +198,8 @@
 
     /**
      * Chrome không gửi `Origin` cho GET/PUT/DELETE từ service worker có host_permissions, nên extension tự xưng bằng
-     * `X-Vietsub-Extension: <id>` để qua kiểm tra D125 của `/keys*`, `/transcriber`, `/lookup` và `/subs/{id}/voice`.
+     * `X-Vietsub-Extension: <id>` để qua kiểm tra D125 của `/keys*`, `/transcriber`, `/lookup`, `/subs/{id}/voice` và
+     * `/subs/{id}/voice-track`.
      */
     function requestHeaders(hasBody) {
       const headers = {};
@@ -271,6 +278,9 @@
       lookup: (body) => request("/lookup", { method: "POST", body, timeout: LOOKUP_TIMEOUT_MS }),
       getVoice: (videoId, sid) =>
         request(`/subs/${encodeURIComponent(videoId)}/voice`, { method: "POST", body: { sid }, timeout: VOICE_TIMEOUT_MS }),
+      getVoiceTrack: (videoId) => request(`/subs/${encodeURIComponent(videoId)}/voice-track`),
+      createVoiceTrack: (videoId, confirmedChars) =>
+        request(`/subs/${encodeURIComponent(videoId)}/voice-track`, { method: "POST", body: { confirmed_chars: confirmedChars } }),
     };
   }
 
@@ -380,6 +390,15 @@
         checkSid(sid);
         return local.getVoice(videoId, sid);
       },
+      getVoiceTrack(videoId) {
+        checkVideoId(videoId);
+        return local.getVoiceTrack(videoId);
+      },
+      createVoiceTrack(videoId, confirmedChars) {
+        checkVideoId(videoId);
+        checkConfirmedChars(confirmedChars);
+        return local.createVoiceTrack(videoId, confirmedChars);
+      },
     };
   }
 
@@ -439,6 +458,12 @@
           break;
         case "getVoice":
           result = await client.getVoice(msg.videoId, msg.sid);
+          break;
+        case "getVoiceTrack":
+          result = await client.getVoiceTrack(msg.videoId);
+          break;
+        case "createVoiceTrack":
+          result = await client.createVoiceTrack(msg.videoId, msg.confirmedChars);
           break;
         default:
           throw new ApiError("invalid", `Message không hỗ trợ: ${msg.type}`);

@@ -38,10 +38,21 @@ Bàn giao từ nhóm 2:
 
 ## 3. Extension: nạp và lưu file
 
-- [ ] 3.1 `voice-file.js`: đọc tag từ Ogg, kể cả tag nằm trên nhiều trang, và kiểm ID video, phiên bản, mốc câu. Xác minh: test với file mẫu của 1.3, file cắt cụt, `.ogg` không có tag, video khác, `v` khác 1.
-- [ ] 3.2 Lưu IndexedDB và chuyển mảnh qua service worker (D196, D197); sửa `manifest.test.js` chỉ cho phép module này. Xác minh: test ghép mảnh đúng từng byte với kho giả, hết chỗ thì bản cũ còn nguyên.
-- [ ] 3.3 Dòng "Giọng Việt" trong popup (D200). Xác minh: chạy extension trong Chromium: chọn, đóng mở popup, áp dụng cùng `cues.json`, từ chối file video khác, gỡ riêng.
-- [ ] 3.4 Tạo file từ popup: chi phí, xác nhận, tiến độ, lỗi; thêm hai hàm vào `api.js`. Xác minh: `test_extension_contract.py` có hai request mới; thử popup với server giả cho mọi trạng thái, và server cũ trả 404.
+- [x] 3.1 `voice-file.js`: đọc tag từ Ogg, kể cả tag nằm trên nhiều trang, và kiểm ID video, phiên bản, mốc câu. Xác minh: test với file mẫu của 1.3, file cắt cụt, `.ogg` không có tag, video khác, `v` khác 1.
+- [x] 3.2 Lưu IndexedDB và chuyển mảnh qua service worker (D196, D197); sửa `manifest.test.js` chỉ cho phép module này. Xác minh: test ghép mảnh đúng từng byte với kho giả, hết chỗ thì bản cũ còn nguyên.
+- [x] 3.3 Dòng "Giọng Việt" trong popup (D200). Xác minh: chạy extension trong Chromium: chọn, đóng mở popup, áp dụng cùng `cues.json`, từ chối file video khác, gỡ riêng.
+- [x] 3.4 Tạo file từ popup: chi phí, xác nhận, tiến độ, lỗi; thêm hai hàm vào `api.js`. Xác minh: `test_extension_contract.py` có hai request mới; thử popup với server giả cho mọi trạng thái, và server cũ trả 404.
+
+Bàn giao từ nhóm 3 (`extension/voice-file.js`, `extension/popup-voice.js`):
+
+- Content script gọi `VietsubVoiceFile.receiveVoiceFile({send, videoId, signal})` → `{blob, segments, duration, savedAt}`. Mã lỗi:
+  `voice_file_missing`, `voice_file_unreadable`, `voice_file_changed` (file bị thay giữa chừng), `aborted`, `extension`.
+- Còn phải thêm `voice-file.js` vào `manifest.json`. Không gọi `createVoiceStore` trong content script: ở đó là IndexedDB của trang YouTube.
+- Nghe `storage.onChanged` của `voice:<id>` để biết file vừa được áp dụng, thay hoặc gỡ; metadata luôn được ghi sau file và xoá trước file.
+- Đã chạy popup thật trên Chromium: file 14 MB, 950 câu còn nguyên sau khi khởi động lại, chuyển qua service worker đúng từng byte trong 0,7 giây.
+- Tab "Phụ đề" cuộn được trong khung 600px của Chrome (trước đây phần cuối cột phải bị cắt), và tự cuộn tới nút "Áp dụng" khi vừa có nháp.
+- `voice-sub.js` export thêm `describeError` để popup dùng chung câu lỗi.
+- Câu `#card-voice-note` trong popup vẫn là câu cũ, sửa ở 4.2.
 
 ## 4. Extension: phát từ file
 

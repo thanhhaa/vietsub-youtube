@@ -3,7 +3,7 @@
  * từ content script / popup. Không giữ trạng thái — service worker MV3 có thể bị
  * dừng bất kỳ lúc nào, nên địa chỉ server được đọc lại từ storage mỗi request.
  */
-importScripts("providers.js", "langs.js", "glossary-store.js", "api.js", "lookup.js");
+importScripts("providers.js", "langs.js", "glossary-store.js", "api.js", "lookup.js", "voice-file.js");
 
 const { createClient, createFileSource, handleMessage, normalizeServerUrl, DEFAULT_SERVER_URL } = self.VietsubApi;
 
@@ -32,7 +32,10 @@ const lookups = self.VietsubLookup.createLookupHandler({
   storage: chrome.storage.local,
 });
 
+// File giọng Việt nạp tay (add-voice-audio-file D197): content script không đọc được kho file của extension nên xin từng mảnh.
+const voiceFiles = self.VietsubVoiceFile.createChunkHandler(self.VietsubVoiceFile.createVoiceStore({ storage: chrome.storage.local }));
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  (lookups.handle(msg) || handleMessage(client, msg)).then(sendResponse);
+  (lookups.handle(msg) || voiceFiles.handle(msg) || handleMessage(client, msg)).then(sendResponse);
   return true; // phản hồi bất đồng bộ
 });

@@ -659,6 +659,7 @@
 
   const api = {
     createController,
+    describeError, // popup dùng chung câu lỗi khi tạo file giọng (add-voice-audio-file D194)
     MAX_CATCH_UP, HOLD_AFTER, SEEK_RESTART, MAX_LATE, LOAD_AHEAD,
     sentenceList, seekIndex, nextStart, catchUpRate, holdDeadline, nextStep, loadWindow,
   };

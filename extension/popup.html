@@ -30,6 +30,8 @@
 
     main { display: grid; grid-template-columns: 330px 1fr; gap: 16px; padding: 12px 16px 0; align-items: start; }
     main[hidden] { display: none; }
+    /* Thường thì vừa đủ; thẻ video có nhiều dòng báo cùng lúc thì cuộn trong tab thay vì bị cắt ở mức 600px của Chrome. */
+    #panel-subs { max-height: 531px; padding-bottom: 1px; overflow-y: auto; }
     .mode-line { display: flex; align-items: center; gap: 6px; }
     .mode-line .segmented { flex: 1; }
     .swap { min-height: 24px; padding: 2px 9px; font-size: 14px; }
@@ -111,6 +113,10 @@
     }
     .stale p { margin: 0; color: var(--warn); font-weight: 600; }
     .stale .hint { font-weight: 400; }
+    .voice-make { margin-top: 10px; }
+    .voice-make .hint { margin: 0; white-space: pre-line; }
+    .voice-make-buttons { display: flex; gap: 8px; margin-top: 8px; }
+    .voice-make-buttons:not(:has(> :not([hidden]))) { display: none; }
     .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .card-actions:not(:has(> :not([hidden]))) { display: none; }
 
@@ -131,6 +137,8 @@
     .btn-icon:hover { color: var(--fg); }
     .srt-or { display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--muted); font-size: 11px; line-height: 1; }
     .srt-or::before, .srt-or::after { content: ""; flex: 1; border-top: 0.5px solid var(--separator); }
+    /* Lý do từ chối file giọng có ID video của file: xuống dòng thay vì bị cắt. */
+    .srt-row[data-lang="voice"] .bad .srt-meta { overflow-wrap: anywhere; white-space: normal; }
     .srt-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     #srt-msg { flex: 1 0 100%; margin: 0; white-space: pre-line; }
     .srt-buttons { display: flex; gap: 8px; margin-left: auto; }
@@ -216,6 +224,15 @@
           <p class="hint" id="card-floating" hidden></p>
           <p class="hint" id="card-voice-note" hidden>Voice sub chỉ dùng được với phụ đề từ server local, không dùng được với phụ đề nạp tay.</p>
           <div class="card-actions" id="card-actions"></div>
+          <!-- Tạo file giọng Việt: chi phí, xác nhận, tiến độ, kết quả (add-voice-audio-file D200) -->
+          <div class="voice-make" id="voice-make" hidden>
+            <p class="hint" id="voice-make-text"></p>
+            <div class="progress" id="voice-make-progress" hidden><span></span></div>
+            <div class="voice-make-buttons">
+              <button class="btn btn-primary" id="voice-make-create" type="button" hidden>Tạo</button>
+              <button class="btn btn-secondary" id="voice-make-cancel" type="button" hidden>Huỷ</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -254,6 +271,17 @@
             </div>
             <p class="hint srt-info" hidden><span class="tag" hidden></span><span class="srt-meta"></span></p>
             <input type="file" accept=".json,application/json" hidden>
+          </div>
+          <!-- File giọng trọn video: đi cùng được với mọi file phụ đề ở trên (add-voice-audio-file D200) -->
+          <div class="row srt-row" data-lang="voice">
+            <div class="row-main">
+              <span class="srt-lang">Giọng Việt</span>
+              <span class="srt-name"></span>
+              <button class="btn-icon drop" type="button" title="Bỏ file này" aria-label="Bỏ file giọng Việt" hidden>×</button>
+              <button class="btn btn-secondary pick" type="button" title="File giọng Việt (.vi.ogg) tải từ dashboard của vietsub">Chọn file…</button>
+            </div>
+            <p class="hint srt-info" hidden><span class="tag" hidden></span><span class="srt-meta"></span></p>
+            <input type="file" accept=".ogg,audio/ogg" hidden>
           </div>
           <div class="row srt-foot" id="srt-foot" hidden>
             <p class="hint" id="srt-msg" hidden></p>
@@ -428,6 +456,9 @@
   <script src="glossary-store.js"></script>
   <script src="api.js"></script>
   <script src="cues.js"></script>
+  <script src="voice-sub.js"></script>
+  <script src="voice-file.js"></script>
+  <script src="popup-voice.js"></script>
   <script src="popup.js"></script>
   <script src="popup-tabs.js"></script>
   <script src="lookup.js"></script>
