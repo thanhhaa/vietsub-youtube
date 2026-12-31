@@ -31,7 +31,8 @@ def test_states(make_app: Callable[..., App]) -> None:  # noqa: F811
     for text in ("Một.", "Hai."):
         audio_path(cache, text).write_bytes(b"giong")
     data = write_track(cache)
-    assert app.quote() == {"state": "ready", "missing_chars": 0, "cost_usd": 0.0, "sentences": 2, "job": None}
+    assert app.quote() == {"state": "ready", "missing_chars": 0, "cost_usd": 0.0, "sentences": 2, "job": None,
+                           "last_error": None}
     assert app.files() == [*THREE, "vi.ogg"] and app.client.get(FILE_URL).content == data
 
     write_cues(app.settings, {1: ["Một."], 2: ["Hai, dịch lại."]})

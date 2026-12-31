@@ -137,7 +137,7 @@ def test_job_reads_every_distinct_text_then_builds(app: App) -> None:
     quote = app.quote()
     chars = len("Xin chào các bạn.") + len("Bắt đầu.")
     assert quote == {"state": "none", "missing_chars": chars, "cost_usd": round(chars * 30 / 1e6, 6), "sentences": 3,
-                     "job": None}
+                     "job": None, "last_error": None}
     done = app.finish(app.start(), "done")
     assert sorted(app.google.texts) == ["Bắt đầu.", "Xin chào các bạn."]
     assert read_chars(cache) == chars
@@ -357,6 +357,20 @@ def test_other_video_translates_meanwhile(busy_app: tuple[App, str]) -> None:
     # job giọng không phải "Đang dịch"
     video = next(v for v in app.client.get("/videos").json()["videos"] if v["video_id"] == VID)
     assert video["status"] == "done"
+
+
+def test_last_error_until_next_attempt(app: App) -> None:
+    """D201: popup mở lại sau khi job lỗi vẫn thấy lý do; tạo lại thì lỗi cũ hết."""
+    write_cues(app.settings, {1: ["Một."]})
+    assert app.quote()["last_error"] is None
+    app.google.credit = 0
+    failed = app.finish(app.start(), "error")
+    quote = app.quote()
+    assert quote["job"] is None and failed["code"] == "no_credit"
+    assert quote["last_error"] == {"code": "no_credit", "message": failed["message"]}
+    app.google.credit = None
+    app.finish(app.start(), "done")
+    assert app.quote()["last_error"] is None and app.quote()["state"] == "ready"
 
 
 def test_same_video_rejects_other_jobs(busy_app: tuple[App, str]) -> None:

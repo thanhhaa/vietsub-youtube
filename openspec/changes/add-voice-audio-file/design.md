@@ -13,7 +13,7 @@ Số đo ngày 2026-12-31, dùng giọng có sẵn của một video 17,5 phút 
 - Mã hoá mất 14–17 giây cho cả hai định dạng. Trên Chrome, tua mất vài ms và vị trí phát đúng như nhau.
 - Tag Ogg 19 KB (950 câu) nằm trên hai trang Ogg: đọc lại đúng bằng JavaScript, Chrome phát và tua bình thường.
 
-Số quyết định của change này: D188–D207.
+Số quyết định của change này: D188–D207 (đã dùng tới D202).
 
 ## Goals / Non-Goals
 
@@ -56,8 +56,8 @@ File còn khớp khi `key` tính lại từ `cues.json` bằng `key` đã ghi v�
 
 ### D192: Hai endpoint, xác nhận bằng số ký tự
 Cả hai chỉ nhận extension (`require_extension_origin`, D125):
-- `GET /subs/{video_id}/voice-track` → `{state: "none"|"stale"|"ready", missing_chars, cost_usd, sentences, job}`; `job` là việc tạo file chưa xong của
-  video hoặc `null`. Không gọi mạng.
+- `GET /subs/{video_id}/voice-track` → `{state: "none"|"stale"|"ready", missing_chars, cost_usd, sentences, job, last_error}`; `job` là việc tạo file chưa xong của
+  video hoặc `null`, `last_error` theo D201. Không gọi mạng.
 - `POST /subs/{video_id}/voice-track` `{confirmed_chars}` → `{job_id}`. 409 `chars_changed` khi số ký tự còn thiếu lớn hơn `confirmed_chars`; 409 `busy` khi
   video có việc chưa xong; 404 khi chưa có phụ đề. Thiếu key và lỗi Google báo qua job.
 
@@ -79,7 +79,7 @@ cache. Tiến độ: 0–90% theo số câu, phần còn lại cho ghép và mã
 
 ### D195: Đẩy lên R2 sau khi file xong
 Job xong thì đẩy `vi.ogg` rồi ghi lại `index.json`, theo cùng quy tắc "lỗi chỉ ghi cảnh báo" (D88). Đồng bộ sau khi dịch chỉ đẩy ba file phụ đề như trước; danh sách tự
-bỏ `vi.ogg` khi file đã cũ. `vietsub push` đẩy thêm file còn khớp. Worker thêm `vi.ogg` vào danh sách tên cố định.
+bỏ `vi.ogg` khi file đã cũ hoặc chưa đẩy được (D202). `vietsub push` đẩy thêm file còn khớp. Worker thêm `vi.ogg` vào danh sách tên cố định.
 - **Phương án khác: không đưa lên cloud.** Máy không chạy server là nơi cần file này nhất.
 
 ### D196: Extension lưu file trong IndexedDB, chỉ ở một module
@@ -115,6 +115,19 @@ Dòng thứ tư trong khối FILE PHỤ ĐỀ, dưới "Đầy đủ", không ch
 "Áp dụng" và "Bỏ chọn" áp cho mọi file đang chờ. Nút × gỡ riêng file giọng, kể cả khi đang dùng; "Gỡ file" vẫn chỉ gỡ phụ đề. Phần tạo file nằm ở thẻ video:
 nút "Tạo file giọng Việt" → dòng "10.000 ký tự · ≈ $0.30" với "Tạo" và "Huỷ" → tiến độ → "Đã có file giọng, tải ở dashboard".
 - **Phương án khác: tab riêng cho file giọng.** Tách khỏi chỗ nạp phụ đề dù thao tác giống nhau.
+
+### D201: Lỗi của lần tạo gần nhất nằm trong phản hồi `GET`
+`last_error` là `{code, message}` khi job `voice_track` gần nhất của video đã lỗi, không thì `null`. Suy từ danh sách job trong bộ nhớ, nên hết khi tạo lại
+hoặc khởi động lại server. Popup nêu lý do cạnh nút tạo khi mở lại; bấm nút thì chuyển sang hỏi giá như thường.
+- **Phương án khác: trả job lỗi trong `job`.** `job` đang có nghĩa "chưa xong"; popup sẽ phải phân biệt để không theo dõi một job đã dừng.
+- **Phương án khác: ghi lỗi xuống cache.** Lỗi cũ sống qua lần khởi động lại, dù nguyên nhân (thiếu key, thiếu ffmpeg) thường đã được sửa lúc đó.
+
+### D202: Danh sách cloud chỉ nêu `vi.ogg` đã đẩy đúng bản
+Đẩy xong thì ghi `voice/pushed.json` `{key, target}`: khoá nội dung của D191 và `<account id>/<bucket>`. Xoá file này trước khi gửi, vì lỗi giữa chừng thì không
+biết R2 đang giữ bản nào. `index.json` bỏ `vi.ogg` khi khoá đã đẩy khác bản trên máy. File tạo lúc đồng bộ đang tắt cũng chỉ có link sau
+`vietsub push <id>`. `GET /videos` không đổi.
+- **Phương án khác: đẩy lại `vi.ogg` mỗi lần đồng bộ video.** Tải lên tới 17 MB mỗi lần, và danh sách vẫn sai khi video khác đồng bộ.
+- **Phương án khác: hỏi R2 bằng `HEAD`.** Đồng bộ chỉ ghi, không đọc R2 (D87), và phải hỏi cho mọi video ở mỗi lần ghi danh sách.
 
 ## Hợp đồng giữa server và extension
 

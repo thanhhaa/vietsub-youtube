@@ -13,7 +13,9 @@ Bố cục object (D89):
 
 - Nội dung và header tính bằng đúng code của dashboard local (`list_videos`, `downloads.py`), nên file
   tải từ cloud giống file tải từ server local.
-- Chỉ đọc cache, không bao giờ xoá object nào trên R2.
+- Không bao giờ xoá object nào trên R2. Chỉ đọc cache, trừ `voice/pushed.json`: khoá của bản `vi.ogg` đã đẩy thành công.
+  `index.json` chỉ nêu `vi.ogg` khi bản trên máy đúng là bản đó, vì một lần đẩy lỗi để lại trên R2 bản cũ hoặc không có
+  gì (add-voice-audio-file D202).
 - `sync_after_write`, `sync_voice_track` không bao giờ ném lỗi: đẩy thất bại chỉ ghi cảnh báo, job và cache không đổi.
 """
 
@@ -24,15 +26,18 @@ import logging
 import threading
 from collections.abc import Callable, Sequence
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Protocol
 
-from vietsub.cache import VideoCache
+from vietsub.cache import VideoCache, atomic_write_json, read_json
 from vietsub.config import Settings
 from vietsub.downloads import (
     DOWNLOAD_MEDIA_TYPES, VOICE_FILE, content_disposition, download_bytes, download_filename,
 )
 from vietsub.export import EXPORT_FILES
 from vietsub.library import list_videos
+from vietsub.voice import voice_dir
+from vietsub.voice_track import fresh_track
 
 log = logging.getLogger(__name__)
 
@@ -112,11 +117,34 @@ def video_key(video_id: str, name: str) -> str:
     return f"videos/{video_id}/{name}"
 
 
+def _pushed_path(cache: VideoCache) -> Path:
+    return voice_dir(cache) / "pushed.json"
+
+
+def _target(settings: Settings) -> str:
+    """Nơi đã đẩy: đổi bucket thì bản đẩy trước không còn tính."""
+    return f"{settings.r2_account_id}/{settings.r2_bucket}"
+
+
+def _voice_pushed(settings: Settings, video_id: str) -> bool:
+    """`vi.ogg` trên R2 đúng là bản đang có trên máy."""
+    cache = VideoCache(settings.cache_dir, video_id)
+    info = fresh_track(cache)
+    try:
+        return info is not None and read_json(_pushed_path(cache)) == {"key": info.key, "target": _target(settings)}
+    except (OSError, ValueError):
+        return False
+
+
 def index_payload(settings: Settings) -> dict[str, Any]:
     """Danh sách video như `GET /videos`, tính từ cache lúc này, cộng `synced_at` (D90).
 
-    `active` luôn `False`: danh sách là ảnh chụp, trên cloud không có "Đang dịch"."""
+    `active` luôn `False`: danh sách là ảnh chụp, trên cloud không có "Đang dịch". Khác bản local ở một điểm: `vi.ogg`
+    chỉ có khi đã đẩy đúng bản hiện tại (D202)."""
     payload = list_videos(settings, active=lambda _: False).model_dump(mode="json")
+    for video in payload["videos"]:
+        if VOICE_FILE in video["files"] and not _voice_pushed(settings, video["video_id"]):
+            video["files"].remove(VOICE_FILE)
     payload["synced_at"] = datetime.now().astimezone().isoformat()
     return payload
 
@@ -133,6 +161,7 @@ def _push(settings: Settings, video_id: str, store: ObjectStore, names: Sequence
     cache = VideoCache(settings.cache_dir, video_id)
     if not cache.step_path("cues").is_file():
         return False
+    voice = fresh_track(cache) if VOICE_FILE in names else None
     # đọc đủ các file trước khi gửi: cues.json hỏng thì không đẩy file nào
     contents = {name: download_bytes(cache, name, settings.cue_max_chars_per_line) for name in names}
     try:
@@ -140,9 +169,14 @@ def _push(settings: Settings, video_id: str, store: ObjectStore, names: Sequence
     except Exception:  # noqa: BLE001 — meta.json hỏng chỉ làm mất tiêu đề trong tên file (như api.py)
         title = None
     for name, data in contents.items():
-        if data is not None:
-            store.put(video_key(video_id, name), data, content_type=DOWNLOAD_MEDIA_TYPES[name],
-                      content_disposition=content_disposition(download_filename(title, video_id, name)))
+        if data is None:
+            continue
+        if name == VOICE_FILE:  # trước khi gửi: lỗi giữa chừng thì không biết R2 đang giữ bản nào
+            _pushed_path(cache).unlink(missing_ok=True)
+        store.put(video_key(video_id, name), data, content_type=DOWNLOAD_MEDIA_TYPES[name],
+                  content_disposition=content_disposition(download_filename(title, video_id, name)))
+        if name == VOICE_FILE and voice is not None and voice.bytes == len(data):
+            atomic_write_json(_pushed_path(cache), {"key": voice.key, "target": _target(settings)})
     return True
 
 

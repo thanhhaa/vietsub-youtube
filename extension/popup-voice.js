@@ -249,7 +249,8 @@
       if (view.job) return watch(view.job);
       if (view.state === "ready") return go("ready");
       quote = view;
-      go(wantQuote ? "confirm" : "idle", withNote);
+      // lần tạo trước lỗi lúc popup đang đóng: nêu lý do cạnh nút (D201)
+      go(wantQuote ? "confirm" : "idle", wantQuote || !view.last_error ? withNote : errorNote(view.last_error));
     }
 
     async function create() {

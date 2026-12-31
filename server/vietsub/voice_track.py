@@ -3,6 +3,7 @@
     <cache_dir>/<video_id>/voice/
       track.ogg   — một kênh, 48 kHz, trục thời gian trùng với video; tag `VIETSUB` chứa mốc từng câu
       track.json  — {"v", "key", "bytes", "duration"}; `key` cho biết file còn khớp `cues.json` hay không
+      pushed.json — {"key", "target"}: bản `track.ogg` đang có trên R2; do `cloud.py` ghi (D202)
 
 Module này chỉ đọc giọng đã có trong cache (`voice.audio_path`), không gọi dịch vụ đọc.
 

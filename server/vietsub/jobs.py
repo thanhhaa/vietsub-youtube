@@ -224,6 +224,11 @@ class JobManager:
         else:
             queue.put_nowait(item)
 
+    def last_error(self, video_id: str, kind: JobKind) -> JobStatus | None:
+        """Job gần nhất loại `kind` của video nếu nó đã lỗi; tạo job mới hoặc khởi động lại server thì hết (D201)."""
+        latest = next((j for j in reversed(list(self.jobs.values())) if j.video_id == video_id and j.kind == kind), None)
+        return latest if latest is not None and latest.status == "error" else None
+
     def active_job(self, video_id: str) -> JobStatus | None:
         """Job chưa xong của video (mọi loại), dùng để trả 409 cho thao tác ghi (D32)."""
         active = self._active.get(video_id)

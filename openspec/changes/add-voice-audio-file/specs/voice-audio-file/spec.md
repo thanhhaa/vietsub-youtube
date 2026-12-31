@@ -44,7 +44,7 @@ Khi video đang mở dùng phụ đề từ server local và chưa có file gi�
 - **THEN** server từ chối, không gọi dịch vụ đọc, và popup hiện chi phí mới để xác nhận lại
 
 ### Requirement: Tiến độ và lỗi khi tạo file
-Việc tạo file SHALL chạy nền trên server và tiếp tục khi popup đóng; mở lại popup thấy tiến độ. Khi lỗi, popup SHALL nêu nguyên nhân và cách sửa như lỗi của Voice sub, và không có file dở dang nào tải được. Tạo lại sau lỗi MUST chỉ tốn phí cho câu chưa có giọng. Video đang có việc khác chưa xong thì yêu cầu bị từ chối kèm lý do.
+Việc tạo file SHALL chạy nền trên server và tiếp tục khi popup đóng; mở lại popup thấy tiến độ. Khi lỗi, popup SHALL nêu nguyên nhân và cách sửa như lỗi của Voice sub, kể cả khi lỗi xảy ra lúc popup đang đóng, và không có file dở dang nào tải được. Tạo lại sau lỗi MUST chỉ tốn phí cho câu chưa có giọng. Video đang có việc khác chưa xong thì yêu cầu bị từ chối kèm lý do.
 
 #### Scenario: Đóng popup giữa chừng
 - **WHEN** file đang tạo được 40%, người dùng đóng popup rồi mở lại
@@ -53,6 +53,10 @@ Việc tạo file SHALL chạy nền trên server và tiếp tục khi popup đ�
 #### Scenario: Hết hạn mức giữa chừng
 - **WHEN** dịch vụ đọc báo hết hạn mức sau khi đã tạo giọng cho 100 trong 300 câu
 - **THEN** popup báo lỗi hạn mức, dashboard không có link file giọng, và lần tạo sau chỉ gửi 200 câu còn thiếu
+
+#### Scenario: Lỗi khi popup đang đóng
+- **WHEN** việc tạo file lỗi vì hết hạn mức trong lúc popup đang đóng, rồi người dùng mở lại popup
+- **THEN** popup nêu lỗi hạn mức cạnh nút "Tạo file giọng Việt", và không còn nêu sau khi tạo lại thành công
 
 #### Scenario: Video đang dịch lại
 - **WHEN** video đang có việc dịch lại chưa xong và người dùng xác nhận tạo file giọng

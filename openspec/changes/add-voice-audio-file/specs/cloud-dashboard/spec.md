@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Đồng bộ file giọng
-Khi đồng bộ bật và một video vừa tạo xong file giọng, server SHALL đẩy file đó lên R2 rồi ghi lại danh sách video. File giọng trên R2 có nội dung và tên tải về giống bản local. Danh sách chỉ nêu file giọng còn khớp bản dịch lúc đồng bộ. Đẩy file giọng lỗi MUST NOT làm việc tạo file trên máy bị coi là lỗi.
+Khi đồng bộ bật và một video vừa tạo xong file giọng, server SHALL đẩy file đó lên R2 rồi ghi lại danh sách video. File giọng trên R2 có nội dung và tên tải về giống bản local. Danh sách chỉ nêu file giọng còn khớp bản dịch lúc đồng bộ và đã đẩy thành công đúng bản đó. Đẩy file giọng lỗi MUST NOT làm việc tạo file trên máy bị coi là lỗi.
 
 #### Scenario: Tạo xong file giọng
 - **WHEN** đồng bộ bật và file giọng của `abc123def45` vừa tạo xong
@@ -16,6 +16,10 @@ Khi đồng bộ bật và một video vừa tạo xong file giọng, server SHA
 #### Scenario: Mất mạng khi đẩy
 - **WHEN** file giọng vừa tạo xong nhưng R2 không truy cập được
 - **THEN** file giọng vẫn tải được từ dashboard local, và log của server có cảnh báo nêu video
+
+#### Scenario: Video khác đồng bộ sau khi đẩy lỗi
+- **WHEN** đẩy file giọng của video A bị lỗi, rồi video B dịch xong và được đồng bộ
+- **THEN** danh sách trên cloud không có link `Giọng` ở video A, kể cả khi R2 còn file giọng cũ của A; chạy `vietsub push` cho A thì link có lại
 
 ## MODIFIED Requirements
 

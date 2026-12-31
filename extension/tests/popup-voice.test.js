@@ -320,6 +320,23 @@ test("job lỗi: lỗi phải sửa dùng câu của Voice sub, lỗi khác dùn
   }
 });
 
+test("job lỗi lúc popup đang đóng: mở lại thấy lý do cạnh nút; bấm nút thì hỏi giá, Huỷ hay đã có file thì không nêu nữa", async () => {
+  const last_error = { code: "no_credit", message: "billing" };
+  const { maker, els, shown } = setupMaker({
+    getVoiceTrack: [ok({ ...QUOTE, job: null, last_error }), ok({ ...QUOTE, missing_chars: 6000, cost_usd: 0.18, last_error }),
+      ok({ ...QUOTE, state: "ready", last_error })],
+  }, { describeError });
+  await maker.setVideo(VID);
+  assert.equal(els.text.textContent, describeError({ code: "no_credit" }).text);
+  assert.deepEqual(shown(), ["start", "box", "text"]);
+  await els.start.dispatch("click");
+  assert.equal(els.text.textContent, "6.000 ký tự · ≈ $0.18");
+  await els.cancel.dispatch("click");
+  assert.deepEqual(shown(), ["start"]);
+  await maker.setVideo("xyz987uvw65");
+  assert.equal(els.text.textContent, "Đã có file giọng, tải ở dashboard.");
+});
+
 test("mất kết nối khi đang tạo: vẫn hỏi tiếp; server khởi động lại (404): xem lại tình trạng", async () => {
   const { maker, els, tick, shown } = setupMaker({
     getVoiceTrack: [ok({ ...QUOTE, job: jobOf() }), ok({ ...QUOTE, missing_chars: 500 })],

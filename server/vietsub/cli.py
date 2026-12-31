@@ -189,7 +189,8 @@ def cmd_push(settings: Settings, video_ids: Sequence[str], *, all_videos: bool =
     """Đồng bộ lại lên R2 (D90): ba file phụ đề, và file giọng nếu còn khớp, của từng video có
     `cues.json`, rồi `index.json` một lần.
 
-    Chỉ đọc cache, không gọi dịch vụ trả phí, không xoá object nào trên R2."""
+    Chỉ đọc cache (trừ ghi lại bản file giọng đã đẩy, D202), không gọi dịch vụ trả phí, không xoá object nào
+    trên R2."""
     if not settings.cloud_sync_enabled:
         names = settings.missing_cloud_settings() or list(R2_ENV_VARS)
         print("Lỗi: đồng bộ lên Cloudflare đang tắt — đặt " + ", ".join(names)

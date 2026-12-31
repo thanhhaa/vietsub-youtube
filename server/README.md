@@ -381,13 +381,15 @@ từng câu, để nghe Voice sub trên máy không chạy server.
 - **Thời gian:** server đọc ba câu cùng lúc, rồi ghép. Riêng bước ghép mất khoảng 2 phút với video 72 phút (950 câu); lúc đó
   tiến độ đứng khá lâu trong khoảng 90–100%.
 - **Lỗi:** giới hạn tốc độ, quá giờ và phản hồi hỏng được thử lại sau 5, 15 rồi 45 giây. Sai key, API chưa bật và hết hạn mức
-  thì dừng ngay. Câu đã đọc vẫn được giữ, sửa lỗi xong tạo lại thì chỉ đọc phần còn thiếu.
+  thì dừng ngay. Câu đã đọc vẫn được giữ, sửa lỗi xong tạo lại thì chỉ đọc phần còn thiếu. Mở lại popup vẫn thấy lý do của
+  lần lỗi gần nhất, cho tới khi tạo lại hoặc khởi động lại server.
 - **File cũ:** chữ được đọc hoặc thời gian của một câu đổi thì link `Giọng` biến mất và phải tạo lại. Bỏ qua mục trong bảng
   Kiểm tra không làm file cũ.
 - **Cloudflare:** đồng bộ bật thì file được đẩy lên R2 ngay sau khi tạo. Đẩy lỗi chỉ ghi cảnh báo, file trên máy vẫn dùng được;
-  chạy `uv run vietsub push <id>` để đẩy lại.
+  dashboard cloud chưa có link `Giọng` cho tới khi chạy `uv run vietsub push <id>`. File tạo lúc đồng bộ đang tắt cũng vậy.
 
-File nằm ở `~/.vietsub/cache/<id>/voice/track.ogg`, kèm `track.json` để biết còn khớp bản dịch hay không.
+File nằm ở `~/.vietsub/cache/<id>/voice/track.ogg`, kèm `track.json` để biết còn khớp bản dịch hay không và
+`pushed.json` để biết bản nào đang có trên R2.
 
 ## Sự cố thường gặp
 

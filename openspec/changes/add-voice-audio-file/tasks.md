@@ -88,8 +88,8 @@ Kết quả review ngày 2026-12-31:
 - Bổ sung delta cho `translation-jobs`, `video-dashboard` ("Trạng thái video") và `voice-sub` (tua, dừng chờ, hiện chi phí).
 - Chromium headless, trang YouTube giả, server tắt: chọn và áp dụng `cues.json` cùng file giọng; nút "Voice sub" hiện mà không tải lại trang; tiếng gốc
   giảm đúng các đoạn có giọng; file của video khác bị từ chối; gỡ riêng file giọng thì phụ đề còn nguyên. Dashboard ở 1280, 760, 390px không cuộn ngang.
-- Còn mở: (1) job lỗi khi popup đang đóng thì mở lại không thấy lý do, vì `GET` chỉ trả job chưa xong (D192); (2) đẩy `vi.ogg` lỗi thì lần đồng bộ sau
-  vẫn đưa file vào danh sách cloud, link trả 404 hoặc bản cũ cho tới khi chạy `vietsub push <id>` (D195).
+- Sửa: `GET /subs/{id}/voice-track` trả `last_error`, nên mở lại popup vẫn thấy lý do job lỗi (D201).
+- Sửa: danh sách cloud chỉ nêu `vi.ogg` khi đã đẩy đúng bản hiện tại (D202). File đã đẩy trước thay đổi này cần chạy `vietsub push <id>` một lần.
 
 ## Workflow follow-up
 

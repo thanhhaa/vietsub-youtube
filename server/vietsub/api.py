@@ -16,7 +16,7 @@
 | GET  | /dashboard | trang HTML tĩnh liệt kê video, gọi `/videos` cùng origin; kèm CSP (D77, D82) |
 | POST | /lookup | `{text, sentence, src, tgt, model?}` → `{text, lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error, message}` (D110) |
 | POST | /subs/{video_id}/voice | `{sid}` → `{sid, mime, audio, cached, usage: {chars, cost_usd}}`: giọng đọc của một câu, `audio` là base64 hoặc `null` khi câu không có lời; lỗi → `{error, message}`; 404 câu lạ hoặc chưa dịch (add-voice-sub D154) |
-| GET  | /subs/{video_id}/voice-track | `{state: none|stale|ready, missing_chars, cost_usd, sentences, job}`: tình trạng file giọng Việt và chi phí để tạo; `job` là job `voice_track` chưa xong hoặc `null`; không gọi mạng, 404 khi không có phụ đề dùng được (add-voice-audio-file D192) |
+| GET  | /subs/{video_id}/voice-track | `{state: none|stale|ready, missing_chars, cost_usd, sentences, job, last_error}`: tình trạng file giọng Việt và chi phí để tạo; `job` là job `voice_track` chưa xong hoặc `null`; `last_error` là `{code, message}` khi lần tạo gần nhất lỗi (D201), không thì `null`; không gọi mạng, 404 khi không có phụ đề dùng được (add-voice-audio-file D192) |
 | POST | /subs/{video_id}/voice-track | `{confirmed_chars}` → `{job_id, status}`; 409 `{error: "chars_changed" | "busy", message}`; thiếu key và lỗi dịch vụ báo qua job (D192) |
 | GET  | /keys | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, key_store: {label, available}, default_lookup_model, transcriber}` — không bao giờ có key đầy đủ (D108, D141); `transcriber`: `{selected, order, options: [{name, key_provider}]}` (add-transcriber-picker D213) |
 | GET  | /keys/public-key | `{public_key}`: RSA 3072 SPKI base64 để popup mã hoá key (D124); khoá chỉ trong bộ nhớ, đổi sau mỗi lần khởi động (D138) |
@@ -171,8 +171,14 @@ class VoiceTrackRequest(BaseModel):
     confirmed_chars: Annotated[StrictInt, Field(ge=0)]  # số ký tự người dùng đã thấy giá và đồng ý
 
 
+class TrackFailure(BaseModel):
+    code: str | None
+    message: str | None
+
+
 class VoiceTrackView(TrackQuote):
     job: JobStatus | None
+    last_error: TrackFailure | None  # lần tạo gần nhất đã lỗi, để popup mở lại vẫn nêu được lý do (D201)
 
 
 def _check_video_id(video_id: str) -> None:
@@ -481,8 +487,10 @@ def create_app(
     @app.get("/subs/{video_id}/voice-track", dependencies=extension_only, response_model=VoiceTrackView)
     def get_voice_track(video_id: str) -> VoiceTrackView:
         job = jobs.active_job(video_id)
+        failed = jobs.last_error(video_id, "voice_track")
         return VoiceTrackView(**_track_quote(video_id).model_dump(),
-                              job=job if job is not None and job.kind == "voice_track" else None)
+                              job=job if job is not None and job.kind == "voice_track" else None,
+                              last_error=TrackFailure(code=failed.code, message=failed.message) if failed else None)
 
     @app.post("/subs/{video_id}/voice-track", dependencies=extension_only, response_model=JobCreated)
     def post_voice_track(video_id: str, req: VoiceTrackRequest) -> JobCreated | JSONResponse:
