@@ -80,7 +80,7 @@ Với video có `cues.json`, `review_open` SHALL lấy từ meta. `stale_from` S
 - **THEN** tên, nội dung và thời điểm sửa đổi của mọi file trong thư mục cache giữ nguyên, và server không có job nào
 
 ### Requirement: Trang dashboard
-`GET /dashboard` SHALL trả một trang HTML (`text/html`), lấy dữ liệu từ `GET /videos` cùng server. Trang MUST NOT tải tài nguyên nào từ máy khác (script, font, ảnh, stylesheet). Mỗi video là một dòng của bảng, hoặc một thẻ khi cửa sổ hẹp, gồm: thời điểm cập nhật, trạng thái (chấm màu trước tiêu đề), tiêu đề, thời lượng, nguồn transcript, số mục kiểm tra còn mở, kết quả cũ, chi phí và link tải file phụ đề. Trang MUST NOT có cột trạng thái riêng.
+`GET /dashboard` SHALL trả một trang HTML (`text/html`), lấy dữ liệu từ `GET /videos` cùng server. Trừ ảnh thumbnail, trang MUST NOT tải tài nguyên nào từ máy khác (script, font, ảnh, stylesheet). Mỗi video là một dòng của bảng, hoặc một thẻ khi cửa sổ hẹp, gồm: thời điểm cập nhật, trạng thái (chấm màu trước tiêu đề), tiêu đề, thời lượng, nguồn transcript, số mục kiểm tra còn mở, kết quả cũ, chi phí và link tải file phụ đề. Trang MUST NOT có cột trạng thái riêng.
 
 #### Scenario: Mở dashboard
 - **WHEN** server đang chạy và người dùng mở `http://127.0.0.1:8765/dashboard`
@@ -88,7 +88,7 @@ Với video có `cues.json`, `review_open` SHALL lấy từ meta. `stale_from` S
 
 #### Scenario: Không tải tài nguyên ngoài
 - **WHEN** mở dashboard với tab Network của DevTools
-- **THEN** mọi request đều tới `127.0.0.1:8765`
+- **THEN** mọi request đều tới `127.0.0.1:8765`, trừ request ảnh thumbnail tới `https://i.ytimg.com`
 
 #### Scenario: Cache rỗng
 - **WHEN** cache chưa có video nào và người dùng mở dashboard
@@ -97,6 +97,25 @@ Với video có `cues.json`, `review_open` SHALL lấy từ meta. `stale_from` S
 #### Scenario: Server không trả được danh sách
 - **WHEN** trang đã tải nhưng request `GET /videos` thất bại
 - **THEN** trang hiện thông báo lỗi kèm mã lỗi HTTP hoặc lý do, không để trống trang
+
+### Requirement: Ảnh thumbnail của video
+Mỗi video trên dashboard SHALL có ảnh thumbnail tỉ lệ 16:9 của YouTube đứng trước tiêu đề, ở mọi bố cục. Bấm ảnh mở video trên YouTube trong tab mới. Không có ảnh hoặc ảnh không tải được thì chỗ đó SHALL là khung trống cùng kích thước. Request ảnh MUST NOT kèm địa chỉ của dashboard, và ảnh ở xa vùng đang xem MUST NOT được tải trước khi người dùng cuộn tới gần.
+
+#### Scenario: Video có ảnh
+- **WHEN** mở dashboard có video `abc123def45` và YouTube có ảnh của video này
+- **THEN** dòng của video có ảnh đứng trước tiêu đề, và bấm ảnh mở `https://www.youtube.com/watch?v=abc123def45` trong tab mới
+
+#### Scenario: Video không còn ảnh
+- **WHEN** YouTube không có ảnh cho video, hoặc máy không truy cập được máy chủ ảnh
+- **THEN** dòng của video có khung trống cùng kích thước, tiêu đề và các cột khác hiện bình thường
+
+#### Scenario: Danh sách dài
+- **WHEN** dashboard có 200 video và người dùng chưa cuộn trang
+- **THEN** ảnh của các video ở cuối danh sách chưa được tải
+
+#### Scenario: Không lộ địa chỉ dashboard
+- **WHEN** trình duyệt tải ảnh từ dashboard cloud
+- **THEN** request ảnh không có header `Referer`
 
 ### Requirement: Hiển thị dữ liệu video
 Tiêu đề SHALL là link mở video trên YouTube trong tab mới; video không có tiêu đề thì hiện ID. Tiêu đề MUST hiện đúng nguyên văn dưới dạng chữ, không được hiểu như HTML. Thời lượng hiện dạng `m:ss` hoặc `h:mm:ss`. Chi phí hiện dạng USD, hai chữ số thập phân. Nguồn transcript hiện bằng nhãn tiếng Việt. Thời điểm cập nhật hiện dạng `dd/mm HH:MM` nếu thuộc năm hiện tại, ngược lại `dd/mm/yyyy HH:MM`.
@@ -163,7 +182,7 @@ Trang SHALL đổi bố cục theo độ rộng viewport. Từ 1024px trở lên
 
 #### Scenario: Cửa sổ hẹp
 - **WHEN** cửa sổ rộng 390px
-- **THEN** mỗi video là một thẻ có chấm trạng thái, tiêu đề, ID, nguồn, thời lượng, chi phí, thời điểm cập nhật và link tải (nếu có); video có mục kiểm tra hoặc kết quả cũ hiện thêm nhãn tương ứng; không có thanh cuộn ngang
+- **THEN** mỗi video là một thẻ có ảnh thumbnail, chấm trạng thái, tiêu đề, ID, nguồn, thời lượng, chi phí, thời điểm cập nhật và link tải (nếu có); video có mục kiểm tra hoặc kết quả cũ hiện thêm nhãn tương ứng; không có thanh cuộn ngang
 
 #### Scenario: Tiêu đề cột dính
 - **WHEN** cửa sổ rộng 1280px và người dùng cuộn trang xuống quá hàng tiêu đề cột
