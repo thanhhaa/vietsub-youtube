@@ -82,6 +82,15 @@ Kết quả 5.3 ngày 2026-12-31 (`Ib5GBkD555M`, Google thật, đồng bộ R2 
 21.169 lên 22.027, đúng 858; thêm đúng 22 file giọng, 276 file cũ không đổi. Đọc mất khoảng 6 giây, ghép 43 giây, file 4,4 MB dài 18:55. Lần chạy trước đó
 khi chưa có key dừng ngay với `no_key`, không gửi gì và không để lại file.
 
+Kết quả review ngày 2026-12-31:
+
+- Sửa: job dịch và job giọng chạy song song có thể ghi đè `index.json` mới bằng bản cũ hơn; `sync_index` giờ có khoá, kèm test.
+- Bổ sung delta cho `translation-jobs`, `video-dashboard` ("Trạng thái video") và `voice-sub` (tua, dừng chờ, hiện chi phí).
+- Chromium headless, trang YouTube giả, server tắt: chọn và áp dụng `cues.json` cùng file giọng; nút "Voice sub" hiện mà không tải lại trang; tiếng gốc
+  giảm đúng các đoạn có giọng; file của video khác bị từ chối; gỡ riêng file giọng thì phụ đề còn nguyên. Dashboard ở 1280, 760, 390px không cuộn ngang.
+- Còn mở: (1) job lỗi khi popup đang đóng thì mở lại không thấy lý do, vì `GET` chỉ trả job chưa xong (D192); (2) đẩy `vi.ogg` lỗi thì lần đồng bộ sau
+  vẫn đưa file vào danh sách cloud, link trả 404 hoặc bản cũ cho tới khi chạy `vietsub push <id>` (D195).
+
 ## Workflow follow-up
 
 - Deploy lại Worker, rồi tải `vi.ogg` từ dashboard cloud.

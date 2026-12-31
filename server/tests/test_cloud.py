@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -290,3 +291,31 @@ def test_voice_track_push_failure_is_only_a_warning(
 def test_voice_track_sync_disabled_does_nothing(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cloud, "cloud_store", lambda s: pytest.fail("không được tạo store"))
     cloud.sync_voice_track(settings, A)
+
+
+def test_two_jobs_never_leave_an_older_index(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Job dịch và job giọng chạy song song (D193): danh sách tính trước không được ghi đè danh sách tính sau."""
+    s, cache, store = voice_env(settings_factory, monkeypatch)
+    track = cache.dir / "voice" / "track.json"
+    info = track.read_bytes()
+    track.unlink()  # job dịch tính danh sách lúc file giọng chưa xong
+    writing, voice_done = threading.Event(), threading.Event()
+    put = store.put
+
+    def slow_first_index(key: str, data: bytes, **kw: Any) -> None:
+        if key == "index.json" and not writing.is_set():
+            writing.set()
+            voice_done.wait(0.5)  # không khoá thì job giọng ghi xong trong lúc này
+        put(key, data, **kw)
+
+    monkeypatch.setattr(store, "put", slow_first_index)
+    translate = threading.Thread(target=cloud.sync_after_write, args=(s, A))
+    translate.start()
+    assert writing.wait(5)
+    track.write_bytes(info)
+    cloud.sync_voice_track(s, A)
+    voice_done.set()
+    translate.join(5)
+    assert store.keys.count("index.json") == 2 and "vi.ogg" in indexed_files(store)

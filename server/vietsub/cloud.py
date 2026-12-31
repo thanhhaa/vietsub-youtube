@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Any, Protocol
@@ -37,6 +38,7 @@ log = logging.getLogger(__name__)
 
 INDEX_KEY = "index.json"
 INDEX_CONTENT_TYPE = "application/json"
+_index_lock = threading.Lock()  # job dịch và job giọng chạy song song (add-voice-audio-file D193)
 
 # Giới hạn thời gian của client S3 (D86).
 CONNECT_TIMEOUT_SECONDS = 10
@@ -120,9 +122,10 @@ def index_payload(settings: Settings) -> dict[str, Any]:
 
 
 def sync_index(settings: Settings, store: ObjectStore) -> None:
-    """Ghi lại `index.json` từ cache."""
-    data = json.dumps(index_payload(settings), ensure_ascii=False).encode("utf-8")
-    store.put(INDEX_KEY, data, content_type=INDEX_CONTENT_TYPE)
+    """Ghi lại `index.json` từ cache. Tính và ghi là một bước, để danh sách cũ không ghi đè danh sách mới hơn."""
+    with _index_lock:
+        data = json.dumps(index_payload(settings), ensure_ascii=False).encode("utf-8")
+        store.put(INDEX_KEY, data, content_type=INDEX_CONTENT_TYPE)
 
 
 def _push(settings: Settings, video_id: str, store: ObjectStore, names: Sequence[str]) -> bool:

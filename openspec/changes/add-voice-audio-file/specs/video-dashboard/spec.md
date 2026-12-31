@@ -62,3 +62,18 @@ Với mỗi video đã có `cues.json`, trang SHALL hiện ba link `EN`, `VI`, `
 #### Scenario: Có file giọng
 - **WHEN** video `abc123def45` có `cues.json` và file giọng còn khớp bản dịch
 - **THEN** dòng của video có thêm link `Giọng` trỏ tới `/videos/abc123def45/files/vi.ogg`
+
+### Requirement: Trạng thái video
+`status` SHALL là `"running"` khi server đang có job dịch hoặc dịch lại chưa xong (đang chờ hoặc đang chạy) cho video đó. Job tạo file giọng không tính. Nếu không có job như vậy, `status` là `"done"` khi cache có `cues.json`, ngược lại là `"incomplete"`.
+
+#### Scenario: Job đang chạy
+- **WHEN** video `abc123def45` đã có `cues.json` và đang có job dịch lại chưa xong
+- **THEN** `status` của video là "running"
+
+#### Scenario: Dịch dở rồi dừng
+- **WHEN** video `abc123def45` có `meta.json` và `source.json` nhưng không có `cues.json`, và không có job nào
+- **THEN** `status` của video là "incomplete"
+
+#### Scenario: Đang tạo file giọng
+- **WHEN** video `abc123def45` có `cues.json` và đang tạo file giọng
+- **THEN** `status` của video là "done"

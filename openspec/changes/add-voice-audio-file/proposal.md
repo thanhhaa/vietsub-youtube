@@ -23,8 +23,9 @@ Việt trọn video cho phép tải về từ dashboard rồi nạp vào extensi
 - `voice-audio-file`: file giọng Việt trọn video — tạo, chi phí, tải về, nạp vào extension và phát theo video.
 
 ### Modified Capabilities
-- `voice-sub`: nút "Voice sub" có cả khi video dùng file giọng nạp tay.
-- `video-dashboard`: `files`, endpoint tải file và cột "Tải về" có thêm file giọng.
+- `voice-sub`: nút "Voice sub" có cả khi video dùng file giọng nạp tay; cách tua, dừng chờ và hiện chi phí của giọng từ server không áp cho file.
+- `translation-jobs`: thêm loại job `voice_track` và mã lỗi; yêu cầu dịch bị từ chối khi video đang tạo file giọng.
+- `video-dashboard`: `files`, endpoint tải file và cột "Tải về" có thêm file giọng; đang tạo file giọng không phải "Đang dịch".
 - `cloud-dashboard`: đồng bộ, lệnh `vietsub push` và Worker có thêm file giọng.
 
 ## Ngoài phạm vi
