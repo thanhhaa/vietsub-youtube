@@ -6,7 +6,7 @@ Cho người dùng nghe bản dịch tiếng Việt của video YouTube bằng g
 ## Requirements
 
 ### Requirement: Nút Voice sub trên player
-Khi video có phụ đề từ server local, player SHALL có nút "Voice sub" để bật/tắt đọc bản dịch, thể hiện trạng thái tắt, đang chuẩn bị, đang bật. Nút dùng được cả khi phụ đề Vietsub đang tắt. Voice sub MUST tắt khi mở hoặc tải lại một video, và chỉ bật khi người dùng bấm nút.
+Khi video có phụ đề từ server local hoặc có file giọng đã áp dụng, player SHALL có nút "Voice sub" để bật/tắt đọc bản dịch, thể hiện trạng thái tắt, đang chuẩn bị, đang bật. Nút dùng được cả khi phụ đề Vietsub đang tắt. Voice sub MUST tắt khi mở hoặc tải lại một video, và chỉ bật khi người dùng bấm nút.
 
 #### Scenario: Bật voice sub
 - **WHEN** video đã dịch đang phát và người dùng bấm "Voice sub"
@@ -25,8 +25,12 @@ Khi video có phụ đề từ server local, player SHALL có nút "Voice sub" �
 - **THEN** phụ đề biến mất còn giọng vẫn đọc tiếp
 
 #### Scenario: Phụ đề nạp tay
-- **WHEN** video đang dùng phụ đề nạp từ `.srt` hoặc `cues.json`
-- **THEN** player không có nút "Voice sub" và popup nêu voice sub chỉ dùng được với phụ đề từ server local
+- **WHEN** video đang dùng phụ đề nạp từ `.srt` hoặc `cues.json` và không có file giọng đã áp dụng
+- **THEN** player không có nút "Voice sub" và popup nêu voice sub cần phụ đề từ server local hoặc file giọng
+
+#### Scenario: Phụ đề nạp tay kèm file giọng
+- **WHEN** video đang dùng phụ đề nạp từ `cues.json` và có file giọng đã áp dụng
+- **THEN** player có nút "Voice sub"
 
 ### Requirement: Đọc theo câu khớp thời gian video
 Khi voice sub bật, mỗi câu hoàn chỉnh của bản dịch SHALL được đọc một lần, theo thứ tự, bắt đầu không sớm hơn thời điểm bắt đầu câu trong video. Các câu MUST NOT đọc chồng lên nhau. Chữ được đọc là chữ tiếng Việt của phụ đề đang dùng.
@@ -48,18 +52,18 @@ Khi voice sub bật, mỗi câu hoàn chỉnh của bản dịch SHALL được 
 - **THEN** giọng dừng, âm lượng quảng cáo không bị giảm, và giọng đọc lại theo vị trí video sau khi quảng cáo kết thúc
 
 ### Requirement: Tua video khi voice sub bật
-Khi vị trí phát nhảy tới điểm khác, giọng đang đọc SHALL dừng ngay. Nếu điểm mới cách đầu câu chứa nó không quá 1 giây, câu đó SHALL được đọc từ đầu; nếu xa hơn, giọng SHALL đọc từ câu kế tiếp.
+Khi vị trí phát nhảy tới điểm khác, giọng đang đọc SHALL dừng ngay. Khi giọng lấy từ server: nếu điểm mới cách đầu câu chứa nó không quá 1 giây, câu đó SHALL được đọc từ đầu; nếu xa hơn, giọng SHALL đọc từ câu kế tiếp. Khi phát từ file giọng thì theo requirement "Phát giọng từ file theo video" của capability `voice-audio-file`.
 
 #### Scenario: Nghe lại bằng phím S
 - **WHEN** voice sub và phụ đề đang bật, giọng đang đọc câu 12 và người dùng nhấn S
 - **THEN** giọng dừng rồi đọc lại câu 12 từ đầu, kể cả khi giọng trễ và video đã sang câu 13 hoặc đang dừng chờ
 
 #### Scenario: Tua vào giữa câu
-- **WHEN** người dùng tua tới giây thứ 5 của câu 30 (dài 9 giây)
+- **WHEN** giọng lấy từ server và người dùng tua tới giây thứ 5 của câu 30 (dài 9 giây)
 - **THEN** câu 30 không được đọc, tiếng gốc ở âm lượng bình thường cho tới khi câu 31 được đọc
 
 ### Requirement: Bắt kịp khi câu đọc dài hơn chỗ của nó
-Khi câu đọc dài hơn khoảng thời gian tới câu có lời kế tiếp, giọng SHALL được tăng tốc vừa đủ, tối đa 1,3 lần so với tốc độ phát của video, và giữ nguyên cao độ. Khi đã qua đầu câu kế tiếp 1 giây mà câu hiện tại chưa đọc xong, extension SHALL dừng video, rồi tự phát tiếp khi câu đọc xong.
+Khi giọng lấy từ server và câu đọc dài hơn khoảng thời gian tới câu có lời kế tiếp, giọng SHALL được tăng tốc vừa đủ, tối đa 1,3 lần so với tốc độ phát của video, và giữ nguyên cao độ. Khi đã qua đầu câu kế tiếp 1 giây mà câu hiện tại chưa đọc xong, extension SHALL dừng video, rồi tự phát tiếp khi câu đọc xong. Khi phát từ file giọng, extension MUST NOT dừng video để chờ.
 
 #### Scenario: Tăng tốc là đủ
 - **WHEN** câu 12 đọc mất 6 giây ở tốc độ thường và câu 13 bắt đầu sau câu 12 đúng 5 giây
@@ -160,7 +164,7 @@ Request tạo giọng SHALL đi từ extension tới server local, chỉ gồm I
 - **THEN** server trả 404 và không gọi dịch vụ đọc
 
 ### Requirement: Hiện lượng đã dùng và chi phí
-Server SHALL ghi số ký tự đã gửi thành công tới dịch vụ đọc cho từng video và tính chi phí ước tính theo bảng giá của dự án. Khi voice sub đã được bật trên video đang mở, thẻ trạng thái trong popup SHALL hiện trạng thái voice sub, số ký tự và chi phí đó. Câu lấy từ cache MUST NOT làm tăng số này.
+Server SHALL ghi số ký tự đã gửi thành công tới dịch vụ đọc cho từng video và tính chi phí ước tính theo bảng giá của dự án. Khi voice sub đã được bật trên video đang mở, thẻ trạng thái trong popup SHALL hiện trạng thái voice sub, số ký tự và chi phí đó; phát từ file giọng thì chỉ hiện trạng thái. Câu lấy từ cache MUST NOT làm tăng số này.
 
 #### Scenario: Xem chi phí
 - **WHEN** video đã tạo giọng 12.345 ký tự với giá 30 USD mỗi 1 triệu ký tự và người dùng mở popup lúc voice sub đang bật
@@ -169,6 +173,10 @@ Server SHALL ghi số ký tự đã gửi thành công tới dịch vụ đọc 
 #### Scenario: Nghe lại không tăng
 - **WHEN** người dùng nghe lại đoạn đã có trong cache
 - **THEN** số ký tự và chi phí không đổi
+
+#### Scenario: Phát từ file giọng
+- **WHEN** voice sub đang phát từ file giọng đã áp dụng và người dùng mở popup
+- **THEN** thẻ hiện voice sub đang bật, không kèm số ký tự hay chi phí
 
 ### Requirement: Báo lỗi voice sub
 Khi không tạo được giọng vì chưa có key Google Cloud, key sai, API chưa bật, hết hạn mức thanh toán, server không chạy hoặc server từ chối extension, voice sub SHALL tắt và hiện thông báo tiếng Việt nêu đúng nguyên nhân cùng cách sửa. Lỗi tạm thời SHALL chỉ bỏ qua câu đó; ba câu liên tiếp lỗi thì voice sub tắt kèm thông báo. Thông báo MUST NOT chứa key.
