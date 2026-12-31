@@ -91,9 +91,26 @@ test("Chỉ api.js gọi mạng (qua fetch được background truyền vào)", 
   assert.deepEqual(users, ["api.js", "background.js"]);
 });
 
-test("Không dùng localStorage, sessionStorage, IndexedDB hay storage.session", () => {
-  const bad = /\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|storage\.session/;
-  assert.deepEqual(SOURCES.filter((s) => bad.test(s.text)).map((s) => s.file), []);
+test("Không dùng localStorage, sessionStorage hay storage.session; chỉ voice-file.js dùng IndexedDB (D196)", () => {
+  const users = (re) => SOURCES.filter((s) => re.test(s.text)).map((s) => s.file);
+  assert.deepEqual(users(/\blocalStorage\b|\bsessionStorage\b|storage\.session/), []);
+  assert.deepEqual(users(/\bindexedDB\b/), ["voice-file.js"]);
+});
+
+test("voice-file.js, nơi duy nhất dùng IndexedDB, không có gì liên quan tới key của dịch vụ AI (D196)", () => {
+  const { text } = SOURCES.find((s) => s.file === "voice-file.js");
+  const secretish = /key|token|secret|password|credential|wrapped|cipher|crypto|VietsubApi|VietsubProviders|serverUrl|aiSettings/i;
+  assert.deepEqual(text.split("\n").filter((line) => secretish.test(line)), []);
+});
+
+test("File giọng: popup và service worker nạp voice-file.js; popup-voice.js nạp trước popup.js", () => {
+  assert.match(fs.readFileSync(path.join(ROOT, "background.js"), "utf8"), /importScripts\([^)]*"voice-file\.js"/);
+  const html = fs.readFileSync(path.join(ROOT, "popup.html"), "utf8");
+  const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(scripts.filter((f) => !fs.existsSync(path.join(ROOT, f))), []);
+  const order = ["cues.js", "voice-duck.js", "voice-sub.js", "voice-file.js", "popup-voice.js", "popup.js"].map((f) => scripts.indexOf(f));
+  assert.ok(!order.includes(-1), `popup.html thiếu script: ${order}`);
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
 });
 
 test("Mọi lệnh ghi chrome.storage không chứa tên trường kiểu khoá bí mật", () => {
@@ -173,6 +190,23 @@ test("Content script: mọi file có thật; voice-sub.js nạp sau cues.js và 
   assert.ok(at > files.indexOf("cues.js"), "voice-sub.js phải đứng sau cues.js");
   assert.equal(files.at(-1), "content.js");
   assert.ok(at >= 0 && at < files.length - 1, "voice-sub.js phải đứng trước content.js");
+});
+
+test("Phát từ file giọng: content script nạp đủ module, mỗi file đứng sau file nó cần (add-voice-audio-file D198)", () => {
+  const files = manifest.content_scripts[0].js;
+  const order = ["cues.js", "voice-file.js", "voice-duck.js", "voice-sub.js", "voice-track.js", "content.js"].map((f) => files.indexOf(f));
+  assert.ok(!order.includes(-1), `content_scripts thiếu file: ${order}`);
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+});
+
+test("Content script không tạo kho file giọng: ở đó IndexedDB là của trang YouTube (D196)", () => {
+  const files = manifest.content_scripts[0].js.filter((f) => f !== "voice-file.js"); // file này chỉ định nghĩa hàm
+  assert.deepEqual(files.filter((f) => /createVoiceStore|createChunkHandler/.test(fs.readFileSync(path.join(ROOT, f), "utf8"))), []);
+});
+
+test("File giọng không thêm quyền hay bề mặt nào cho trang web: không web_accessible_resources, chỉ quyền storage", () => {
+  assert.deepEqual(manifest.permissions, ["storage"]);
+  assert.equal(manifest.web_accessible_resources, undefined);
 });
 
 test("Nút Voice sub: overlay.css phân biệt ba trạng thái và ẩn được dù YouTube ép display", () => {

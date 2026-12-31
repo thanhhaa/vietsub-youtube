@@ -7,6 +7,7 @@ class FakeElement {
     this.children = [];
     this.attributes = {};
     this.dataset = {};
+    this.style = {};
     this.listeners = {};
     this.className = "";
     this.hidden = false;
@@ -90,4 +91,57 @@ function memoryStorage(initial) {
   };
 }
 
-module.exports = { FakeElement, fakeDocument, serialize, memoryStorage };
+/**
+ * Giả phần `indexedDB` mà voice-file.js dùng: lệnh ghi báo thành công trước, chỉ có hiệu lực khi giao dịch chốt xong.
+ * `failCommit(slots)` trả lỗi thì giao dịch bị huỷ, như khi Chrome hết chỗ. `data` là nội dung kho đã chốt.
+ */
+function fakeIndexedDB({ failCommit = () => null } = {}) {
+  let data = null;
+  const fake = {
+    failCommit,
+    modes: [], // chế độ của từng giao dịch
+    open: 0, // số kết nối chưa đóng
+    get data() {
+      return Object.fromEntries(data || []);
+    },
+  };
+  const later = (fn) => setImmediate(fn);
+  const transaction = (_name, mode) => {
+    fake.modes.push(mode);
+    const pending = new Map(data);
+    const written = [];
+    const tx = { error: null };
+    const change = (slot, fn) => {
+      if (mode !== "readwrite") throw new Error("ReadOnlyError");
+      fn();
+      written.push(slot);
+      return {};
+    };
+    tx.objectStore = () => ({
+      get: (slot) => ({ result: pending.get(slot) }),
+      put: (value, slot) => change(slot, () => pending.set(slot, value)),
+      delete: (slot) => change(slot, () => pending.delete(slot)),
+    });
+    later(() => {
+      tx.error = written.length ? fake.failCommit(written) : null;
+      if (tx.error) return tx.onabort();
+      if (written.length) data = pending;
+      return tx.oncomplete();
+    });
+    return tx;
+  };
+  fake.idb = {
+    open() {
+      const req = { result: { transaction, createObjectStore: () => (data = new Map()), close: () => (fake.open -= 1) } };
+      later(() => {
+        fake.open += 1;
+        if (!data) req.onupgradeneeded();
+        req.onsuccess();
+      });
+      return req;
+    },
+  };
+  return fake;
+}
+
+module.exports = { FakeElement, fakeDocument, serialize, memoryStorage, fakeIndexedDB };

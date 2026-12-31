@@ -98,8 +98,8 @@ def test_new_video_job_progresses_to_done(make_client: Any) -> None:
     runner.release.set()
     done = wait_status(client, job_id, "done")
     assert done["progress"] == 1.0 and done["cost_usd"] == 0.12 and done["message"] is None
-    assert set(done) == {"kind", "status", "stage", "progress", "message", "cost_usd"}
-    assert done["kind"] == "translate"
+    assert set(done) == {"kind", "status", "stage", "progress", "message", "code", "cost_usd"}
+    assert done["kind"] == "translate" and done["code"] is None
 
 
 def test_duplicate_submit_returns_same_job(make_client: Any) -> None:

@@ -305,6 +305,22 @@ def test_push_all_pushes_done_videos_and_full_index(
     assert SECRET not in out.out + out.err
 
 
+def test_push_includes_fresh_voice_track(
+    settings_factory: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Scenario "Video có file giọng": bốn file, không gọi dịch vụ đọc."""
+    from tests.test_cloud import translated
+    from tests.test_voice_track import write_track
+    from vietsub import voice
+
+    s, store = _push_env(settings_factory, monkeypatch)
+    write_track(translated(s, A_ID))
+    store.puts.clear()
+    monkeypatch.setattr(voice, "synthesize", lambda *a, **k: pytest.fail("không được gọi dịch vụ đọc"))
+    assert cli.main(["push", A_ID]) == 0
+    assert store.keys == [f"videos/{A_ID}/{name}" for name in ("cues.json", "en.srt", "vi.srt", "vi.ogg")] + ["index.json"]
+
+
 def test_push_untranslated_id_fails(
     settings_factory: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

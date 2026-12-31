@@ -39,7 +39,7 @@ ngắt câu sai. Vietsub làm khác:
 | Thư mục | Vai trò | Công nghệ |
 |---|---|---|
 | [`server/`](server/README.md) | Pipeline lấy transcript → ghép câu → tóm tắt và danh sách thuật ngữ → dịch → chia cue; tra từ; kho key của hệ điều hành; CLI `vietsub`; API local tại `127.0.0.1:8765`; dashboard | Python 3.11+, uv, FastAPI, yt-dlp, OpenAI SDK, keyring, cryptography |
-| [`extension/`](extension/README.md) | Chrome extension: phụ đề song ngữ trên player, tra từ và glossary của bạn, khung thuật ngữ, bảng Kiểm tra bản dịch, hộp phụ đề nổi, Voice sub, nhập key, nạp file `.srt`/`cues.json` khi không có server | Manifest V3, JavaScript thuần (không framework, không bundler) |
+| [`extension/`](extension/README.md) | Chrome extension: phụ đề song ngữ trên player, tra từ và glossary của bạn, khung thuật ngữ, bảng Kiểm tra bản dịch, hộp phụ đề nổi, Voice sub, nhập key, nạp file `.srt`/`cues.json` và file giọng khi không có server | Manifest V3, JavaScript thuần (không framework, không bundler) |
 | [`cloud/`](cloud/README.md) | (Tuỳ chọn) Worker chỉ đọc trên Cloudflare, xem dashboard và tải phụ đề từ mọi nơi | Cloudflare Workers, R2, Access |
 | `openspec/` | Spec và lịch sử thay đổi (proposal, design, tasks) theo quy trình [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Markdown |
 | `docs/` | Hướng dẫn API key, thiết lập cloud, ghi chú đánh giá chất lượng dịch | Markdown |
@@ -156,9 +156,12 @@ video mới thì Voice sub luôn tắt.
   1,65–1,96 USD, gấp 3–10 lần chi phí dịch. Chỉ tạo giọng cho phần đang nghe; nghe lại không tốn thêm.
 - **Chữ của các câu được đọc được gửi tới Google Cloud** Text-to-Speech.
 - Tiếng gốc nhỏ lại trong lúc đọc (chỉnh trong popup), và video có thể tự dừng ngắn để chờ đọc xong câu dài.
-- Không dùng được với phụ đề nạp tay (`.srt`, `cues.json`).
+- **Máy không chạy server:** tạo một file giọng trọn video trên máy có server (popup → **Tạo file giọng Việt**, xem chi phí trước
+  khi tạo), tải ở dashboard (link **Giọng**), rồi nạp vào popup ở máy kia. Phát từ file không tốn phí; video không dừng chờ nên giọng
+  có thể trễ tới khoảng 2 giây ở đoạn nói dày.
+- Phụ đề nạp tay (`.srt`, `cues.json`) cần file giọng thì mới dùng được Voice sub.
 
-Chi tiết: [`extension/README.md`](extension/README.md#voice-sub).
+Chi tiết: [Voice sub](extension/README.md#voice-sub), [File giọng Việt](extension/README.md#file-giọng-việt).
 
 ### 3. Cloud dashboard (tuỳ chọn)
 

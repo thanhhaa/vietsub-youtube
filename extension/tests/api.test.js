@@ -572,3 +572,45 @@ test("getVoice: lỗi của server giữ mã `code` và HTTP status; 404 không 
   assert.equal(down.kind, "unreachable");
   assert.equal(down.code, undefined); // chỉ hết giờ mới có mã `timeout`
 });
+
+// --- add-voice-audio-file 3.4: file giọng Việt trọn video (D192) ------------------------------------
+
+test("getVoiceTrack, createVoiceTrack: URL, method, body đúng, chỉ tới server local", async () => {
+  const quote = { state: "none", missing_chars: 10000, cost_usd: 0.3, sentences: 227, job: null };
+  const route = `/subs/${VID}/voice-track`;
+  const fetch = fakeFetch({
+    [`GET ${route}`]: () => jsonResponse(200, quote),
+    [`POST ${route}`]: () => jsonResponse(200, { job_id: "abc123", status: "queued" }),
+  });
+  const c = client(fetch, "http://localhost:9000");
+  assert.deepEqual(await handleMessage(c, { type: "getVoiceTrack", videoId: VID }), { ok: true, result: quote });
+  assert.deepEqual(await handleMessage(c, { type: "createVoiceTrack", videoId: VID, confirmedChars: 10000 }),
+    { ok: true, result: { job_id: "abc123", status: "queued" } });
+  assert.deepEqual(fetch.calls.map((x) => [x.url, x.key, x.body]), [
+    [`http://localhost:9000${route}`, `GET ${route}`, undefined],
+    [`http://localhost:9000${route}`, `POST ${route}`, { confirmed_chars: 10000 }],
+  ]);
+});
+
+test("createVoiceTrack: số ký tự hoặc ID video sai → invalid, không gọi fetch", async () => {
+  const fetch = fakeFetch({});
+  const bad = [undefined, null, "10", 1.5, -1, NaN, Infinity, true].map((n) => ({ videoId: VID, confirmedChars: n }));
+  for (const msg of [...bad, { videoId: "../jobs", confirmedChars: 1 }]) {
+    const res = await handleMessage(client(fetch), { type: "createVoiceTrack", ...msg });
+    assert.equal(res.error && res.error.kind, "invalid", String(msg.confirmedChars));
+  }
+  assert.equal((await handleMessage(client(fetch), { type: "getVoiceTrack", videoId: "x" })).error.kind, "invalid");
+  assert.equal(fetch.calls.length, 0);
+});
+
+test("createVoiceTrack: 409 giữ mã `chars_changed` hoặc `busy` và thông báo; server cũ trả 404 không có mã", async () => {
+  const send = async (fetch, type) =>
+    (await handleMessage(client(fetch), { type, videoId: VID, confirmedChars: 0 })).error;
+  for (const code of ["chars_changed", "busy"]) {
+    const fetch = fakeFetch({ [`POST /subs/${VID}/voice-track`]: () => jsonResponse(409, { error: code, message: "lý do" }) });
+    assert.deepEqual(await send(fetch, "createVoiceTrack"),
+      { kind: "http", message: "lý do", status: 409, serverUrl: DEFAULT_SERVER_URL, code });
+  }
+  assert.deepEqual(await send(fakeFetch({}), "getVoiceTrack"),
+    { kind: "http", message: "Not Found", status: 404, serverUrl: DEFAULT_SERVER_URL });
+});

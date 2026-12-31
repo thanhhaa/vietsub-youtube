@@ -3,8 +3,8 @@
 | Method | Path | Mô tả |
 |---|---|---|
 | GET  | /health | `{ok: true, version, export_dir}` (`export_dir`: thư mục xuất tuyệt đối hoặc `null`) |
-| POST | /jobs | `{video_id, force?}` → `{job_id, status}`; `force` sai → 422 |
-| GET  | /jobs/{job_id} | `{status, stage, progress, message, cost_usd}` |
+| POST | /jobs | `{video_id, force?}` → `{job_id, status}`; `force` sai → 422; đang tạo file giọng → 409 `{error: "busy", message}` (D193) |
+| GET  | /jobs/{job_id} | `{kind, status, stage, progress, message, code, cost_usd}`; `code`: mã lỗi dịch vụ đọc của job `voice_track` |
 | GET  | /subs/{video_id} | `cues.json` + `stale_from` (D75) hoặc 404; cue có `sid` (số thứ tự câu, D131) — cache cũ thiếu `sid` thì bổ sung từ `sentences.json`, chỉ trong phản hồi (D132) |
 | GET  | /subs/{video_id}/review | báo cáo kiểm tra ($0, D31) hoặc 404 |
 | POST | /subs/{video_id}/review/retranslate | `{ids}` → job `retranslate`; 422 id lạ/rỗng, 409 đang có job |
@@ -12,10 +12,12 @@
 | POST | /review/allowlist | `{word}` → `{ok, added}` |
 | DELETE | /review/allowlist | `{word}` → `{ok, removed}`: gỡ từ (kể cả số ít/số nhiều), giữ dòng khác + comment, có `.bak` |
 | GET  | /videos | `{videos, totals}`: mọi video trong cache, mới nhất trước; chỉ đọc (D78) |
-| GET  | /videos/{video_id}/files/{name} | tải `en.srt` / `vi.srt` / `cues.json` (attachment); 404 tên lạ hoặc chưa dịch (D84) |
+| GET  | /videos/{video_id}/files/{name} | tải `en.srt` / `vi.srt` / `cues.json` / `vi.ogg` (attachment); 404 tên lạ, chưa dịch (D84), hoặc file giọng chưa có hay đã cũ (D191) |
 | GET  | /dashboard | trang HTML tĩnh liệt kê video, gọi `/videos` cùng origin; kèm CSP (D77, D82) |
 | POST | /lookup | `{text, sentence, src, tgt, model?}` → `{text, lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error, message}` (D110) |
 | POST | /subs/{video_id}/voice | `{sid}` → `{sid, mime, audio, cached, usage: {chars, cost_usd}}`: giọng đọc của một câu, `audio` là base64 hoặc `null` khi câu không có lời; lỗi → `{error, message}`; 404 câu lạ hoặc chưa dịch (add-voice-sub D154) |
+| GET  | /subs/{video_id}/voice-track | `{state: none|stale|ready, missing_chars, cost_usd, sentences, job, last_error}`: tình trạng file giọng Việt và chi phí để tạo; `job` là job `voice_track` chưa xong hoặc `null`; `last_error` là `{code, message}` khi lần tạo gần nhất lỗi (D201), không thì `null`; không gọi mạng, 404 khi không có phụ đề dùng được (add-voice-audio-file D192) |
+| POST | /subs/{video_id}/voice-track | `{confirmed_chars}` → `{job_id, status}`; 409 `{error: "chars_changed" | "busy", message}`; thiếu key và lỗi dịch vụ báo qua job (D192) |
 | GET  | /keys | `{keys: [{provider, present, source, mask, updated_at}], dedicated_python, key_store: {label, available}, default_lookup_model, transcriber}` — không bao giờ có key đầy đủ (D108, D141); `transcriber`: `{selected, order, options: [{name, key_provider}]}` (add-transcriber-picker D213) |
 | GET  | /keys/public-key | `{public_key}`: RSA 3072 SPKI base64 để popup mã hoá key (D124); khoá chỉ trong bộ nhớ, đổi sau mỗi lần khởi động (D138) |
 | PUT  | /keys/{provider} | `{wrapped_key, iv, ciphertext}` → cất vào kho key của hệ điều hành, trả trạng thái; payload hỏng → 400; lỗi kho key → 503 |
@@ -23,7 +25,7 @@
 | POST | /keys/{provider}/verify | gửi request đọc tới dịch vụ bằng key đang dùng → `{valid, reason, message, status}` (D109) |
 | PUT  | /transcriber | `{provider}` (tên hoặc `null` = bỏ chọn) → lưu dịch vụ chép lời ưu tiên, trả đối tượng `transcriber`; 422 tên ngoài `VIETSUB_TRANSCRIBE_PROVIDERS`; không ghi được → 500 `{error: "settings_write_failed", message}` (D212, D213) |
 
-Endpoint `/keys*`, `/transcriber`, `/lookup` và `/subs/{video_id}/voice` chỉ nhận request có
+Endpoint `/keys*`, `/transcriber`, `/lookup`, `/subs/{video_id}/voice` và `/subs/{video_id}/voice-track` chỉ nhận request có
 `Origin: chrome-extension://<extension_id>`, hoặc (Chrome không gửi `Origin` cho GET/PUT/DELETE của extension) không có
 `Origin` nhưng có `X-Vietsub-Extension: <extension_id>` và không cùng origin với server (D125); không thì 403
 `{error: "extension_id_missing" | "forbidden_origin", message}`. Lỗi kho key: 503
@@ -44,19 +46,19 @@ import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from vietsub import __version__
 from vietsub.cache import VideoCache, read_json
 from vietsub.config import PROVIDER_KEY_ENV, Settings
-from vietsub.downloads import DOWNLOAD_MEDIA_TYPES, content_disposition, download_filename
+from vietsub.downloads import DOWNLOAD_MEDIA_TYPES, content_disposition, download_bytes, download_filename
 from vietsub.ids import is_valid_video_id
 from vietsub.asr_base import HttpRequest
 from vietsub.llm import LLMClient
@@ -68,10 +70,12 @@ from vietsub import providers
 from vietsub.transport_crypto import EncryptedKey, TransportError, TransportKeys
 from vietsub.user_settings import SettingsWriteError, effective_order, load_transcriber, save_transcriber
 from vietsub.library import VideoLibrary, list_videos
+from vietsub.models import JobStatus
 from vietsub.pipeline import parse_force
 from vietsub.resegment import with_sentence_ids
 from vietsub.validate import AllowlistError
 from vietsub.voice import SentenceNotFound, VoiceError, VoiceRequest, VoiceService
+from vietsub.voice_jobs import TrackQuote, VoiceTrackJobs
 
 log = logging.getLogger(__name__)
 
@@ -82,7 +86,7 @@ FORBIDDEN_HOST = "Server chỉ nhận request gửi tới 127.0.0.1 hoặc local
 
 EXTENSION_HEADER = "X-Vietsub-Extension"
 EXTENSION_ID_MISSING = ("Server chưa đặt VIETSUB_EXTENSION_ID trong server/.env nên từ chối tab Dịch vụ AI, "
-                        "tra từ và Voice sub.")
+                        "tra từ, Voice sub và tạo file giọng.")
 FORBIDDEN_ORIGIN = "Chỉ extension Vietsub được gọi endpoint này (VIETSUB_EXTENSION_ID khác ID của extension)."
 
 
@@ -136,6 +140,7 @@ class JobView(BaseModel):
     stage: str | None
     progress: float
     message: str | None
+    code: str | None
     cost_usd: float
 
 
@@ -160,6 +165,22 @@ class TranscriberRequest(BaseModel):
     provider: str | None  # bắt buộc có trường; `null` = theo thứ tự cấu hình (D213)
 
 
+class VoiceTrackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirmed_chars: Annotated[StrictInt, Field(ge=0)]  # số ký tự người dùng đã thấy giá và đồng ý
+
+
+class TrackFailure(BaseModel):
+    code: str | None
+    message: str | None
+
+
+class VoiceTrackView(TrackQuote):
+    job: JobStatus | None
+    last_error: TrackFailure | None  # lần tạo gần nhất đã lỗi, để popup mở lại vẫn nêu được lý do (D201)
+
+
 def _check_video_id(video_id: str) -> None:
     if not is_valid_video_id(video_id):
         raise HTTPException(status_code=422, detail=f"ID video không hợp lệ: {video_id!r}")
@@ -176,6 +197,10 @@ def create_app(
     """`key_store`/`http`/`llm_factory`: thay kho key của hệ điều hành, `urllib` và OpenAI trong test."""
     store = key_store or make_key_store(settings)
     jobs = manager or JobManager(settings, key_store=store)
+    voice = VoiceService(settings, store, http=http)
+    voice_tracks = VoiceTrackJobs(settings, voice)
+    if jobs.voice_runner is None:
+        jobs.voice_runner = voice_tracks.run
     ks.drop_legacy_transport_key(store)
     transport = TransportKeys()
     extension_origin = f"chrome-extension://{settings.extension_id}" if settings.extension_id else None
@@ -235,6 +260,10 @@ def create_app(
         log.warning("%s", exc)
         return JSONResponse({"error": "settings_write_failed", "message": str(exc)}, status_code=500)
 
+    @app.exception_handler(JobConflict)
+    async def job_conflict(request: Request, exc: JobConflict) -> JSONResponse:
+        return JSONResponse({"error": "busy", "message": str(exc)}, status_code=409)
+
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         """422 không lặp lại giá trị đã gửi (`input`, `ctx`), để key gửi nhầm không bị trả về (D117)."""
@@ -272,7 +301,7 @@ def create_app(
         if job is None:
             raise HTTPException(status_code=404, detail="Không tìm thấy job")
         return JobView(kind=job.kind, status=job.status, stage=job.stage, progress=job.progress,
-                       message=job.message, cost_usd=job.cost_usd)
+                       message=job.message, code=job.code, cost_usd=job.cost_usd)
 
     @app.get("/subs/{video_id}")
     def get_subs(video_id: str) -> JSONResponse:
@@ -289,13 +318,15 @@ def create_app(
 
     @app.get("/videos", response_model=VideoLibrary)
     def get_videos() -> VideoLibrary:
+        def translating(video_id: str) -> bool:  # job tạo file giọng không phải "Đang dịch" (D193)
+            job = jobs.active_job(video_id)
+            return job is not None and job.kind != "voice_track"
+
         # chỉ đọc cache; trạng thái `running` lấy từ JobManager (D79)
-        return list_videos(settings, active=lambda v: jobs.active_job(v) is not None)
+        return list_videos(settings, active=translating)
 
     @app.get("/videos/{video_id}/files/{name}")
     def get_video_file(video_id: str, name: str) -> Response:
-        from vietsub.export import file_bytes
-
         _check_video_id(video_id)
         if name not in DOWNLOAD_MEDIA_TYPES:  # danh sách cố định: không đọc file nào khác (D84)
             raise HTTPException(status_code=404, detail=f"Không có file {name!r} để tải")
@@ -303,9 +334,11 @@ def create_app(
         if not cache.step_path("cues").is_file():
             raise HTTPException(status_code=404, detail="Video chưa có phụ đề")
         try:
-            data = file_bytes(cache, name, settings.cue_max_chars_per_line)
+            data = download_bytes(cache, name, settings.cue_max_chars_per_line)
         except Exception as exc:  # noqa: BLE001 — cues.json hỏng
             raise HTTPException(status_code=500, detail=f"Không đọc được {name}: {exc}") from exc
+        if data is None:
+            raise HTTPException(status_code=404, detail="Video chưa có file giọng, hoặc file đã cũ so với bản dịch")
         try:
             title = cache.load_meta().title
         except Exception:  # noqa: BLE001 — meta.json hỏng chỉ làm mất tiêu đề trong tên file
@@ -334,8 +367,7 @@ def create_app(
     def _not_busy(video_id: str) -> None:
         busy = jobs.active_job(video_id)
         if busy is not None:
-            raise HTTPException(status_code=409, detail=f"Video đang có job {busy.kind} chưa xong "
-                                                        f"({busy.job_id})")
+            raise JobConflict(busy)
 
     def _report(video_id: str) -> JSONResponse:
         try:
@@ -359,11 +391,7 @@ def create_app(
         if not req.ids or unknown:
             raise HTTPException(status_code=422, detail=(
                 f"Id câu không có trong video: {unknown}" if unknown else "Danh sách câu rỗng"))
-        try:
-            job = jobs.submit_review(JobSpec(kind="retranslate", video_id=video_id,
-                                             ids=tuple(sorted(set(req.ids)))))
-        except JobConflict as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        job = jobs.submit_exclusive(JobSpec(kind="retranslate", video_id=video_id, ids=tuple(sorted(set(req.ids)))))
         return JobCreated(job_id=job.job_id, status=job.status)
 
     @app.post("/subs/{video_id}/review/ignore")
@@ -433,7 +461,6 @@ def create_app(
 
     # --- Voice sub (add-voice-sub D154) -------------------------------------------
 
-    voice = VoiceService(settings, store, http=http)
     voice_status = {"no_key": 400, "invalid_key": 502, "api_disabled": 502, "no_credit": 502, "rate_limit": 429,
                     "timeout": 504, "bad_response": 502}
 
@@ -447,6 +474,36 @@ def create_app(
         except VoiceError as exc:
             return JSONResponse({"error": exc.code, "message": str(exc)}, status_code=voice_status[exc.code])
         return JSONResponse(result.model_dump())
+
+    # --- File giọng Việt (add-voice-audio-file D192) --------------------------------
+
+    def _track_quote(video_id: str) -> TrackQuote:
+        _translated(video_id)
+        try:
+            return voice_tracks.quote(video_id)
+        except SentenceNotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/subs/{video_id}/voice-track", dependencies=extension_only, response_model=VoiceTrackView)
+    def get_voice_track(video_id: str) -> VoiceTrackView:
+        job = jobs.active_job(video_id)
+        failed = jobs.last_error(video_id, "voice_track")
+        return VoiceTrackView(**_track_quote(video_id).model_dump(),
+                              job=job if job is not None and job.kind == "voice_track" else None,
+                              last_error=TrackFailure(code=failed.code, message=failed.message) if failed else None)
+
+    @app.post("/subs/{video_id}/voice-track", dependencies=extension_only, response_model=JobCreated)
+    def post_voice_track(video_id: str, req: VoiceTrackRequest) -> JobCreated | JSONResponse:
+        _translated(video_id)
+        _not_busy(video_id)  # trước khi tính chi phí: đang dịch lại thì con số chưa ổn định
+        quote = _track_quote(video_id)
+        if quote.missing_chars > req.confirmed_chars:
+            return JSONResponse({"error": "chars_changed", "message": (
+                f"Bản dịch đã đổi: cần tạo giọng cho {quote.missing_chars} ký tự, nhiều hơn {req.confirmed_chars} ký tự "
+                "đã xác nhận. Hãy xem lại chi phí.")}, status_code=409)
+        job = jobs.submit_exclusive(JobSpec(kind="voice_track", video_id=video_id,
+                                            confirmed_chars=req.confirmed_chars))
+        return JobCreated(job_id=job.job_id, status=job.status)
 
     def _status(provider: str) -> dict[str, Any]:
         return ks.status(store, settings, provider).model_dump()

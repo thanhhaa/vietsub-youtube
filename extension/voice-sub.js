@@ -14,6 +14,7 @@
   "use strict";
 
   const C = root.VietsubCues || (typeof require === "function" ? require("./cues.js") : null);
+  const { DUCK_GAP, createDucker } = root.VietsubVoiceDuck || (typeof require === "function" ? require("./voice-duck.js") : {});
 
   /** Câu dài hơn chỗ của nó được đọc nhanh tối đa chừng này lần so với tốc độ phát của video. */
   const MAX_CATCH_UP = 1.3;
@@ -117,8 +118,6 @@
 
   /** Số request tạo giọng cùng lúc. */
   const MAX_REQUESTS = 3;
-  /** Giữa hai câu cách nhau không quá chừng này giây thì tiếng gốc vẫn ở mức giảm. */
-  const DUCK_GAP = 1.5;
   /** Dừng video chờ quá thời lượng còn lại của giọng chừng này giây thì bỏ giọng, cho video chạy. */
   const HOLD_GRACE = 2;
   /** Câu đã qua chừng này giây thì thu hồi giọng ở extension (server vẫn còn cache). */
@@ -127,13 +126,6 @@
   const MAX_FAILURES = 3;
   /** Timer ngắn nhất (ms), để không quay vòng khi video đứng lại ngay trước một mốc. */
   const MIN_TIMER_MS = 20;
-  /**
-   * Mức giảm mình đặt luôn cao hơn chừng này (không nghe được), để phân biệt với giá trị YouTube đặt. Vd. mức 0%: người
-   * dùng hạ âm lượng YouTube về 0 thì `video.volume` cũng là 0, và YouTube không bật `muted` (đo trên player thật).
-   */
-  const DUCK_MARK = 0.0001;
-  /** Sai số khi so âm lượng với giá trị mình vừa đặt; nhỏ hơn `DUCK_MARK`. */
-  const VOLUME_EPSILON = 0.00001;
 
   const VIDEO_EVENTS = ["timeupdate", "play", "pause", "seeking", "seeked", "ratechange", "volumechange", "ended",
     "emptied", "loadedmetadata"];
@@ -218,8 +210,7 @@
     let holding = false; // video đang dừng vì mình
     let resumeNew = false; // phần tử video bị thay lúc đang chờ → cho phần tử mới phát
     let timer = null;
-    let base = 1; // âm lượng YouTube đặt
-    let ducked = null; // giá trị mình đã đặt cho `video.volume`, null khi không giảm
+    const duck = createDucker(deps.getDuck);
 
     const stateOf = (sid) => (voices.has(sid) ? voices.get(sid).state : undefined);
 
@@ -246,21 +237,13 @@
 
     // ---------------------------------------------------------------- âm lượng (D159)
 
-    function setDuck(on) {
-      if (!video || (!on && ducked === null)) return;
-      if (ducked === null || Math.abs(video.volume - ducked) > VOLUME_EPSILON) base = video.volume; // YouTube vừa đổi
-      const level = Math.min(100, Math.max(0, deps.getDuck())) / 100;
-      const want = on ? Math.min(base, base * level + DUCK_MARK) : base;
-      if (video.volume !== want) video.volume = want;
-      ducked = on ? want : null;
-    }
+    const setDuck = (on) => duck.set(video, on);
 
     /** Giảm tiếng gốc, đặt âm lượng và tốc độ của giọng đang đọc theo video. */
     function syncVoice() {
       setDuck(true);
       const { audio, k } = current;
-      if (audio.volume !== base) audio.volume = base;
-      if (audio.muted !== video.muted) audio.muted = video.muted;
+      duck.applyTo(audio, video);
       const rate = video.playbackRate * k;
       if (audio.playbackRate === rate) return;
       audio.playbackRate = rate;
@@ -550,7 +533,7 @@
         step = nextStep(sentences, index, t, stateOf);
         index = step.index;
         if (step.action === "play" && !video.paused && !video.ended) startVoice(index, t);
-        else setDuck(ducked !== null && keepDuck(step, t));
+        else setDuck(duck.isOn() && keepDuck(step, t));
       }
       schedule(step, t);
     }
@@ -659,6 +642,8 @@
 
   const api = {
     createController,
+    PLAY_BLOCKED, // câu lỗi dùng chung với voice-track.js
+    describeError, // popup dùng chung câu lỗi khi tạo file giọng (add-voice-audio-file D194)
     MAX_CATCH_UP, HOLD_AFTER, SEEK_RESTART, MAX_LATE, LOAD_AHEAD,
     sentenceList, seekIndex, nextStart, catchUpRate, holdDeadline, nextStep, loadWindow,
   };

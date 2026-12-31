@@ -6,7 +6,7 @@ Thiết kế: [`design.md` của `add-vietsub-mvp`](../openspec/changes/archive/
 ## Yêu cầu
 
 - macOS, Windows hoặc Linux, [uv](https://docs.astral.sh/uv/).
-- `ffmpeg` — chỉ cần cho video không có phụ đề tác giả (nhánh transcription).
+- `ffmpeg` — cần cho video không có phụ đề tác giả (nhánh transcription) và để tạo file giọng Việt ([mục 8](#8-file-giọng-việt)).
 
   | | uv | ffmpeg |
   |---|---|---|
@@ -43,12 +43,12 @@ tuỳ chọn, ví dụ:
 | `VIETSUB_TRANSLATE_MODEL` | `gpt-5.4-mini` | model dịch và tạo tóm tắt chủ đề + danh sách thuật ngữ giữ nguyên |
 | `VIETSUB_TRANSCRIBE_MODEL` | `whisper-1` | model của dịch vụ `whisper` (cần timestamp, xem design D2) |
 | `DEEPGRAM_API_KEY`, `REVAI_ACCESS_TOKEN`, `ASSEMBLYAI_API_KEY` | (trống) | key của Deepgram, Rev.ai, AssemblyAI (không có tiền tố `VIETSUB_`, như `OPENAI_API_KEY`). Trống hoặc chỉ có khoảng trắng = chưa cấu hình |
-| `GOOGLE_TTS_API_KEY` | (trống) | key Google Cloud, **cần cho Voice sub** (không có tiền tố `VIETSUB_`). Trống hoặc chỉ có khoảng trắng = chưa cấu hình. Cách tạo và giới hạn key: [`docs/api-key.md`](../docs/api-key.md#7-key-google-cloud-cho-voice-sub) |
+| `GOOGLE_TTS_API_KEY` | (trống) | key Google Cloud, **cần cho Voice sub và cần cho file giọng Việt** ([mục 8](#8-file-giọng-việt)); không có tiền tố `VIETSUB_`. Trống hoặc chỉ có khoảng trắng = chưa cấu hình. Cách tạo và giới hạn key: [`docs/api-key.md`](../docs/api-key.md#7-key-google-cloud-cho-voice-sub) |
 | `VIETSUB_TRANSCRIBE_PROVIDERS` | `deepgram,revai,assemblyai,whisper` | dịch vụ transcription được phép dùng và thứ tự thử, phân tách bằng dấu phẩy. Để trống = mặc định; tên lạ hoặc trùng → lỗi khi khởi động. Dịch vụ chọn trong popup được thử trước ([mục 2.1](#21-dịch-vụ-transcription)) |
 | `VIETSUB_TRANSCRIBE_MAX_ATTEMPTS` | `5` | số lần gọi tối đa một request khi gặp lỗi tạm thời (chờ 5 s, 15 s, 45 s, 135 s giữa các lần) |
 | `VIETSUB_TRANSCRIBE_TIMEOUT_SECONDS` | `600` | thời gian chờ tối đa của mỗi request tới dịch vụ transcription |
 | `VIETSUB_ALLOW_AUTO_CAPTIONS` | `false` | cho phép dùng phụ đề tự sinh của YouTube thay vì transcription |
-| `VIETSUB_EXTENSION_ID` | (trống) | ID của extension (xem ở `chrome://extensions`). **Cần cho tab "Dịch vụ AI", tra từ và Voice sub**: endpoint `/keys*`, `/transcriber`, `/lookup` và `/subs/{id}/voice` chỉ nhận request từ đúng extension này, trống thì luôn 403 (`vietsub serve` cảnh báo). Phụ đề và bảng Kiểm tra không cần biến này. Cài lại extension từ thư mục khác thì ID đổi, phải sửa lại |
+| `VIETSUB_EXTENSION_ID` | (trống) | ID của extension (xem ở `chrome://extensions`). **Cần cho tab "Dịch vụ AI", tra từ, Voice sub và tạo file giọng Việt**: endpoint `/keys*`, `/transcriber`, `/lookup`, `/subs/{id}/voice` và `/subs/{id}/voice-track` chỉ nhận request từ đúng extension này, trống thì luôn 403 (`vietsub serve` cảnh báo). Phụ đề và bảng Kiểm tra không cần biến này. Cài lại extension từ thư mục khác thì ID đổi, phải sửa lại |
 | `VIETSUB_COST_WARN_USD` | `2.0` | in cảnh báo khi chi phí một video vượt ngưỡng (không chặn) |
 | `VIETSUB_EXPORT_DIR` | `~/Documents/Vietsub` | thư mục xuất: mỗi lần dịch xong / dịch lại câu, server ghi `en.srt`, `vi.srt`, `cues.json` vào `<thư mục>/<video_id>/` để mang sang máy khác mà không phải mở `~/.vietsub` (thư mục ẩn). Đặt trong Google Drive/OneDrive để máy kia có sẵn file. Để trống (`VIETSUB_EXPORT_DIR=`) để tắt |
 | `VIETSUB_R2_ACCOUNT_ID`, `VIETSUB_R2_ACCESS_KEY_ID`, `VIETSUB_R2_SECRET_ACCESS_KEY`, `VIETSUB_R2_BUCKET` | (trống) | đủ bốn biến thì bật đồng bộ lên Cloudflare, xem [`docs/cloud-dashboard.md`](../docs/cloud-dashboard.md). Có một phần thì đồng bộ vẫn tắt và `vietsub serve` cảnh báo tên biến còn thiếu |
@@ -158,7 +158,8 @@ này: chạy `uv run vietsub export --all` một lần.
 
 **Đồng bộ lên Cloudflare** (khi đặt đủ bốn biến `VIETSUB_R2_*`, xem [`docs/cloud-dashboard.md`](../docs/cloud-dashboard.md)):
 server tự đẩy `en.srt`, `vi.srt`, `cues.json` và danh sách video lên R2 sau mỗi lần dịch xong hay dịch lại câu,
-để mở dashboard từ mọi nơi kể cả khi Mac tắt. Đẩy thất bại chỉ ghi cảnh báo vào log. `vietsub push`
+để mở dashboard từ mọi nơi kể cả khi Mac tắt. File giọng `vi.ogg` được đẩy riêng ngay sau khi tạo xong, và `vietsub push`
+đẩy lại khi file còn khớp bản dịch. Đẩy thất bại chỉ ghi cảnh báo vào log. `vietsub push`
 đồng bộ lại thủ công (video dịch trước khi bật, hoặc sau một lần đẩy lỗi); lệnh không bao giờ xoá gì trên R2.
 
 Chi phí tham khảo (video 61 phút có phụ đề tác giả): ~$0.16, ~3 phút. Video không có phụ đề tác giả cộng thêm
@@ -256,6 +257,8 @@ Các endpoint dưới đây chỉ nhận request từ đúng extension có ID tr
 | PUT | `/transcriber` | `{provider}` (tên trong `transcriber.options`, hoặc `null` để bỏ chọn) → lưu dịch vụ chép lời ưu tiên, trả đối tượng `transcriber`; dịch vụ chưa có key vẫn lưu được; tên khác → 422; không ghi được file → 500 `{error: "settings_write_failed", message}` | $0 |
 | POST | `/lookup` | `{text, sentence, src: "en", tgt: "vi", model?}` → `{lemma, reading, part_of_speech, meaning, …}`; lỗi → `{error: no_key \| invalid_key \| quota \| rate_limit \| timeout \| bad_response, message}` | tốn phí rất nhỏ (một request ngắn) |
 | POST | `/subs/{id}/voice` | `{sid}` → `{sid, mime, audio, cached, usage: {chars, cost_usd}}`; `audio` là base64, `null` khi câu không có lời; 404 khi video chưa dịch hoặc không có câu đó; lỗi → `{error: no_key \| invalid_key \| api_disabled \| no_credit \| rate_limit \| timeout \| bad_response, message}` | tốn phí theo số ký tự khi câu chưa có trong cache |
+| GET | `/subs/{id}/voice-track` | `{state: none \| stale \| ready, missing_chars, cost_usd, sentences, job}`: tình trạng file giọng Việt, số ký tự còn phải đọc và chi phí; `job` là việc tạo file chưa xong hoặc `null`; 404 khi không có phụ đề dùng được | $0 |
+| POST | `/subs/{id}/voice-track` | `{confirmed_chars}` → `{job_id, status}`, theo dõi bằng `GET /jobs/{job_id}`; 409 `{error: chars_changed \| busy, message}` khi cần đọc nhiều ký tự hơn số đã xác nhận, hoặc video đang có việc khác | tốn phí theo số ký tự chưa có giọng |
 
 Tra từ gọi model trong request (mặc định `VIETSUB_TRANSLATE_MODEL`), timeout 20 giây, không retry; chi phí không ghi
 vào `meta.json` của video. Body `POST /jobs` và `/review/retranslate` có trường lạ (vd. `keys`) → 422, và mọi lỗi 422
@@ -343,7 +346,8 @@ http://127.0.0.1:8765/dashboard
 Trang liệt kê mọi video trong cache (`VIETSUB_CACHE_DIR`), mới cập nhật nhất ở trên: thời điểm cập nhật, ảnh thumbnail,
 tiêu đề (link YouTube) với chấm trạng thái phía trước (xanh lá: xong, xanh dương: đang dịch, đỏ: dở dang), thời lượng, nguồn
 transcript, số mục kiểm tra còn mở, bước có kết quả cũ, chi phí và cột **Tải về** (`EN`, `VI`, `JSON` → `en.srt`,
-`vi.srt`, `cues.json`, tên file `<tiêu đề> [<id>].vi.srt` giống tên file yt-dlp đặt mặc định). Có ô tìm theo tiêu đề
+`vi.srt`, `cues.json`, tên file `<tiêu đề> [<id>].vi.srt` giống tên file yt-dlp đặt mặc định; thêm `Giọng` → `vi.ogg` khi
+video có file giọng còn khớp bản dịch, xem [mục 8](#8-file-giọng-việt)). Có ô tìm theo tiêu đề
 hoặc ID, bấm tiêu đề cột để sắp xếp. Cửa sổ hẹp (chia đôi màn hình) thì bảng gọn lại; dưới 720px mỗi video là một thẻ. Trang **chỉ đọc**: không sửa
 cache, không tạo job, không gọi dịch vụ AI. Muốn dịch lại hay làm mới thì vẫn dùng extension hoặc CLI. Trang không
 tự làm mới; tải lại để xem dữ liệu mới. Đổi `VIETSUB_PORT` thì URL đổi theo.
@@ -356,6 +360,36 @@ vẫn dùng bình thường.
 
 Dữ liệu dạng JSON: `curl -s http://127.0.0.1:8765/videos | python3 -m json.tool`.
 Tải file bằng dòng lệnh: `curl -OJ http://127.0.0.1:8765/videos/<id>/files/vi.srt`.
+
+## 8. File giọng Việt
+
+Một file `vi.ogg` (Ogg Opus, một kênh, 32 kbit/s) chứa giọng đọc của cả video, cùng trục thời gian với video và có sẵn mốc
+từng câu, để nghe Voice sub trên máy không chạy server.
+
+**Cần cho file giọng:** `GOOGLE_TTS_API_KEY` (hoặc key nhập ở tab "Dịch vụ AI"; không cần khi mọi câu đã có giọng),
+`VIETSUB_EXTENSION_ID` và `ffmpeg`. Thiếu `ffmpeg` thì việc tạo file dừng ngay, trước khi tốn phí.
+
+- **Tạo:** từ popup của extension, với video đã dịch. Server chỉ bắt đầu sau khi bạn xác nhận số ký tự và chi phí, và từ
+  chối nếu lúc đó cần đọc nhiều hơn số đã xác nhận. Việc tạo chạy nền; video khác vẫn dịch được, còn dịch chính video đó thì
+  phải chờ (409 `busy`).
+- **Tải:** link `Giọng` ở [dashboard](#7-dashboard), hoặc
+  `curl -OJ http://127.0.0.1:8765/videos/<id>/files/vi.ogg`. File giọng không được chép vào thư mục xuất.
+- **Chi phí:** theo số ký tự, tính bằng mục `speech` của `pricing.yaml` (30 USD mỗi 1 triệu ký tự: 10.000 ký tự khoảng
+  $0.30). Chỉ gửi câu chưa có giọng: câu đã nghe bằng Voice sub, hay đã đọc trong lần tạo bị lỗi trước đó, không tốn phí
+  lại. Hai câu giống hệt nhau chỉ tính một lần. Chi phí này không cộng vào `meta.json` hay dashboard.
+- **Dung lượng:** khoảng 4 MB cho video 17 phút, 17 MB cho video 72 phút.
+- **Thời gian:** server đọc ba câu cùng lúc, rồi ghép. Riêng bước ghép mất khoảng 2 phút với video 72 phút (950 câu); lúc đó
+  tiến độ đứng khá lâu trong khoảng 90–100%.
+- **Lỗi:** giới hạn tốc độ, quá giờ và phản hồi hỏng được thử lại sau 5, 15 rồi 45 giây. Sai key, API chưa bật và hết hạn mức
+  thì dừng ngay. Câu đã đọc vẫn được giữ, sửa lỗi xong tạo lại thì chỉ đọc phần còn thiếu. Mở lại popup vẫn thấy lý do của
+  lần lỗi gần nhất, cho tới khi tạo lại hoặc khởi động lại server.
+- **File cũ:** chữ được đọc hoặc thời gian của một câu đổi thì link `Giọng` biến mất và phải tạo lại. Bỏ qua mục trong bảng
+  Kiểm tra không làm file cũ.
+- **Cloudflare:** đồng bộ bật thì file được đẩy lên R2 ngay sau khi tạo. Đẩy lỗi chỉ ghi cảnh báo, file trên máy vẫn dùng được;
+  dashboard cloud chưa có link `Giọng` cho tới khi chạy `uv run vietsub push <id>`. File tạo lúc đồng bộ đang tắt cũng vậy.
+
+File nằm ở `~/.vietsub/cache/<id>/voice/track.ogg`, kèm `track.json` để biết còn khớp bản dịch hay không và
+`pushed.json` để biết bản nào đang có trên R2.
 
 ## Sự cố thường gặp
 

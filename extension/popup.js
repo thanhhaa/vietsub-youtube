@@ -9,6 +9,8 @@
  *   (`storage.local["srtDraft"]`) nên popup có đóng cũng không mất. Nháp `.srt` và nháp `cues.json` loại trừ nhau.
  *   "Áp dụng" ghi `srt:<id>` (content script nghe storage.onChanged và tự tải lại), "Bỏ chọn" xoá nháp,
  *   "Gỡ file" xoá `srt:<id>`.
+ *   Dòng "Giọng Việt" (add-voice-audio-file D200) độc lập với phụ đề: nháp và file nằm ở kho của voice-file.js, nút × gỡ
+ *   riêng; "Áp dụng" và "Bỏ chọn" áp cho mọi file đang chờ. Logic của dòng này và của phần tạo file ở popup-voice.js.
  * - Tuỳ chọn hiển thị và âm lượng tiếng gốc (chrome.storage.sync — content script áp ngay qua onChanged); các thanh kéo
  *   chỉ gửi `previewSettings` tới content script trong lúc kéo, thả tay mới ghi storage (D39, sửa 2026-11-15).
  * - Địa chỉ server (chrome.storage.local — mỗi máy một giá trị, D15); kiểm tra kết nối qua
@@ -31,6 +33,7 @@
     planSrtApply,
     saveWithRetry,
   } = self.VietsubCues;
+  const { createVoiceFileRow, createTrackMaker, hms } = self.VietsubPopupVoice;
   const SERVER_HINT = "Khởi động server: mở Terminal, vào thư mục server/ của bản vietsub đang dùng (repo hoặc worktree) rồi chạy\nuv run vietsub serve";
   /** Nhãn nguồn phụ đề. */
   const SOURCE_LABELS = { local: "Server local", file: "File .srt" };
@@ -186,12 +189,40 @@
   // add-floating-caption D63: popup chỉ đóng được hộp nổi — mở cần click ngay trên trang YouTube
   const btnCloseFloating = makeButton("Đóng hộp nổi");
   btnCloseFloating.className = "btn btn-secondary";
+  const btnMakeVoice = makeButton("Tạo file giọng Việt"); // add-voice-audio-file D200
+  btnMakeVoice.id = "voice-make-start";
+  btnMakeVoice.className = "btn btn-secondary";
+  btnMakeVoice.title = "Tạo một file giọng đọc trọn video để nghe Voice sub trên máy không chạy server; xem chi phí trước khi tạo";
 
   let tab = null;
   let current = null; // phản hồi getStatus gần nhất
   let downloadNote = null; // {videoId, text, cls} — kết quả lần bấm "Tải cues.json" gần nhất
   let review = { videoId: null, text: "", cls: "", count: undefined };
   let polling = false;
+
+  /** Gửi message tới background; không bao giờ ném. */
+  function send(msg) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage(msg, (res) => {
+        const gone = { ok: false, error: { kind: "extension", message: "Không liên lạc được với extension." } };
+        resolve(chrome.runtime.lastError || !res ? gone : res);
+      });
+    });
+  }
+
+  const trackMaker = createTrackMaker({
+    els: {
+      start: btnMakeVoice,
+      box: $("voice-make"),
+      text: $("voice-make-text"),
+      create: $("voice-make-create"),
+      cancel: $("voice-make-cancel"),
+      progress: $("voice-make-progress"),
+      bar: $("voice-make-progress").firstElementChild,
+    },
+    send,
+    describeError: self.VietsubVoiceSub.describeError,
+  });
 
   const fmtCount = (n) => `${Number(n || 0).toLocaleString("vi-VN")} cue`;
 
@@ -232,6 +263,7 @@
     btnDownload.hidden = true;
     hideFloating();
     hideVoice();
+    trackMaker.setVideo(null);
     $("srt-section").hidden = true;
     setDetail(NEED_VIDEO);
   }
@@ -251,6 +283,7 @@
     btnDownload.hidden = true;
     hideFloating();
     hideVoice();
+    trackMaker.setVideo(null);
     btnReload.hidden = false;
     setDetail("Bấm \"Tải lại trang\" ở trên cùng để dùng Vietsub.");
   }
@@ -276,12 +309,13 @@
     card.voiceNote.hidden = true;
   }
 
-  /** Voice sub: trạng thái và lượng đã dùng khi đã bật trên video này; phụ đề nạp tay → nêu vì sao không có nút. */
+  /** Voice sub: trạng thái và lượng đã dùng khi đã bật trên video này; phụ đề nạp tay mà không có file giọng → nêu
+   *  vì sao không có nút. */
   function renderVoice(s, hasSubs) {
     const text = voiceStatusText(s.voice);
     card.voiceRow.hidden = !text;
     card.voice.textContent = text || "";
-    card.voiceNote.hidden = !(hasSubs && s.source === "file");
+    card.voiceNote.hidden = !(hasSubs && s.source === "file" && !(s.voice && s.voice.fromFile));
   }
 
   function render(s) {
@@ -345,6 +379,7 @@
     renderFloating(s, hasSubs);
     renderVoice(s, hasSubs);
     renderStale(s, hasSubs);
+    trackMaker.setVideo(hasSubs && s.source === "local" ? s.videoId : null);
 
     // Số mục cần xem: chỉ phụ đề từ server local (nguồn file không có báo cáo)
     const showReview = hasSubs && s.source === "local";
@@ -493,13 +528,11 @@
   const clearFileErrors = () => LANGS.forEach((lang) => (fileErrors[lang] = null));
   let srtMessage = { text: "", cls: "" };
   let srtBusy = false;
-
-  /** 3723.4 → "01:02:03". */
-  function hms(seconds) {
-    const t = Math.max(0, Math.floor(seconds));
-    const pad = (x) => String(x).padStart(2, "0");
-    return `${pad(Math.floor(t / 3600))}:${pad(Math.floor((t % 3600) / 60))}:${pad(t % 60)}`;
-  }
+  const voiceFile = createVoiceFileRow({
+    store: self.VietsubVoiceFile.createVoiceStore({ storage: chrome.storage.local }),
+    getVideoId: () => (current ? current.videoId : null),
+    onChange: () => renderSrt(),
+  });
 
   /** Bản nháp của video đang mở (nháp của video khác coi như không có). */
   function currentDraft() {
@@ -569,7 +602,11 @@
       srtRows[lang].pick.title = locked ? SRT_LOCKED_TITLE : srtRows[lang].pickTitle;
       srtRows[lang].drop.disabled = srtBusy;
     }
-    $("srt-apply").hidden = $("srt-discard").hidden = !d;
+    voiceFile.loadApplied();
+    setRow("voice", voiceFile.view());
+    srtRows.voice.pick.disabled = srtRows.voice.drop.disabled = srtBusy || voiceFile.isBusy();
+    const hadDraft = !$("srt-apply").hidden;
+    $("srt-apply").hidden = $("srt-discard").hidden = !d && !voiceFile.currentDraft();
     $("srt-remove").hidden = !!d || !usingFile;
     $("srt-apply").disabled = $("srt-discard").disabled = $("srt-remove").disabled = srtBusy;
     // lỗi (srtMessage) ưu tiên; không có lỗi mà nháp .srt sắp thay cues.json đang dùng → nhắc
@@ -583,6 +620,8 @@
     $("srt-msg").className = `hint ${msg.cls}`.trim();
     $("srt-msg").title = msg.title || "";
     $("srt-foot").hidden = $("srt-apply").hidden && $("srt-remove").hidden && !msg.text;
+    // thẻ video dài đẩy nút "Áp dụng" xuống dưới mép popup (cao tối đa 600px): vừa có nháp thì cuộn tới nút
+    if (!hadDraft && !$("srt-apply").hidden) $("srt-foot").scrollIntoView({ block: "nearest" });
   }
 
   async function storedVideos() {
@@ -669,39 +708,61 @@
     });
   }
 
+  srtRows.voice.pick.addEventListener("click", () => srtRows.voice.input.click());
+  srtRows.voice.input.addEventListener("change", () => {
+    srtMessage = { text: "", cls: "" }; // lỗi của lần áp dụng trước nói về file cũ
+    voiceFile.pick(srtRows.voice.input.files && srtRows.voice.input.files[0]);
+    srtRows.voice.input.value = "";
+  });
+  srtRows.voice.drop.addEventListener("click", () => {
+    srtMessage = { text: "", cls: "" };
+    voiceFile.drop();
+  });
+
   $("srt-discard").addEventListener("click", async () => {
     clearFileErrors();
     srtMessage = { text: "", cls: "" };
-    await saveDraft(null);
+    // nháp phụ đề của video khác không hiện ở đây nên không bị xoá theo
+    await Promise.all([currentDraft() && saveDraft(null), voiceFile.discard()]);
     renderSrt();
   });
 
-  $("srt-apply").addEventListener("click", async () => {
-    const d = currentDraft();
-    if (!d || srtBusy) return;
+  /** Áp dụng nháp phụ đề `d`. Trả `null`, hoặc thông báo lỗi (bản nháp giữ nguyên để thử lại). */
+  async function applySubs(d) {
     const key = `srt:${d.videoId}`;
-    srtBusy = true;
-    renderSrt();
     try {
       const applied = (await chrome.storage.local.get(key))[key] || null;
       const plan = planSrtApply(d, applied);
-      if (!plan) return;
       // plan: {files, cues} (.srt) hoặc {kind: "cues", files, cues} (cues.json) — ghi đè, mỗi video một nguồn
-      await chrome.storage.local.set({ [key]: { v: 1, ...plan, savedAt: Date.now() } });
+      if (plan) await chrome.storage.local.set({ [key]: { v: 1, ...plan, savedAt: Date.now() } });
     } catch (err) {
       const text = String((err && err.message) || err);
-      srtMessage = /QUOTA/i.test(text)
-        ? { ...(await quotaMessage("Chưa áp dụng")), cls: "bad" }
-        : { text: `Không lưu được: ${text}`, cls: "bad" };
-      return; // bản nháp giữ nguyên để thử lại
-    } finally {
-      srtBusy = false;
-      renderSrt();
+      return /QUOTA/i.test(text) ? quotaMessage("Chưa áp dụng phụ đề") : { text: `Chưa áp dụng phụ đề: không lưu được: ${text}` };
     }
     // content script nghe storage.onChanged và tải lại phụ đề từ file
     clearFileErrors();
-    srtMessage = { text: "", cls: "" };
     await saveDraft(null);
+    return null;
+  }
+
+  $("srt-apply").addEventListener("click", async () => {
+    // lấy cả hai nháp trước khi chờ: video có thể đổi trong lúc đang lưu
+    const subs = currentDraft();
+    const voice = voiceFile.currentDraft();
+    if (!(subs || voice) || srtBusy) return;
+    srtBusy = true;
+    srtMessage = { text: "", cls: "" };
+    renderSrt();
+    const failed = [];
+    try {
+      const subsError = subs && (await applySubs(subs));
+      if (subsError) failed.push(subsError);
+      const voiceError = voice && (await voiceFile.apply(voice));
+      if (voiceError) failed.push({ text: `Chưa áp dụng file giọng: ${voiceError}` });
+    } finally {
+      srtBusy = false;
+    }
+    if (failed.length) srtMessage = { text: failed.map((f) => f.text).join("\n"), title: failed[0].title, cls: "bad" };
     renderSrt();
     poll();
   });
@@ -722,6 +783,7 @@
     draft = d && typeof d.videoId === "string" ? d : null;
     if (current) renderSrt();
   });
+  voiceFile.restore();
 
   btnReload.addEventListener("click", () => {
     if (!tab) return;

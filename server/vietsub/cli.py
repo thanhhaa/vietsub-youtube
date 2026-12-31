@@ -58,7 +58,8 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("videos", nargs="*", metavar="video", help="URL hoặc ID video YouTube")
     export.add_argument("--all", action="store_true", help="mọi video đã có cues.json trong cache")
     push = sub.add_parser(
-        "push", help="đồng bộ lại en.srt, vi.srt, cues.json và danh sách video lên Cloudflare R2 (không tốn phí)"
+        "push", help="đồng bộ lại en.srt, vi.srt, cues.json, vi.ogg (nếu có) và danh sách video lên Cloudflare R2 "
+                     "(không tốn phí)"
     )
     push.add_argument("videos", nargs="*", metavar="video", help="URL hoặc ID video YouTube")
     push.add_argument("--all", action="store_true", help="mọi video đã có cues.json trong cache")
@@ -185,9 +186,11 @@ def _translated_ids(settings: Settings) -> list[str]:
 
 
 def cmd_push(settings: Settings, video_ids: Sequence[str], *, all_videos: bool = False) -> int:
-    """Đồng bộ lại lên R2 (D90): ba file của từng video có `cues.json`, rồi `index.json` một lần.
+    """Đồng bộ lại lên R2 (D90): ba file phụ đề, và file giọng nếu còn khớp, của từng video có
+    `cues.json`, rồi `index.json` một lần.
 
-    Chỉ đọc cache, không gọi dịch vụ trả phí, không xoá object nào trên R2."""
+    Chỉ đọc cache (trừ ghi lại bản file giọng đã đẩy, D202), không gọi dịch vụ trả phí, không xoá object nào
+    trên R2."""
     if not settings.cloud_sync_enabled:
         names = settings.missing_cloud_settings() or list(R2_ENV_VARS)
         print("Lỗi: đồng bộ lên Cloudflare đang tắt — đặt " + ", ".join(names)
@@ -447,12 +450,12 @@ def cmd_serve(settings: Settings) -> int:
         log.warning("Không có %s: server chạy không có key và cấu hình trong .env. File này bị gitignore nên "
                     "worktree mới không có sẵn — chép hoặc symlink từ server/.env của repo chính.", config.ENV_FILE)
     if not settings.extension_id:
-        log.warning("VIETSUB_EXTENSION_ID trống: tab Dịch vụ AI, tra từ và Voice sub của extension sẽ bị từ chối "
+        log.warning("VIETSUB_EXTENSION_ID trống: tab Dịch vụ AI, tra từ, Voice sub và tạo file giọng sẽ bị từ chối "
                     "(403). Đặt VIETSUB_EXTENSION_ID=<ID ở chrome://extensions> trong server/.env rồi khởi động lại.")
 
     store = make_key_store(settings)
     if resolve(store, settings, "google") is None:  # kho key báo lỗi cũng coi như không có key (D160)
-        log.warning("Voice sub chưa dùng được. %s", missing_key_message("google"))
+        log.warning("Voice sub và tạo file giọng chưa dùng được. %s", missing_key_message("google"))
 
     uvicorn.run(create_app(settings, key_store=store), host=settings.host, port=settings.port)
     return 0

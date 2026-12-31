@@ -325,6 +325,10 @@ class VoiceService:
             self._add_chars(cache, len(text))
         return self._result(cache, sid, audio, cached=False)
 
+    def cost(self, chars: int) -> float:
+        """Chi phí ước tính (USD) để đọc `chars` ký tự."""
+        return round(speech_cost(chars, PRICE_KEY, self._pricing), 6)
+
     def _add_chars(self, cache: VideoCache, chars: int) -> None:
         with self._usage_lock:
             atomic_write_json(voice_dir(cache) / "usage.json", {"chars": read_chars(cache) + chars})
@@ -333,5 +337,5 @@ class VoiceService:
         chars = read_chars(cache)
         return VoiceResult(
             sid=sid, mime=AUDIO_MIME, audio=base64.b64encode(audio).decode("ascii") if audio else None, cached=cached,
-            usage=VoiceUsage(chars=chars, cost_usd=round(speech_cost(chars, PRICE_KEY, self._pricing), 6)),
+            usage=VoiceUsage(chars=chars, cost_usd=self.cost(chars)),
         )

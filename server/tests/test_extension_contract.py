@@ -4,7 +4,7 @@ Test đơn vị của server tự đặt header `Origin`, nên không phát hi�
 `Origin`** cho GET/PUT/DELETE từ service worker có `host_permissions`, chỉ POST có. Test này:
 
 1. chạy `extension/api.js` thật bằng Node, ghi lại request (method, path, headers, body) mà nó tạo cho mọi thao tác
-   key, chọn dịch vụ chép lời, tra từ và tạo giọng đọc;
+   key, chọn dịch vụ chép lời, tra từ, tạo giọng đọc và tạo file giọng;
 2. thêm header theo đúng cách Chrome làm (`CHROME_ADDS_ORIGIN_FOR`);
 3. gửi lại vào server và đòi không có request nào bị 403.
 
@@ -24,7 +24,7 @@ from pydantic import SecretStr
 
 from tests.conftest import SERVER_URL, SettingsFactory
 from tests.fakes import FakeLLM
-from tests.test_voice import KEY, FakeGoogle, write_cues
+from tests.test_voice import KEY, VID, FakeGoogle, write_cues
 from vietsub.api import create_app
 from vietsub.config import SERVER_DIR
 from vietsub.jobs import JobManager
@@ -57,6 +57,8 @@ const payload = { wrapped_key: "AAAA", iv: "AAAA", ciphertext: "AAAA" };
   await c.setTranscriber("revai");
   await c.lookup({ text: "loss", sentence: "We minimize the loss.", src: "en", tgt: "vi" });
   await c.getVoice("abcdefghijk", 12);
+  await c.getVoiceTrack("abcdefghijk");
+  await c.createVoiceTrack("abcdefghijk", 9);
   process.stdout.write(JSON.stringify(calls));
 })().catch((err) => { console.error(err); process.exit(1); });
 """
@@ -153,3 +155,30 @@ def test_get_voice_request_is_accepted_by_server(settings_factory: SettingsFacto
         assert send(c, call, as_chrome_sends(call)) == 200
         assert send(c, call, {**as_chrome_sends(call), "Origin": "https://example.com"}) == 403
     assert len(google.calls) == 1
+
+
+def test_voice_track_requests_are_accepted_by_server(settings_factory: SettingsFactory) -> None:
+    """Hai request thật của api.js cho file giọng: `GET` không có `Origin`, `POST` có `Origin` của extension
+    (add-voice-audio-file D192). Trang web khác bị 403 và không có job nào."""
+    quote, create = [c for c in extension_requests() if c["path"] == f"/subs/{VID}/voice-track"]
+    assert (quote["method"], quote["body"]) == ("GET", None)
+    assert (create["method"], create["body"]) == ("POST", {"confirmed_chars": 9})
+    get_headers, post_headers = as_chrome_sends(quote), as_chrome_sends(create)
+    assert "Origin" not in get_headers
+    assert post_headers["Origin"] == f"chrome-extension://{EXT}"
+
+    s = settings_factory(extension_id=EXT)
+    write_cues(s, {12: ["Được rồi."]})
+    manager = JobManager(s, runner=lambda *a: 0.0, voice_runner=lambda *a: 0.0)
+    google = FakeGoogle()
+    with TestClient(create_app(s, manager, key_store=MemoryKeyStore(), http=google), base_url=SERVER_URL) as c:
+        for call, headers in ((quote, get_headers), (create, post_headers)):
+            assert send(c, call, {**headers, "Origin": "https://example.com"}) == 403
+        assert manager.jobs == {}
+        view = c.get(quote["path"], headers=get_headers)
+        assert view.status_code == 200
+        assert (view.json()["state"], view.json()["missing_chars"], view.json()["job"]) == ("none", 9, None)
+        created = c.post(create["path"], headers=post_headers, json=create["body"])
+        assert created.status_code == 200
+        assert list(manager.jobs) == [created.json()["job_id"]]
+    assert google.calls == []

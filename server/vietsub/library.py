@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from vietsub.cache import VideoCache, read_json
 from vietsub.config import Settings
-from vietsub.export import EXPORT_FILES
+from vietsub.downloads import available_files
 from vietsub.ids import is_valid_video_id
 from vietsub.models import Meta, TranscriptSource
 
@@ -128,7 +128,7 @@ def list_videos(settings: Settings, *, active: Callable[[str], bool]) -> VideoLi
             cost_usd=meta.cost_usd if meta is not None else 0.0,
             review_open=review_open,
             stale_from=stale_from,
-            files=list(EXPORT_FILES) if has_cues else [],
+            files=available_files(cache) if has_cues else [],
         ))
 
     videos.sort(key=lambda v: v.updated_at, reverse=True)

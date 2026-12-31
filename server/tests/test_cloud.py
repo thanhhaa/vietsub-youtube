@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -15,11 +16,13 @@ from tests.conftest import SERVER_URL, SettingsFactory
 from tests.fakes import FakeLLM
 from tests.test_api import ControlledRunner
 from tests.test_pipeline import CountingSource, Responder
+from tests.test_voice_track import write_track
 from vietsub import cloud
 from vietsub.api import create_app
 from vietsub.cache import VideoCache
 from vietsub.config import Settings
 from vietsub.jobs import JobManager
+from vietsub.models import JobStatus
 from vietsub.pipeline import run_pipeline
 
 A = "abc123def45"
@@ -138,7 +141,7 @@ def test_index_matches_get_videos_without_running(settings: Settings) -> None:
     assert store.last("index.json")["content_type"] == "application/json"
 
     manager = JobManager(settings, runner=ControlledRunner())
-    manager.active_job = lambda v: object()  # type: ignore[method-assign] — API báo mọi video đang chạy
+    manager.active_job = lambda v: JobStatus(job_id="x", video_id=v, status="running")  # type: ignore[method-assign] — API báo mọi video đang chạy
     with TestClient(create_app(settings, manager), base_url=SERVER_URL) as client:
         api = client.get("/videos").json()
     assert {v["status"] for v in api["videos"]} == {"running"}
@@ -215,3 +218,146 @@ def test_sync_video_without_cues_pushes_only_index(settings: Settings) -> None:
     store = FakeStore()
     assert cloud.sync_video(settings, B, store) is False
     assert store.keys == ["index.json"]
+
+
+# --- add-voice-audio-file 2.4: file giọng (D195) ----------------------------------------
+
+
+def voice_env(settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch,
+              **store_kw: Any) -> tuple[Settings, VideoCache, FakeStore]:
+    s = settings_factory(**R2)
+    store = FakeStore(**store_kw)
+    monkeypatch.setattr(cloud, "cloud_store", lambda _: store)
+    cache = translated(s, A)
+    write_track(cache)
+    store.puts.clear()
+    store.attempts = 0
+    return s, cache, store
+
+
+def indexed_files(store: FakeStore) -> list[str]:
+    index = json.loads(store.last("index.json")["data"])
+    return next(v["files"] for v in index["videos"] if v["video_id"] == A)
+
+
+def test_voice_track_pushed_before_index_like_local(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scenario "Tạo xong file giọng": chỉ đẩy `vi.ogg` rồi `index.json`; nội dung và header như endpoint."""
+    s, _, store = voice_env(settings_factory, monkeypatch)
+    cloud.sync_voice_track(s, A)
+    assert store.keys == [f"videos/{A}/vi.ogg", "index.json"]
+    assert indexed_files(store) == ["en.srt", "vi.srt", "cues.json", "vi.ogg"]
+    with TestClient(create_app(s, JobManager(s, runner=ControlledRunner())), base_url=SERVER_URL) as client:
+        r = client.get(f"/videos/{A}/files/vi.ogg")
+    put = store.last(f"videos/{A}/vi.ogg")
+    assert r.status_code == 200 and put["data"] == r.content
+    assert put["content_type"] == r.headers["content-type"] == "audio/ogg"
+    assert put["content_disposition"] == r.headers["content-disposition"]
+
+
+def test_stale_voice_track_leaves_index_without_link(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scenario "Dịch lại sau khi đã đẩy file giọng": đồng bộ sau dịch chỉ đẩy ba file phụ đề."""
+    s, cache, store = voice_env(settings_factory, monkeypatch)
+    cloud.sync_voice_track(s, A)
+    store.puts.clear()
+    cloud.sync_after_write(s, A)
+    three = [f"videos/{A}/cues.json", f"videos/{A}/en.srt", f"videos/{A}/vi.srt", "index.json"]
+    assert store.keys == three and "vi.ogg" in indexed_files(store)
+
+    data = json.loads(cache.step_path("cues").read_text(encoding="utf-8"))
+    data["cues"][0]["vi"] = "Câu đã dịch lại."
+    cache.step_path("cues").write_text(json.dumps(data), encoding="utf-8")
+    store.puts.clear()
+    cloud.sync_after_write(s, A)
+    assert store.keys == three and "vi.ogg" not in indexed_files(store)
+    store.puts.clear()
+    assert cloud.push_files(s, A, store) is True  # `vietsub push` cũng không đẩy file cũ
+    assert store.keys == three[:3]
+
+
+def test_voice_track_push_failure_is_only_a_warning(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Đẩy `vi.ogg` lỗi thì không ghi `index.json`: danh sách trên cloud không trỏ tới file chưa có."""
+    s, _, store = voice_env(settings_factory, monkeypatch, fail=TimeoutError("Connect timeout on endpoint URL"))
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        cloud.sync_voice_track(s, A)  # không ném
+    assert store.attempts == 1 and store.puts == []
+    assert f"vietsub push {A}" in caplog.text and "file giọng" in caplog.text and SECRET not in caplog.text
+
+
+def test_voice_track_sync_disabled_does_nothing(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cloud, "cloud_store", lambda s: pytest.fail("không được tạo store"))
+    cloud.sync_voice_track(settings, A)
+
+
+def test_two_jobs_never_leave_an_older_index(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Job dịch và job giọng chạy song song (D193): danh sách tính trước không được ghi đè danh sách tính sau."""
+    s, cache, store = voice_env(settings_factory, monkeypatch)
+    track = cache.dir / "voice" / "track.json"
+    info = track.read_bytes()
+    track.unlink()  # job dịch tính danh sách lúc file giọng chưa xong
+    writing, voice_done = threading.Event(), threading.Event()
+    put = store.put
+
+    def slow_first_index(key: str, data: bytes, **kw: Any) -> None:
+        if key == "index.json" and not writing.is_set():
+            writing.set()
+            voice_done.wait(0.5)  # không khoá thì job giọng ghi xong trong lúc này
+        put(key, data, **kw)
+
+    monkeypatch.setattr(store, "put", slow_first_index)
+    translate = threading.Thread(target=cloud.sync_after_write, args=(s, A))
+    translate.start()
+    assert writing.wait(5)
+    track.write_bytes(info)
+    cloud.sync_voice_track(s, A)
+    voice_done.set()
+    translate.join(5)
+    assert store.keys.count("index.json") == 2 and "vi.ogg" in indexed_files(store)
+
+
+def test_index_lists_only_the_voice_track_that_is_on_r2(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D202: đẩy `vi.ogg` lỗi thì lần đồng bộ sau của video bất kỳ không đưa file chưa có, hay bản cũ, vào danh sách."""
+    s, cache, store = voice_env(settings_factory, monkeypatch)
+
+    def fail_then_sync() -> list[str]:
+        store.fail = TimeoutError("mất mạng")
+        cloud.sync_voice_track(s, A)
+        store.fail = None
+        cloud.sync_video(s, B, store)
+        return indexed_files(store)
+
+    assert "vi.ogg" not in fail_then_sync()  # R2 chưa có file
+    assert cloud.push_files(s, A, store) is True  # `vietsub push` sửa được
+    cloud.sync_index(s, store)
+    assert "vi.ogg" in indexed_files(store)
+
+    data = json.loads(cache.step_path("cues").read_text(encoding="utf-8"))
+    data["cues"][0]["vi"] = "Câu đã dịch lại."
+    cache.step_path("cues").write_text(json.dumps(data), encoding="utf-8")
+    write_track(cache, b"OggS ban moi")
+    assert "vi.ogg" not in fail_then_sync()  # R2 còn bản cũ
+    cloud.sync_voice_track(s, A)
+    assert "vi.ogg" in indexed_files(store) and store.last(f"videos/{A}/vi.ogg")["data"] == b"OggS ban moi"
+
+
+def test_voice_track_pushed_to_another_bucket_does_not_count(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s, cache, store = voice_env(settings_factory, monkeypatch)
+    cloud.sync_voice_track(s, A)
+    assert "vi.ogg" in indexed_files(store)
+    cloud.sync_index(settings_factory(**{**R2, "r2_bucket": "khac"}), store)
+    assert "vi.ogg" not in indexed_files(store)
+    (cache.dir / "voice" / "pushed.json").write_text("{hỏng", encoding="utf-8")
+    cloud.sync_index(s, store)
+    assert "vi.ogg" not in indexed_files(store)

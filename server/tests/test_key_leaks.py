@@ -120,3 +120,48 @@ def test_no_google_key_in_voice_cache_logs_or_responses(
     assert [r.text for r in responses if SECRET in r.text] == []
     assert SECRET not in caplog.text
     assert files_containing(settings.cache_dir, SECRET) == []
+
+
+def test_no_google_key_in_voice_track_job(
+    settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    tmp_path: Path, fake_keyring: FakeKeyring,
+) -> None:
+    """add-voice-audio-file 2.2: job tạo file giọng, cả khi Google trả lỗi có chứa key và khi tạo xong."""
+    import sys
+
+    from tests.test_jobs import wait_job
+    from tests.test_voice import FakeGoogle, google_error, write_cues
+    from tests.test_voice_track import FAKE_FFMPEG
+    from vietsub import voice_jobs, voice_track
+
+    script = tmp_path / "fake_ffmpeg.py"
+    script.write_text(FAKE_FFMPEG.format(mode="ok"), encoding="utf-8")
+    monkeypatch.setattr(voice_track, "_FFMPEG", (sys.executable, str(script)))
+    monkeypatch.setattr(voice_jobs, "RETRY_DELAYS", ())
+    key = f"test-google-{SECRET}"
+    settings = settings_factory(extension_id=EXT)
+    write_cues(settings, {1: ["Chào."]})
+    store = OsKeyStore(fake_keyring)
+    store.set("google", SecretStr(key), "t")
+    http = FakeGoogle(google_error(400, "API_KEY_INVALID", f"API key not valid: {key}"),
+                      google_error(400, message=f"Bad request, key={key}"))
+    caplog.set_level(logging.DEBUG)
+    url = f"/subs/{VID}/voice-track"
+    responses: list[str] = []
+    with TestClient(create_app(settings, key_store=store, http=http), base_url=SERVER_URL) as client:
+        for want, code in (("error", "invalid_key"), ("error", "bad_response"), ("done", None)):
+            responses.append(client.get(url, headers=ORIGIN).text)
+            created = client.post(url, json={"confirmed_chars": 5}, headers=ORIGIN)
+            assert created.status_code == 200, created.text
+            job_id = created.json()["job_id"]
+            wait_job(client.app.state.jobs, job_id, want)
+            job = client.get(f"/jobs/{job_id}")
+            assert job.json()["code"] == code
+            responses += [created.text, job.text, client.get(url, headers=ORIGIN).text]
+        responses.append(client.get("/videos").text)
+        track = client.get(f"/videos/{VID}/files/vi.ogg")
+    assert track.status_code == 200 and SECRET.encode() not in track.content
+    assert all(c["headers"]["X-Goog-Api-Key"] == key for c in http.calls)  # key thật sự được dùng
+    assert [r for r in responses if SECRET in r] == []
+    assert SECRET not in caplog.text
+    assert files_containing(settings.cache_dir, SECRET) == []

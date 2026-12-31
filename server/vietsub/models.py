@@ -11,7 +11,7 @@ PIPELINE_VERSION = 2
 
 TranscriptSource = Literal["manual_subs", "auto_captions", "transcribed"]
 JobState = Literal["queued", "running", "done", "error"]
-JobKind = Literal["translate", "retranslate"]
+JobKind = Literal["translate", "retranslate", "voice_track"]
 
 
 class Word(BaseModel):
@@ -201,6 +201,7 @@ class JobStatus(BaseModel):
     stage: str | None = None
     progress: float = 0.0
     message: str | None = None
+    code: str | None = None  # mã `VoiceError` khi job `voice_track` lỗi ở dịch vụ đọc (D193)
     cost_usd: float = 0.0
 
 

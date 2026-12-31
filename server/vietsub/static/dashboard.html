@@ -7,7 +7,8 @@
   Lọc, sắp xếp và dòng tổng chạy ở trình duyệt trên dữ liệu của một lần gọi /videos.
   Bố cục theo độ rộng (D83): ≥1024px bảng đủ cột; 720–1023px bảng gọn (nguồn dưới tiêu đề);
   <720px mỗi video là một thẻ — cùng một DOM bảng, CSS đổi cách hiển thị.
-  Trạng thái là chấm màu trước tiêu đề; cột cuối "Tải về" có link EN/VI/JSON (D84).
+  Trạng thái là chấm màu trước tiêu đề; cột cuối "Tải về" có link EN/VI/JSON (D84), thêm Giọng khi có file giọng Việt
+  còn khớp bản dịch (add-voice-audio-file).
 -->
 <html lang="vi">
 <head>
@@ -294,6 +295,7 @@ const DOWNLOADS = [
   { name: "en.srt", label: "EN", suffix: ".srt", hint: "phụ đề tiếng Anh" },
   { name: "vi.srt", label: "VI", suffix: ".srt", hint: "phụ đề tiếng Việt" },
   { name: "cues.json", label: "JSON", suffix: "", hint: "cues.json cho extension" },
+  { name: "vi.ogg", label: "Giọng", suffix: "", hint: "file giọng tiếng Việt" },
 ];
 // Chiều mặc định khi chọn một cột lần đầu: chữ A→Z, số và ngày lớn → nhỏ.
 const FIRST_DIR = { updated_at: "desc", title: "asc", duration: "desc", review_open: "desc", cost_usd: "desc" };

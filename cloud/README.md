@@ -1,7 +1,7 @@
 # vietsub — cloud
 
 Worker chỉ đọc trên Cloudflare, phục vụ dashboard vietsub từ bucket R2 để xem danh sách video và tải
-`en.srt` / `vi.srt` / `cues.json` ở mọi nơi, kể cả khi Mac tắt (change `add-cloud-dashboard`).
+`en.srt` / `vi.srt` / `cues.json` / `vi.ogg` ở mọi nơi, kể cả khi Mac tắt (change `add-cloud-dashboard`).
 Mac là nơi duy nhất ghi vào R2 (`vietsub push` và tự đồng bộ của server); Worker không có route ghi.
 
 Hướng dẫn thiết lập từ đầu (R2, token, deploy, Cloudflare Access): [`docs/cloud-dashboard.md`](../docs/cloud-dashboard.md).
@@ -25,7 +25,12 @@ Route (mọi request phải có JWT Access hợp lệ, nếu không trả 403):
 | `GET /` | 302 tới `/dashboard` |
 | `GET /dashboard` | `dashboard.html` của server, cùng CSP với dashboard local |
 | `GET /videos` | `index.json` trên R2; chưa đồng bộ lần nào thì danh sách rỗng |
-| `GET /videos/{id}/files/{name}` | `videos/<id>/<name>` trên R2; `name` chỉ là `en.srt`, `vi.srt`, `cues.json` |
+| `GET /videos/{id}/files/{name}` | `videos/<id>/<name>` trên R2; `name` chỉ là `en.srt`, `vi.srt`, `cues.json`, `vi.ogg` |
+
+`vi.ogg` là file giọng Việt, chỉ có với video đã tạo file giọng từ extension: server đẩy lên ngay sau khi tạo xong, và
+`vietsub push` đẩy lại khi file còn khớp bản dịch. Dung lượng khoảng 4 MB cho video 17 phút, 17 MB cho video 72 phút,
+tính vào dung lượng lưu trữ của R2. Bản dịch đổi, hoặc bản mới chưa đẩy được, thì danh sách bỏ link `Giọng`, còn object cũ vẫn nằm trên R2.
+Worker deploy trước khi có `vi.ogg` trả 404 cho file này: phải deploy lại.
 
 `HEAD` như `GET` nhưng không có body; phương thức khác 405; đường dẫn khác 404. Mọi phản hồi có
 `X-Robots-Tag: noindex`.
