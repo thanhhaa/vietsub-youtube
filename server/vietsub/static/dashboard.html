@@ -7,7 +7,7 @@
   Lọc, sắp xếp và dòng tổng chạy ở trình duyệt trên dữ liệu của một lần gọi /videos.
   Bố cục theo độ rộng (D83): ≥1024px bảng đủ cột; 720–1023px bảng gọn (nguồn dưới tiêu đề);
   <720px mỗi video là một thẻ — cùng một DOM bảng, CSS đổi cách hiển thị.
-  Trạng thái là chấm màu trước tiêu đề; cột cuối "Tải về" có link EN/VI/JSON (D84), thêm Giọng khi có file giọng Việt
+  Trạng thái là chấm màu trước tiêu đề; cột cuối "Tải về" có link EN/VI/JSON (D84), thêm Audio khi có file giọng Việt
   còn khớp bản dịch (add-voice-audio-file).
 -->
 <html lang="vi">
@@ -295,7 +295,7 @@ const DOWNLOADS = [
   { name: "en.srt", label: "EN", suffix: ".srt", hint: "phụ đề tiếng Anh" },
   { name: "vi.srt", label: "VI", suffix: ".srt", hint: "phụ đề tiếng Việt" },
   { name: "cues.json", label: "JSON", suffix: "", hint: "cues.json cho extension" },
-  { name: "vi.ogg", label: "Giọng", suffix: "", hint: "file giọng tiếng Việt" },
+  { name: "vi.ogg", label: "Audio", suffix: "", hint: "file giọng tiếng Việt" },
 ];
 // Chiều mặc định khi chọn một cột lần đầu: chữ A→Z, số và ngày lớn → nhỏ.
 const FIRST_DIR = { updated_at: "desc", title: "asc", duration: "desc", review_open: "desc", cost_usd: "desc" };
@@ -327,6 +327,20 @@ function formatCost(usd) {
   return `$${(usd || 0).toFixed(2)}`;
 }
 
+/** Tiền tạo giọng của video có link Audio; server hay danh sách cloud bản cũ không có số này (D203). */
+function audioCost(v) {
+  return (v.files || []).includes("vi.ogg") ? v.voice_cost_usd || 0 : 0;
+}
+
+/** "$0.15", hoặc "$0.15 + $0.66" khi có tiền tạo audio. */
+function costText(cost, audio) {
+  return audio > 0 ? `${formatCost(cost)} + ${formatCost(audio)}` : formatCost(cost);
+}
+
+function costHint(audio) {
+  return audio > 0 ? "Chi phí dịch + chi phí tạo audio" : undefined;
+}
+
 /** {day, time, full}: `day` bỏ năm nếu là năm hiện tại (D83); `full` luôn đủ năm (tooltip). */
 function formatDate(iso, now = new Date()) {
   const d = new Date(iso);
@@ -351,6 +365,7 @@ function sortValue(v, key) {
   switch (key) {
     case "updated_at": return Date.parse(v.updated_at);
     case "title": return displayTitle(v).toLocaleLowerCase("vi");
+    case "cost_usd": return (v.cost_usd || 0) + audioCost(v);
     default: return v[key];
   }
 }
@@ -438,7 +453,8 @@ function renderRow(v) {
         [el("span", { cls: "card-only", text: "cũ: " }), el("span", { cls: "step", text: v.stale_from })])])
     : td("stale empty muted", [], { text: "—" }));
 
-  tr.append(td("num cost", [], { text: formatCost(v.cost_usd) }));
+  const audio = audioCost(v);
+  tr.append(td("num cost", [], { text: costText(v.cost_usd, audio), title: costHint(audio) }));
 
   const files = new Set(v.files || []);
   const links = DOWNLOADS.filter((d) => files.has(d.name)).map((d) => {
@@ -455,11 +471,12 @@ function renderSummary(shown) {
   const all = state.videos.length;
   const duration = shown.reduce((sum, v) => sum + (v.duration || 0), 0);
   const cost = shown.reduce((sum, v) => sum + (v.cost_usd || 0), 0);
+  const audio = shown.reduce((sum, v) => sum + audioCost(v), 0);
   const count = state.query ? `${shown.length}/${all} video` : `${all} video`;
   const parts = [
     el("strong", { text: count }), " · ",
     el("span", { text: `tổng ${formatDuration(duration)}` }), " · ",
-    el("span", { text: formatCost(cost) }),
+    el("span", { text: costText(cost, audio), title: costHint(audio) }),
   ];
   if (state.syncedAt) {
     const synced = formatDate(state.syncedAt);

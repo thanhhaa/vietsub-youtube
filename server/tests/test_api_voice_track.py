@@ -164,7 +164,7 @@ def test_missing_extension_id_403(make_app: Callable[..., App]) -> None:  # noqa
 
 def test_dashboard_has_voice_link(make_app: Callable[..., App]) -> None:  # noqa: F811
     page = make_app().client.get("/dashboard").text
-    assert '{ name: "vi.ogg", label: "Giọng"' in page
+    assert '{ name: "vi.ogg", label: "Audio"' in page
 
 
 def test_broken_track_info_does_not_break_list(make_app: Callable[..., App]) -> None:  # noqa: F811

@@ -293,6 +293,11 @@ def read_chars(cache: VideoCache) -> int:
     return chars if type(chars) is int and chars > 0 else 0
 
 
+def voice_cost(cache: VideoCache, pricing: Pricing) -> float:
+    """Chi phí ước tính (USD) của mọi ký tự đã gửi cho video, cả lúc nghe Voice sub lẫn lúc tạo file giọng."""
+    return round(speech_cost(read_chars(cache), PRICE_KEY, pricing), 6)
+
+
 class VoiceService:
     """Giữ khoá cho cả vòng đời server; an toàn khi nhiều thread cùng gọi `speak`."""
 

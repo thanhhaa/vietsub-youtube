@@ -29,7 +29,7 @@ Route (mọi request phải có JWT Access hợp lệ, nếu không trả 403):
 
 `vi.ogg` là file giọng Việt, chỉ có với video đã tạo file giọng từ extension: server đẩy lên ngay sau khi tạo xong, và
 `vietsub push` đẩy lại khi file còn khớp bản dịch. Dung lượng khoảng 4 MB cho video 17 phút, 17 MB cho video 72 phút,
-tính vào dung lượng lưu trữ của R2. Bản dịch đổi, hoặc bản mới chưa đẩy được, thì danh sách bỏ link `Giọng`, còn object cũ vẫn nằm trên R2.
+tính vào dung lượng lưu trữ của R2. Bản dịch đổi, hoặc bản mới chưa đẩy được, thì danh sách bỏ link `Audio`, còn object cũ vẫn nằm trên R2.
 Worker deploy trước khi có `vi.ogg` trả 404 cho file này: phải deploy lại.
 
 `HEAD` như `GET` nhưng không có body; phương thức khác 405; đường dẫn khác 404. Mọi phản hồi có

@@ -17,9 +17,11 @@ from pydantic import BaseModel
 
 from vietsub.cache import VideoCache, read_json
 from vietsub.config import Settings
+from vietsub.cost import load_pricing
 from vietsub.downloads import available_files
 from vietsub.ids import is_valid_video_id
 from vietsub.models import Meta, TranscriptSource
+from vietsub.voice import voice_cost
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +40,8 @@ class VideoSummary(BaseModel):
     updated_at: datetime  # có múi giờ (D80)
     status: VideoStatus
     source: TranscriptSource | None = None
-    cost_usd: float = 0.0
+    cost_usd: float = 0.0  # dịch và chép lời
+    voice_cost_usd: float = 0.0  # tạo giọng Việt, không nằm trong `cost_usd` (D203)
     review_open: int | None = None  # chỉ có khi đã có cues.json
     stale_from: str | None = None  # chỉ tính khi đã có cues.json (D81)
     files: list[str] = []  # file tải được qua /videos/{id}/files/{name}; rỗng khi chưa có cues.json (D84)
@@ -86,6 +89,7 @@ def list_videos(settings: Settings, *, active: Callable[[str], bool]) -> VideoLi
     cache_dir = settings.cache_dir
     entries = sorted(cache_dir.iterdir()) if cache_dir.is_dir() else []
     prompts: dict[str, str] | None = None
+    pricing = load_pricing()
     videos: list[VideoSummary] = []
 
     for entry in entries:
@@ -126,6 +130,7 @@ def list_videos(settings: Settings, *, active: Callable[[str], bool]) -> VideoLi
             status=status,
             source=meta.source if meta is not None else None,
             cost_usd=meta.cost_usd if meta is not None else 0.0,
+            voice_cost_usd=voice_cost(cache, pricing),
             review_open=review_open,
             stale_from=stale_from,
             files=available_files(cache) if has_cues else [],

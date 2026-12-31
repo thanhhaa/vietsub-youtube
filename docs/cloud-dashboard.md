@@ -215,7 +215,7 @@ Mở `https://vietsub-dashboard.<subdomain>.workers.dev/dashboard` (trên điệ
 1. Trang đăng nhập Access hiện ra. Nhập email của bạn → **Send login code** → nhập mã nhận qua email (hết hạn
    sau 10 phút). Hoặc dùng passkey nếu đã đăng ký.
 2. Dashboard hiện đủ video, dòng tổng có "Đồng bộ lúc …" (thời điểm danh sách được đẩy lên lần cuối).
-3. Link `EN` / `VI` / `JSON` (và `Giọng` khi video có file giọng) tải file với tên giống khi tải từ dashboard local.
+3. Link `EN` / `VI` / `JSON` (và `Audio` khi video có file giọng) tải file với tên giống khi tải từ dashboard local.
 
 Dashboard trên cloud là ảnh chụp lúc đồng bộ: không có trạng thái "Đang dịch", video dịch dở hiện "Dở dang".
 Muốn dịch, dịch lại hay sửa glossary thì vẫn dùng extension hoặc CLI trên Mac.
