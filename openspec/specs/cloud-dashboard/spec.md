@@ -133,11 +133,11 @@ Worker SHALL chỉ phục vụ: `GET /dashboard` (cùng trang với dashboard lo
 - **THEN** Worker trả 422
 
 ### Requirement: Header bảo mật của Worker
-Mọi phản hồi của Worker SHALL có `X-Robots-Tag: noindex`. Trang `/dashboard` SHALL có cùng `Content-Security-Policy` với dashboard local, nên không tải tài nguyên nào từ máy khác. `/dashboard` và `/videos` có `Cache-Control: private, no-cache`.
+Mọi phản hồi của Worker SHALL có `X-Robots-Tag: noindex`. Trang `/dashboard` SHALL có cùng `Content-Security-Policy` với dashboard local, nên không tải tài nguyên nào từ máy khác ngoài ảnh thumbnail từ `https://i.ytimg.com`. `/dashboard` và `/videos` có `Cache-Control: private, no-cache`.
 
 #### Scenario: Header của trang
 - **WHEN** mở dashboard cloud với tab Network của DevTools
-- **THEN** phản hồi `/dashboard` có `X-Robots-Tag: noindex`, `Content-Security-Policy` giống dashboard local, `Cache-Control: private, no-cache`, và mọi request của trang đều tới địa chỉ `workers.dev` của Worker
+- **THEN** phản hồi `/dashboard` có `X-Robots-Tag: noindex`, `Content-Security-Policy` giống dashboard local, `Cache-Control: private, no-cache`, và mọi request của trang đều tới địa chỉ `workers.dev` của Worker, trừ request ảnh thumbnail tới `https://i.ytimg.com`
 
 ### Requirement: Dashboard hiện thời điểm đồng bộ
 Khi dữ liệu `/videos` có `synced_at`, trang dashboard SHALL hiện "Đồng bộ lúc …" ở dòng tổng, theo cùng định dạng ngày giờ với cột cập nhật. Khi không có `synced_at` (server local), trang MUST NOT hiện dòng này.
